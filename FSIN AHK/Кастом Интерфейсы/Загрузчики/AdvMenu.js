@@ -23,7 +23,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import{o as openBlock,c as createElementBlock,a as createBaseVNode,F as Fragment,n as normalizeClass,t as toDisplayString,f as createCommentVNode,_ as _export_sfc,r as resolveComponent,h as createBlock,w as withCtx}from"./index.js";
-import{M as Modal,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
+import{M as Modal,a as _modalA,b as _modalB}from"./Modal.js";
+// Radmir: a = типы окна, b = цвета. Hassle Unreal: экспорт наоборот (a = цвета, b = типы).
+// Определяем по содержимому, чтобы работало на обоих клиентах.
+const MODAL_TYPES=("NO_OVERLAY" in _modalA)?_modalA:_modalB;
+const MODAL_COLOR_TYPES=("ORANGE" in _modalA)?_modalA:_modalB;
 
 const _GH_URL = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/MVD%20AHK/'
               + encodeURIComponent('Кастом Интерфейсы') + '/AdvMenu.js';

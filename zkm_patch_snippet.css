@@ -1,0 +1,29 @@
+
+/* ══ HASSLE UNREAL FIX: карточка законов строго по центру экрана ═══════
+   В Hassle Unreal окно (Modal → DialogSurface) в Gameface уезжало в левый
+   верхний угол. Раскладываем карточку сами, независимо от родителя:
+   position:fixed, левый верхний угол = центр экрана, margin = −½ размера.
+   Размеры те же, что выше (48vw × 46vh; mobile 80vw × 55vh).
+   Перетаскивание (transform:translate из zkm.js) работает поверх. */
+.zkm.modal{
+    align-items:center;
+    display:flex;
+    height:100vh;
+    justify-content:center;
+    left:0;
+    position:fixed;
+    top:0;
+    width:100vw
+}
+.zkm .modal-container-wrapper{
+    left:50%!important;
+    margin:-23vh 0 0 -24vw!important;
+    pointer-events:auto;
+    position:fixed!important;
+    top:50%!important
+}
+@media (platform:mobile){
+    .zkm .modal-container-wrapper{
+        margin:-27.5vh 0 0 -40vw!important
+    }
+}

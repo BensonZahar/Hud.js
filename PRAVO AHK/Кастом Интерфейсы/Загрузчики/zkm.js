@@ -8,7 +8,11 @@
 // Замечание: loader импортирует renderList как 'i' (текущий index.js), тогда
 // как компонент пишет 'h as renderList' — инжекция исправляет это расхождение.
 import{r as resolveComponent,o as openBlock,c as createElementBlock,b as createVNode,a as createBaseVNode,F as Fragment,i as renderList,n as normalizeClass,e as createTextVNode,t as toDisplayString,f as createCommentVNode,w as withCtx,T as Transition,_ as _export_sfc}from"./index.js";
-import{M as ModalComponent,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
+import{M as ModalComponent,a as _modalA,b as _modalB}from"./Modal.js";
+// Radmir: a = типы окна, b = цвета. Hassle Unreal: экспорт наоборот (a = цвета, b = типы).
+// Определяем по содержимому, чтобы работало на обоих клиентах.
+const MODAL_TYPES=("NO_OVERLAY" in _modalA)?_modalA:_modalB;
+const MODAL_COLOR_TYPES=("ORANGE" in _modalA)?_modalA:_modalB;
 
 const _GH_BASE = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/PRAVO%20AHK/' + encodeURIComponent('Кастом Интерфейсы') + '/';
 

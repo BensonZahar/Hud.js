@@ -1,6 +1,10 @@
 // SideMenu.js — загрузчик SideMenu. Префетч JS и CSS из window.__prefetch_sidemenu_*
 import{o as openBlock,c as createElementBlock,a as createElementVNode,n as normalizeClass,F as Fragment,i as renderList,t as toDisplayString,b as createVNode,r as resolveComponent,h as createBlock,w as withCtx,_ as _export_sfc}from"./index.js";
-import{M as Modal,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
+import{M as Modal,a as _modalA,b as _modalB}from"./Modal.js";
+// Radmir: a = типы окна, b = цвета. Hassle Unreal: экспорт наоборот (a = цвета, b = типы).
+// Определяем по содержимому, чтобы работало на обоих клиентах.
+const MODAL_TYPES=("NO_OVERLAY" in _modalA)?_modalA:_modalB;
+const MODAL_COLOR_TYPES=("ORANGE" in _modalA)?_modalA:_modalB;
 import{C as ContaineredButton}from"./ContaineredButton.js";
 
 const _GH_BASE = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/FSIN%20AHK/' + encodeURIComponent('Кастом Интерфейсы') + '/';
