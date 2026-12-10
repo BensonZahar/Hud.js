@@ -24,7 +24,8 @@ const _ALLOWED_NICKS = [
     "Sergey_Gaben",
 	"Extrim_Neverdie",
 	"Kenzo_Morales",
-	"Nikita_Sahar"
+	"Nikita_Sahar",
+	"Denis_Xmuriy"
 ];
 
 // Показ уведомления о запрете доступа.
