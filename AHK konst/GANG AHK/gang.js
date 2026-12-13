@@ -18,7 +18,7 @@
 const NICK_CHECK_ENABLED = true; // ← false = проверка выключена, скрипт доступен всем
 
 const _ALLOWED_NICKS = [
-    "Zahar_Damidov",
+    "Deni_Unreal",
     "Denis_Galievskiy",
 	"Fura_Morales",
     "Sergey_Gaben",
