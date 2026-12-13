@@ -464,7 +464,9 @@ _waitFor(function () { return typeof window.openInterface === 'function'; }, fun
             console.warn('[AUTO-HACK FAST] Не удалось прочитать ответ, открываю окно');
         }
         var result = _origOpen.apply(this, arguments);
-        if (autoHack.enabled && name === 'Hacking' && !autoHack.solving) {
+        if (autoHack.enabled && name === 'Hacking') {
+            // Новое окно — сбрасываем цикл от предыдущего, иначе оно останется нерешённым
+            _hackStopSolving();
             setTimeout(_hackStartSolving, 600);
         }
         if (autoVin.enabled && name === 'ProgressBar' && !autoVin.running) {
