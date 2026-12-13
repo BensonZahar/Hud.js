@@ -21,6 +21,13 @@ const USER_CONFIGS = {
         CHAT_IDS: ['-100395247799'],
         PASSWORD: '',                  // пароль больше не хранится здесь — его задаёт установщик (пусто = берём из установщика)
         RECONNECT_ENABLED_DEFAULT: true
+    },
+    'Kostya': {
+        HWID: 'C59D776342B32D40',     // 16-символьный HWID из HassleBot (несколько — через запятую)
+        DEBUG: false,                  // false = без отладки
+        CHAT_IDS: ['-1006038607763'],
+        PASSWORD: '',                  // пароль больше не хранится здесь — его задаёт установщик (пусто = берём из установщика)
+        RECONNECT_ENABLED_DEFAULT: true
     }
 };
 
