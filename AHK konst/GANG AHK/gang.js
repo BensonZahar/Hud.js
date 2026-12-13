@@ -24,7 +24,7 @@ const _ALLOWED_NICKS = [
     "Sergey_Gaben",
 	"Extrim_Neverdie",
 	"Kenzo_Morales",
-	"Nikita_Sahar",
+	"Nikita_Scaled",
 	"Denis_Xmuriy"
 ];
 
