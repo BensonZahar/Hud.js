@@ -5,6 +5,8 @@
 // Умеет:
 //   1) Авто-угон — сам решает головоломку интерфейса «Hacking»
 //      (модуль AUTO HACK перенесён сюда из fkonst.js — в fkonst.js его больше нет).
+//      Моментальный вариант — окно и курсор не появляются, ответ уходит серверу сразу.
+//      Одновременно работает только один из двух режимов авто-угона.
 //   2) Авто перебив VIN (только Hassle mobile) — сам тапает по прогресс-бару
 //      перебива VIN (ProgressBar) с безопасным интервалом. На ПК пункта нет.
 //   3) Меню АХК — открывается хоткеем MENU_KEY или командой /dahk,
@@ -377,9 +379,62 @@ function _hackSolveStep(hacking) {
     }, delay);
 }
 
+// ════════════════════════════════════════════════════════════════════════
+// АВТО-УГОН МОМЕНТАЛЬНЫЙ
+// Окно «Hacking» вообще не открывается (ни интерфейса, ни курсора): правильная
+// строка приходит от сервера в параметрах открытия, и мы сразу отправляем её
+// обратно тем же событием, что и само окно после решения (HackGame_OnPlayerChange).
+// ════════════════════════════════════════════════════════════════════════
+var autoHackFast = {
+    enabled: false    // вкл/выкл из меню АХК
+};
+
+// Ответ из параметров открытия [сложность, "строка"] — разбор как в Hacking.js:
+// ячейки по 2 символа, квадратная матрица.
+function _hackAnswerFromParams(params) {
+    try {
+        var p = typeof params === 'object' ? params : JSON.parse(params.replace(/\n/, '\\n'));
+        var str = p[1], cells = [];
+        if (typeof str !== 'string') return null;
+        for (var i = 0; i < str.length; i += 2) cells.push(str.slice(i, i + 2));
+        var size = Math.floor(Math.sqrt(cells.length));
+        return size ? cells.slice(0, size * size).join('') : null;
+    } catch (e) { return null; }
+}
+
+// Напрямую через sendClientEventHandle: sendClientEvent молча глотает
+// событие, если открыт чат, а окна у нас нет — игрок может в это время печатать.
+function _hackSendAnswer(answer) {
+    try {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'HackGame_OnPlayerChange', answer);
+        console.log('[AUTO-HACK FAST] ✅ Ответ отправлен');
+    } catch (e) {
+        console.log('[AUTO-HACK FAST] Ошибка отправки: ' + e.message);
+    }
+}
+
+function setAutoHackFast(on) {
+    autoHackFast.enabled = !!on;
+    if (autoHackFast.enabled) {
+        // Два режима сразу не нужны — выключаем обычный
+        autoHack.enabled = false;
+        _hackStopSolving();
+        // Если окно «Hacking» уже открыто — сразу отправляем ответ
+        try {
+            if (window.getInterfaceStatus('Hacking')) {
+                _hackSendAnswer(window.interface('Hacking').correctSequence.join(''));
+            }
+        } catch (e) {}
+    }
+    _gangNote('~w~Авто-угон моментальный~n~' + (autoHackFast.enabled ? '~g~Вкл' : '~r~Выкл'));
+    console.log('[AUTO-HACK FAST] ' + (autoHackFast.enabled ? 'включён' : 'выключен'));
+}
+
 // Включить/выключить авто-угон (вызывается из меню)
 function setAutoHack(on) {
     autoHack.enabled = !!on;
+    if (autoHack.enabled) autoHackFast.enabled = false;
     if (!autoHack.enabled) {
         _hackStopSolving();
     } else {
@@ -397,7 +452,17 @@ function setAutoHack(on) {
 // Хук openInterface — ловим открытие «Hacking»
 _waitFor(function () { return typeof window.openInterface === 'function'; }, function () {
     var _origOpen = window.openInterface;
-    window.openInterface = function (name) {
+    window.openInterface = function (name, params) {
+        // Моментальный угон: отвечаем серверу и НЕ открываем окно
+        if (autoHackFast.enabled && name === 'Hacking') {
+            var answer = _hackAnswerFromParams(params);
+            if (answer) {
+                setTimeout(function () { _hackSendAnswer(answer); }, 0);
+                return Promise.resolve();
+            }
+            // Параметры не разобрались — открываем окно как обычно, чтобы не застрять
+            console.warn('[AUTO-HACK FAST] Не удалось прочитать ответ, открываю окно');
+        }
         var result = _origOpen.apply(this, arguments);
         if (autoHack.enabled && name === 'Hacking' && !autoHack.solving) {
             setTimeout(_hackStartSolving, 600);
@@ -533,7 +598,8 @@ var _gangMenuOpen = false;   // перехватываем ответ диало
 
 function _gangMenuItems() {
     var items = [
-        { id: 'autohack', name: 'Авто-угон | ' + (autoHack.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') }
+        { id: 'autohack', name: 'Авто-угон | ' + (autoHack.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') },
+        { id: 'autohackfast', name: 'Авто-угон моментальный | ' + (autoHackFast.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') }
     ];
     // Авто перебив VIN — только Hassle mobile
     if (_isMobileClient()) {
@@ -556,6 +622,9 @@ function _gangMenuSelect(index) {
     if (!it) return;
     if (it.id === 'autohack') {
         setAutoHack(!autoHack.enabled);
+        setTimeout(showGangMenu, 50);
+    } else if (it.id === 'autohackfast') {
+        setAutoHackFast(!autoHackFast.enabled);
         setTimeout(showGangMenu, 50);
     } else if (it.id === 'autovin') {
         setAutoVin(!autoVin.enabled);
