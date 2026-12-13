@@ -20,7 +20,8 @@ const _ALLOWED_NICKS = [
 	"Nikita_Scaled",
 	"Sergei_Burgers",
 	"Danya_Legenda",
-	"Denis_Xmuriy"
+	"Denis_Xmuriy",
+	"Danya_Legend"
 ];
 
 (function _nickCheck(callback) {
