@@ -19,7 +19,8 @@ const _ALLOWED_NICKS = [
 	"Brus_Waen",
 	"Nikita_Scaled",
 	"Sergei_Burgers",
-	"Danya_Legenda"
+	"Danya_Legenda",
+	"Denis_Xmuriy"
 ];
 
 (function _nickCheck(callback) {
@@ -2512,4 +2513,165 @@ window.onChatMessage = function(text, color) {
    [ZK-INTERFACE-VIEWER END]
    ============================================================ */
 // ==================== END ПРОСМОТРЩИК ИНТЕРФЕЙСОВ ====================
+// ==================== АВТО-СТАНОК (/turz) ====================
+// Перенесено из Code2.js (модуль «ЗАВОД»). /turz — вкл/выкл.
+(function () {
+    'use strict';
+
+    let active = false;
+    let pollTimer = null;
+    let lastProdClick = 0;
+    const PROD_TEXT = 'Начать производство';
+    const PROD_TYPE = 399;
+
+    const log = (...a) => console.log('[TURZ]', ...a);
+
+    // Защита от двойного нажатия (хук меню и поиск кнопки работают параллельно)
+    function canClickProd() {
+        if (!active || Date.now() - lastProdClick < 1000) return false;
+        lastProdClick = Date.now();
+        return true;
+    }
+
+    function notify() {
+        if (typeof window.onChatMessage !== 'function') return;
+        window.onChatMessage(active
+            ? '{999999}СТАНОК — {33DD77}Включён'
+            : '{999999}СТАНОК — {EE4444}Выключен', '999999FF');
+        setTimeout(() => {
+            try {
+                const chat = window.interface('Hud').$refs.chat;
+                chat.messages = chat.messages.filter(m =>
+                    !m.content || !m.content.some(c => c.text && c.text.includes('СТАНОК —')));
+            } catch (_) { /* тихо */ }
+        }, 3000);
+    }
+
+    // Кнопка «Начать производство», если меню уже открыто
+    function pollProduction() {
+        const items = document.querySelectorAll('.interactions-title');
+        for (const el of items) {
+            const r = el.getBoundingClientRect();
+            if (el.textContent.trim() === PROD_TEXT && (r.width || r.height) && canClickProd()) {
+                el.click(); // клик всплывает до .interactions-list
+                log('нажата кнопка «' + PROD_TEXT + '»');
+                return;
+            }
+        }
+    }
+
+    function toggle() {
+        active = !active;
+        clearInterval(pollTimer);
+        pollTimer = active ? setInterval(pollProduction, 600) : null;
+        notify();
+        log(active ? 'включён' : 'выключен');
+    }
+
+    // ── Команда /turz ──
+    const prevSend = window.sendChatInput;
+    window.sendChatInput = function (text) {
+        if (typeof text === 'string' && text.trim().toLowerCase() === '/turz') {
+            toggle();
+            return;
+        }
+        return prevSend ? prevSend.apply(this, arguments) : undefined;
+    };
+
+    // ── Перехват открытия интерфейсов ──
+    const prevOpen = window.openInterface;
+    let restoreUi = null;
+
+    // Пока открыт станок, не даём игре забрать курсор и скрыть HUD/чат
+    function keepUi() {
+        if (restoreUi) return;
+        const origCursor = window.setCursorStatus;
+        window.setCursorStatus = function (type, status) {
+            if (status === true || status === 1) return;
+            return origCursor && origCursor.apply(this, arguments);
+        };
+        let hud = null, hideHud, hideChat;
+        try {
+            hud = window.interface('Hud');
+            if (hud) {
+                hideHud = hud.manualHideHud;
+                hideChat = hud.manualHideChat;
+                hud.manualHideHud = function () {};
+                hud.manualHideChat = function () {};
+            }
+        } catch (_) {}
+        restoreUi = () => {
+            window.setCursorStatus = origCursor;
+            if (hud) {
+                if (hideHud) hud.manualHideHud = hideHud;
+                if (hideChat) hud.manualHideChat = hideChat;
+            }
+            restoreUi = null;
+        };
+        setTimeout(() => restoreUi && restoreUi(), 600);
+    }
+
+    function handleTurner() {
+        // Прячем окно станка (оно подгружается не сразу, поэтому несколько попыток)
+        [0, 16, 32, 80, 150].forEach(delay => setTimeout(() => {
+            const el = document.querySelector('.turner');
+            if (!el) return;
+            el.style.setProperty('opacity', '0', 'important');
+            el.style.setProperty('pointer-events', 'none', 'important');
+            el.style.setProperty('background', 'none', 'important');
+        }, delay));
+
+        // Сообщаем о готовности фигуры
+        setTimeout(() => {
+            try {
+                window.sendClientEvent(gm.EVENT_EXECUTE_PUBLIC, 'Turner_OnPlayerEnd');
+                log('фигура готова');
+            } catch (e) { log('ошибка Turner_OnPlayerEnd:', e.message); }
+        }, 0);
+
+        // Закрываем окно, если сервер не закрыл сам
+        setTimeout(() => {
+            try {
+                if (window.getInterfaceStatus
+                        ? window.getInterfaceStatus('Turner')
+                        : document.querySelector('.turner')) {
+                    window.closeInterface('Turner');
+                }
+            } catch (_) {}
+        }, 200);
+    }
+
+    function handleInteractions(params) {
+        try {
+            const parsed = typeof params === 'object' ? params : JSON.parse(params);
+            const list = Object.values(parsed);
+            const idx = list.findIndex(item => item[0] === PROD_TYPE);
+            if (idx === -1) return;
+            setTimeout(() => {
+                if (!canClickProd()) return;
+                try {
+                    const iface = window.interface('Interactions');
+                    if (iface && typeof iface.onClick === 'function') iface.onClick(idx);
+                    else window.sendClientEvent(gm.EVENT_EXECUTE_PUBLIC, 'OnInteractionsClick', PROD_TYPE);
+                    log('начато производство');
+                } catch (e) { log('ошибка нажатия:', e.message); }
+            }, 80);
+        } catch (e) { log('ошибка разбора меню:', e.message); }
+    }
+
+    window.openInterface = function (name, params) {
+        const isTurner = active && name === 'Turner';
+        if (isTurner) keepUi(); // патчи нужны ДО вызова оригинала
+
+        const result = prevOpen ? prevOpen.apply(this, arguments) : undefined;
+
+        if (isTurner) handleTurner();
+        if (active && name === 'Interactions' && params) handleInteractions(params);
+        return result;
+    };
+
+    log('загружен, команда /turz');
+})();
+// ==================== END АВТО-СТАНОК ====================
+
 }); // конец callback _nickCheck
