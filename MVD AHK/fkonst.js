@@ -2084,7 +2084,7 @@ window.onChatMessage = function(text, color) {
   const STEP_DEBOUNCE_MS = 120;
 
   // Просмотрщик интерфейсов — дев-инструмент, доступ к нему выдан только одному конкретному аккаунту.
-  const ALLOWED_NICK = "Zahar_Damidov";
+  const ALLOWED_NICK = "Deni_Unreal";
 
   function getOwnNick() {
     try {
