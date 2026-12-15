@@ -6208,7 +6208,7 @@ window.hideTimerK = () => {
 //  • ответ основного диалога / ESC / исчезновение основного → окно причин закрывается само;
 //  • Enter в поле основного диалога нажимает и «Выбрать» (горячая клавиша второго окна) —
 //    такие нажатия игнорируем (окно причин по Enter ничего не вписывает);
-//  • пока в поле основного диалога нет ника (3–20 символов до запятой), окно причин серое и не нажимается
+//  • пока в поле основного диалога нет ника (вид Имя_Фамилия, 3–20 символов), окно причин серое и не нажимается
 //    (кроме «Закрыть»); как только ник вписан — оживает;
 //  • окно ставится справа от основного (если места нет — слева), следует за ним при перетаскивании.
 //    Само окно причин можно тащить за шапку (dialog_drag.js), пока основное стоит на месте.
@@ -6372,16 +6372,10 @@ window.hideTimerK = () => {
         try { input.setSelectionRange(input.value.length, input.value.length); } catch (e3) {}
     }
 
-    // «ник, причина»: ник берём из поля, причину заменяем (можно выбрать другую)
+    // «ник, причина»: ник берём из поля (запятая не нужна), всё остальное заменяем выбранной причиной
     function compose(cur, reason) {
         cur = String(cur == null ? '' : cur);
-        var nick;
-        if (lastValue !== null && cur === lastValue) {
-            nick = lastNick;                       // поле не менялось с прошлого выбора
-        } else {
-            var c = cur.indexOf(',');
-            nick = (c === -1 ? cur : cur.slice(0, c)).replace(/^\s+|\s+$/g, '');
-        }
+        var nick = (lastValue !== null && cur === lastValue) ? lastNick : nickOf(cur);   // поле не менялось с прошлого выбора
         lastNick = nick;
         return nick ? nick + ', ' + reason : reason;
     }
@@ -6391,12 +6385,18 @@ window.hideTimerK = () => {
         var root = mainIdx === null ? null : rootOfIdx(mainIdx);
         return root && root.querySelector ? root.querySelector('input') : null;
     }
+    // Ник = первое «слово» поля до запятой/пробела. Ник всегда вида Имя_Фамилия (есть «_» с буквами по обе стороны),
+    // поэтому запятую ставить не нужно: «Hardy_Blesses» или «Hardy_Blesses что-то» → ник «Hardy_Blesses».
+    function nickOf(v) {
+        v = String(v == null ? '' : v).replace(/^\s+/, '');
+        var m = /^[^\s,]+/.exec(v);
+        return m ? m[0] : '';
+    }
     function nickOk() {
         var input = mainInput();
         if (!input) return false;
-        var v = String(input.value == null ? '' : input.value), c = v.indexOf(',');
-        var n = (c === -1 ? v : v.slice(0, c)).replace(/^\s+|\s+$/g, '');
-        return n.length >= NICK_MIN && n.length <= NICK_MAX;
+        var n = nickOf(input.value);
+        return n.length >= NICK_MIN && n.length <= NICK_MAX && /^[^_\s,]+_[^_\s,]+/.test(n);
     }
     function setOff(el, off) {
         if (!el || !el.style) return;
