@@ -6254,6 +6254,31 @@ window.hideTimerK = () => {
     ];
     var MAX_INSERT = 30;                          // лимит сервера на причину
 
+    // ── Окно с информацией о пункте (появляется справа на шаге «Введите срок пребывания») ──
+    // Какой пункт выбран — берём из текста, который ушёл на сервер на 1-м шаге («ник, 2.1 Уход …»):
+    // по номеру пункта или по тексту insert. Свои тексты пишешь в INFO ниже: ключ — номер пункта.
+    // Перенос строк: \n — новая строка, \n\n — пустая строка. Длинные строки переносятся сами.
+    var INFO_BTN   = 'Закрыть';
+    var INFO_WRAP  = 44;                          // ширина строки в символах (длиннее — переносим)
+    var INFO_TTL   = 120000;                      // сколько мс помним выбранный пункт после 1-го шага
+    var STEP2_RE   = /срок/i;                     // «Введите срок пребывания в списке»
+    var INFO = {
+        '2.1':  'Уход по собственному желанию, проработав в организации менее 5 дней.\nЧС организации на 7 суток.',
+        '2.2':  'Неадекватное поведение сотрудника (оскорбления ст. состава в IC чат, неподчинение).\nЧС организации от 15 до 30 суток, в зависимости от тяжести нарушений.',
+        '2.3':  'Увольнение игрока за 3 из 3 выговоров.\nЧС организации от 7 до 30 суток, в зависимости от тяжести нарушений.',
+        '2.4':  'Увольнение по собственному желанию, имея выговоры.\nЧС на 3 дня за 1 из 3 выговоров, на 5 дней за 2 из 3.',
+        '2.5':  'Увольнение 8-9 ранга по собственному желанию.\nЧС организации на 7 суток.',
+        '2.6':  'Нападение на сотрудников своей организации.\nЧС организации на 30 суток.',
+        '2.7':  'Невыполнение своих должностных обязанностей.\nЧС организации на 15 суток.',
+        '2.8':  'Намеренный слив состава (подстава своих сотрудников, обрезание видео и т.д.).\nЧастые жалобы за нарушения от состава, которые действительно были, сливом не являются.\nЧС на 15 дней.',
+        '2.9':  'Выдача выговоров/увольнений без причины со стороны ФСБ.\nВечный черный список организации.\n\nВ диалоге срок можно поставить максимум 30 суток.',
+        '2.10': 'Увольнение из организации по причине нарушения устава.\nЧС организации до 7 суток.\n\nСюда же попадают лицензеры и адвокаты, которые не выполняют норму или получили 3/3: при снятии с должности их тоже можно занести в ЧС фракции.',
+        '2.11': 'Увольнение сотрудника по уставу, при котором помимо увольнения есть уголовная ответственность.\nЧС организации до 30 суток, в зависимости от нарушения.',
+        '2.12': 'Попытка обмана на форуме (для вступления в организацию, повышения, перевода и т.д.).\nЧС от 7 до 30 суток.',
+        '2.15': 'Грубое или многократное нарушение правил организации/законодательства.\nОт 10 до 30 суток черного списка.',
+        '3.1':  'Если игрок не состоит во фракции, вносить его в ЧС организации запрещено.\nИсключение: многочисленные оскорбления фракции, ЧС на 5 дней.'
+    };
+
     var CLOSE_AFTER_PICK = false;                 // true — закрывать окно причин сразу после выбора
     var GAP       = 1.6;                          // зазор между окнами, vh
     var MARGIN    = 1.5;                          // отступ от краёв экрана, vh
@@ -6262,7 +6287,11 @@ window.hideTimerK = () => {
     var ENTER_GUARD_MS = 400;                     // «Выбрать» в пределах этого времени после Enter — игнор
 
     // ── Состояние ─────────────────────────────────────────────────────────────
-    var pickerIdx = null;        // N в Window{N} у окна причин (null — не открыто)
+    var pickerIdx = null;        // N в Window{N} у бокового окна (причины или информация; null — не открыто)
+    var mode = 'reasons';        // 'reasons' — список причин (шаг 1), 'info' — информация о пункте (шаг 2, срок)
+    var step1Id = null;          // ID серверного диалога шага 1 (чтобы узнать, что в нём ответили)
+    var pendingCode = null;      // пункт, выбранный на шаге 1 (для окна информации)
+    var pendingTs = 0;
     var mainIdx = null;          // N в Window{N} у основного диалога
     var dismissedMain = null;    // основной диалог, для которого окно причин закрыли руками
     var ignoreClose = null;      // 'keep' | 'close' — ответ окна причин пришёл, ждём его closeLastDialog()
@@ -6287,7 +6316,7 @@ window.hideTimerK = () => {
     }
 
     // ── Поиск основного диалога в очереди (по параметрам, а не по DOM) ────────
-    function findMain() {
+    function findDialog(bodyRe) {
         var A = app(), q = A && A.dialogsQueue;
         if (!q || !A.components) return null;
         for (var i = 0; i < q.length; i++) {
@@ -6301,9 +6330,17 @@ window.hideTimerK = () => {
             var title = String(prm[2] || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '');
             var sp = comp.stringParam;
             var body = String(prm[3] || '') + ' ' + (Array.isArray(sp) ? sp.join('') : String(sp == null ? '' : sp));
-            if (TITLE_RE.test(title) && BODY_RE.test(body)) return idx;
+            if (TITLE_RE.test(title) && bodyRe.test(body)) return idx;
         }
         return null;
+    }
+
+    function findMain() { return findDialog(BODY_RE); }
+    function findStep2() { return findDialog(STEP2_RE); }
+    function dialogIdOf(idx) {
+        var A = app(), comp = A && A.components && A.components['Window' + idx];
+        var prm = comp && comp.open && comp.open.params;
+        return prm ? parseInt(prm[0], 10) : null;
     }
 
     // ── Подмена slice у массива очереди: рисуем [основной, причины] ───────────
@@ -6408,6 +6445,7 @@ window.hideTimerK = () => {
         if (el.setAttribute) { if (off) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); }
     }
     function syncEnabled() {
+        if (mode !== 'reasons') return;                                  // у окна информации серого состояния нет
         var pr = pickerIdx === null ? null : rootOfIdx(pickerIdx);
         if (!pr || !pr.querySelector) return;
         var off = !nickOk();
@@ -6508,30 +6546,74 @@ window.hideTimerK = () => {
     // ── Открыть / закрыть окно причин ─────────────────────────────────────────
     function clean(s) { return String(s).replace(/<n>|<t>/gi, ' '); }
 
-    function openPicker(m) {
+    function reasonByCode(code) {
+        for (var i = 0; i < REASONS.length; i++) if (REASONS[i].code === code) return REASONS[i];
+        return null;
+    }
+
+    // Перенос длинных строк по словам: \n — новая строка, пустая строка остаётся пустой
+    function wrapText(text, width) {
+        var out = [];
+        String(text).split('\n').forEach(function (par) {
+            par = par.replace(/^\s+|\s+$/g, '');
+            if (!par) { out.push(''); return; }
+            var line = '';
+            par.split(/\s+/).forEach(function (w) {
+                if (line && (line + ' ' + w).length > width) { out.push(line); line = w; }
+                else line = line ? line + ' ' + w : w;
+            });
+            if (line) out.push(line);
+        });
+        return out;
+    }
+
+    // Строки окна информации: «Срок: …» жёлтым + текст пункта из INFO
+    function infoRows(code) {
+        var r = reasonByCode(code), rows = [];
+        var term = r && r.term ? clean(r.term) : '';
+        if (term) rows.push((TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + 'Срок: ' + term);
+        var txt = INFO[code] != null ? INFO[code] : (r ? r.text : '');
+        wrapText(String(txt).replace(/<n>|<t>/gi, ' '), INFO_WRAP).forEach(function (l) {
+            rows.push(l ? '{FFFFFF}' + l : '');
+        });
+        if (rows.length > 1 && term) rows.splice(1, 0, '');             // пустая строка после «Срок»
+        return rows;
+    }
+
+    function openPicker(m, kind) {
         var A = app();
+        kind = kind || 'reasons';
         if (pickerIdx !== null || !A || typeof A.addDialogInQueue !== 'function') return false;
         try {
-            var params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(SUBTITLE ? SUBTITLE_OFF : '') + ',' +
+            var params, rows;
+            if (kind === 'info') {
+                var rr = reasonByCode(pendingCode);
+                params = '[' + PICKER_ID + ',0,' + JSON.stringify('Пункт ' + pendingCode) + ',' +
+                         JSON.stringify(rr ? clean(rr.text) : '') + ',' + JSON.stringify(INFO_BTN) + ',\"\",0,0]';   // 0 = text, одна кнопка
+                rows = infoRows(pendingCode).join('<n>');
+            } else {
+                params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(SUBTITLE ? SUBTITLE_OFF : '') + ',' +
                          JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';   // 4 = list_title (шапка + колонки)
-            var rowsArr = [HEADS.map(clean).join('<t>')];
-            REASONS.forEach(function (r) {
-                var term = r.term ? (TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + clean(r.term) : '';
-                rowsArr.push([clean(r.code), clean(r.text), term].join('<t>'));
-            });
-            var rows = rowsArr.join('<n>');
+                var rowsArr = [HEADS.map(clean).join('<t>')];
+                REASONS.forEach(function (r) {
+                    var term = r.term ? (TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + clean(r.term) : '';
+                    rowsArr.push([clean(r.code), clean(r.text), term].join('<t>'));
+                });
+                rows = rowsArr.join('<n>');
+            }
             A.addDialogInQueue(params, rows, true);                  // priority=true → основной диалог не закрывается
             var idx = A.dialogIdx - 1;
             var q = A.dialogsQueue;
             if (q.length > 1 && qid(q[0]) === idx) q.push(q.shift());   // голова очереди остаётся у основного диалога
             pickerIdx = idx;
+            mode = kind;
             mainIdx = m;
             lastValue = null; lastNick = ''; lastKey = ''; shiftX = 0; shiftY = 0; placed = false;
             openedAt = Date.now();
             ensureSlice();
             if (typeof A.$forceUpdate === 'function') A.$forceUpdate();
             if (!raf) raf = window.requestAnimationFrame(loop);
-            log('окно причин открыто (Window' + idx + ' рядом с Window' + m + ')');
+            log((kind === 'info' ? 'окно информации о пункте ' + pendingCode : 'окно причин') + ' открыто (Window' + idx + ' рядом с Window' + m + ')');
             return true;
         } catch (e) {
             log('не удалось открыть:', e && e.message);
@@ -6571,27 +6653,58 @@ window.hideTimerK = () => {
     function check() {
         var A = app();
         if (!A || !Array.isArray(A.dialogsQueue)) return;
-        var m = findMain();
+        var m = findMain();                                        // шаг 1: ник и причина
+        var m2 = m === null ? findStep2() : null;                  // шаг 2: срок
+        if (m !== null) { var sid = dialogIdOf(m); if (sid !== null && !isNaN(sid)) step1Id = sid; }
         if (pickerIdx !== null) {
-            if (!queueHas(pickerIdx)) {                                // очередь очистили (clearAllDialogs) — сброс
+            if (!queueHas(pickerIdx)) {                            // очередь очистили (clearAllDialogs) — сброс
                 pickerIdx = null; mainIdx = null; restoreSlice();
                 if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
                 return;
             }
-            if (m === null) { closePicker(false); return; }
-            mainIdx = m;
-            ensureSlice();                                             // массив очереди мог быть заменён
+            var cur = mode === 'info' ? m2 : m;
+            if (cur === null) { closePicker(false); return; }
+            mainIdx = cur;
+            if (mode === 'info') pendingTs = Date.now();           // шаг 2 ещё открыт — пункт помним
+            ensureSlice();                                         // массив очереди мог быть заменён
             // страховка: если за 1.5 с окно так и не нарисовалось — убираем, чтобы не оставлять «призрак» в очереди
             if (!placed && Date.now() - openedAt > 1500 && !surfaceOf(rootOfIdx(pickerIdx))) {
-                log('окно причин не отрисовалось (slice не сработал?) — закрываю');
+                log('окно не отрисовалось (slice не сработал?) — закрываю');
                 closePicker(true);
             }
             return;
         }
-        if (m === null) { dismissedMain = null; return; }
-        if (m !== dismissedMain) openPicker(m);
+        if (m !== null) { if (m !== dismissedMain) openPicker(m, 'reasons'); return; }
+        if (m2 === null) {
+            dismissedMain = null;
+            if (pendingCode && Date.now() - pendingTs > INFO_TTL) pendingCode = null;
+            return;
+        }
+        // шаг 2 открыт: показываем информацию о пункте, выбранном на шаге 1
+        if (pendingCode && reasonByCode(pendingCode) && m2 !== dismissedMain) openPicker(m2, 'info');
     }
     setInterval(check, 250);
+
+    // ── Какой пункт выбран на шаге 1: разбираем отправленный текст «ник, причина» ──
+    function matchReason(reasonStr) {
+        reasonStr = String(reasonStr == null ? '' : reasonStr).replace(/^\s+|\s+$/g, '');
+        if (!reasonStr) return null;
+        var low = reasonStr.toLowerCase(), i;
+        for (i = 0; i < REASONS.length; i++) {                            // 1) по тексту insert
+            var ins = REASONS[i].insert != null ? String(REASONS[i].insert).toLowerCase() : '';
+            if (ins && low.indexOf(ins) === 0) return REASONS[i];
+        }
+        var m = /^\d+(?:\.\d+)*/.exec(reasonStr);                         // 2) по номеру пункта в начале
+        return m ? reasonByCode(m[0]) : null;
+    }
+    function noteStep1(text) {
+        text = String(text == null ? '' : text);
+        var c = text.indexOf(',');
+        var r = c === -1 ? null : matchReason(text.slice(c + 1));
+        pendingCode = r ? r.code : null;
+        pendingTs = Date.now();
+        log('шаг 1 отправлен, пункт: ' + (pendingCode || 'не распознан'));
+    }
 
     // ── Перехват ответов диалогов ─────────────────────────────────────────────
     var _prevSend = window.sendClientEvent;
@@ -6601,7 +6714,10 @@ window.hideTimerK = () => {
                 if (arguments[1] === 'OnDialogResponse') {
                     if (parseInt(arguments[2], 10) === PICKER_ID) {
                         var btn = parseInt(arguments[3], 10);
-                        if (btn === 1) {                               // «Выбрать»: [id, 1, индекс строки, текст]
+                        if (mode === 'info') {                         // окно информации: любая кнопка / ESC = закрыть
+                            ignoreClose = 'close';
+                            dismissedMain = mainIdx;
+                        } else if (btn === 1) {                        // «Выбрать»: [id, 1, индекс строки, текст]
                             var viaEnter = (Date.now() - enterTs) < ENTER_GUARD_MS;
                             var idx = parseInt(arguments[4], 10);
                             if (!viaEnter && idx >= 0) pick(idx);
@@ -6613,7 +6729,8 @@ window.hideTimerK = () => {
                         setTimeout(function () { ignoreClose = null; }, 0);
                         return;                                        // серверу ответ окна причин не нужен
                     }
-                    if (pickerIdx !== null) closePicker(false);        // ответил основной диалог — причины больше не нужны
+                    if (step1Id !== null && parseInt(arguments[2], 10) === step1Id && parseInt(arguments[3], 10) === 1) noteStep1(arguments[5]);
+                    if (pickerIdx !== null) closePicker(false);        // ответил основной диалог — боковое окно больше не нужно
                 }
             } catch (e) { log('sendClientEvent:', e && e.message); }
             return _prevSend.apply(this, arguments);
@@ -6662,11 +6779,12 @@ window.hideTimerK = () => {
 
     // ── API и команда /hint ───────────────────────────────────────────────────
     function show() {
-        var m = findMain();
+        var m = findMain(), kind = 'reasons';
+        if (m === null && pendingCode) { m = findStep2(); kind = 'info'; }
         if (m === null) { log('нет подходящего диалога (/blist → «Добавить игрока в список»)'); return false; }
         dismissedMain = null;
         if (pickerIdx !== null) closePicker(false);
-        return openPicker(m);
+        return openPicker(m, kind);
     }
 
     window.fsinReasons = {
@@ -6678,8 +6796,11 @@ window.hideTimerK = () => {
             REASONS = list.map(function (x) {
                 return { code: String(x.code), text: String(x.text), term: x.term == null ? '' : String(x.term), insert: x.insert };
             });
-            if (pickerIdx !== null) { var m = mainIdx; closePicker(false); if (m !== null) openPicker(m); }
-        }
+            if (pickerIdx !== null) { var m = mainIdx, k = mode; closePicker(false); if (m !== null) openPicker(m, k); }
+        },
+        // текст информации о пункте: fsinReasons.setInfo('2.1', 'Свой текст\nвторая строка')
+        setInfo: function (code, text) { INFO[String(code)] = String(text); },
+        info: function (code) { pendingCode = String(code); pendingTs = Date.now(); return show(); }
     };
 
     var eng = window.engine;
