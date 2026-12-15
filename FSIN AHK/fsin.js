@@ -3087,7 +3087,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     console.log('[АВТО-ВЫБРОС] v1 готов (Alt+U → /ejectout каждую секунду)');
 })();
 // ==================== END АВТО-ВЫБРОС ИЗ АВТО ====================
-// ==================== ПРОСМОТРЩИК ИНТЕРФЕЙСОВ (/int, доступ: Deni_Unreal) ====================
+// ==================== ПРОСМОТРЩИК ИНТЕРФЕЙСОВ (/int, доступ: Zahar_Loidov) ====================
 
 /* ============================================================
    [ZK-INTERFACE-VIEWER START]
@@ -3102,7 +3102,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
                  имени, Enter — открыть первый найденный
    Выход:        Esc  /  /int ещё раз  /  window.zkInterfaceViewer.stop()
 
-   Доступ:       /int работает ТОЛЬКО на аккаунте с ником Deni_Unreal —
+   Доступ:       /int работает ТОЛЬКО на аккаунте с ником Zahar_Loidov —
                  ник читаем через window.App.$store.getters['player/nickName'],
                  см. ALLOWED_NICK / getOwnNick() ниже. На любом другом
                  аккаунте команда молча ничего не делает.
@@ -3113,7 +3113,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   const STEP_DEBOUNCE_MS = 120;
 
   // Просмотрщик интерфейсов — дев-инструмент, доступ к нему выдан только одному конкретному аккаунту.
-  const ALLOWED_NICK = "Deni_Unreal";
+  const ALLOWED_NICK = "Zahar_Damidov";
 
   function getOwnNick() {
     try {
@@ -3137,14 +3137,10 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   let searchInputEl = null;
   let query = "";
   let lastStepAt = 0;
-  let wasOpenBefore = {};   // что было открыто игрой до просмотрщика: такое не закрываем
-  let openToken = 0;       // защита от гонок при быстром листании
-  let openStatus = "";     // статус открытия текущего интерфейса (в счётчике панели)
 
   function getAllInterfaceNames() {
     try {
-      // Порядок как в игре (App.components), без сортировки по названию.
-      return Object.keys((window.App && window.App.components) || {});
+      return Object.keys((window.App && window.App.components) || {}).sort();
     } catch (e) {
       return [];
     }
@@ -3378,43 +3374,18 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     listEl.scrollTop = target;
   }
 
-  // Строка-счётчик: номер в списке игры + статус открытия (уведомления и прочие "уже открытые" и не открывшиеся).
-  function updateCounter(visibleCount) {
-    if (!counterEl) return;
-    let text = `Интерфейс ${idx >= 0 ? idx + 1 : 0} из ${names.length}`;
-    if (query) text += ` (найдено: ${visibleCount !== undefined ? visibleCount : getVisibleNames().length})`;
-    if (openStatus) text += ` · ${openStatus}`;
-    counterEl.textContent = text;
-  }
-
-  // openInterface асинхронный (ленивая загрузка компонента): ждём монтирования и пишем в счётчике, что вышло.
-  function checkOpened(name, token, tries) {
-    if (token !== openToken || !active) return;
-    tries = tries || 0;
-    let opened = false, mounted = false;
-    try {
-      opened = !!window.getInterfaceStatus(name);
-      mounted = !!window.getInterface(name);
-    } catch (e) {}
-    if (opened && mounted) {
-      openStatus = "";
-      updateCounter();
-      return;
-    }
-    if (tries < 20) {
-      setTimeout(function () { checkOpened(name, token, tries + 1); }, 100);
-      return;
-    }
-    openStatus = opened ? "открыт, но не смонтирован" : "не открылся (нужны параметры или блокировка)";
-    updateCounter();
-  }
-
   function renderList() {
     if (!listEl) return;
     listEl.innerHTML = "";
     const visible = getVisibleNames();
 
-    updateCounter(visible.length);
+    if (counterEl) {
+      const total = names.length;
+      const currentNum = idx >= 0 ? idx + 1 : 0;
+      let text = `Интерфейс ${currentNum} из ${total}`;
+      if (query) text += ` (найдено: ${visible.length})`;
+      counterEl.textContent = text;
+    }
 
     if (!visible.length) {
       const empty = document.createElement("div");
@@ -3471,7 +3442,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   }
 
   function closeOpenedByUs() {
-    if (openedByUs && !wasOpenBefore[openedByUs] && window.getInterfaceStatus && window.getInterfaceStatus(openedByUs)) {
+    if (openedByUs && window.getInterfaceStatus && window.getInterfaceStatus(openedByUs)) {
       try {
         window.closeInterface(openedByUs);
       } catch (e) {
@@ -3487,39 +3458,10 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     idx = ((i % names.length) + names.length) % names.length;
     const name = names[idx];
     openedByUs = name;
-    const token = ++openToken;
-    openStatus = "";
-    try { window.blockInterfaces = false; } catch (e) {}
-    let already = false;
-    try { already = !!window.getInterfaceStatus(name); } catch (e) {}
-    if (already) {
-      // Открыт игрой ещё до просмотрщика (ScreenNotification, ToastNotifications, Menu ...):
-      // повторный openInterface молча выходит, поэтому раньше такие "не открывались".
-      openStatus = "уже открыт игрой";
-      if (name === "ScreenNotification") {
-        try {
-          window.interface("ScreenNotification").add('[0, "Просмотр интерфейсов", "Демо-уведомление", "00FFFF", 3000]');
-          openStatus += " · демо-уведомление";
-        } catch (e) {}
-      }
-    } else {
-      try {
-        const r = window.openInterface(name);
-        if (r && typeof r.then === "function") {
-          r.then(
-            function () { checkOpened(name, token); },
-            function (e) {
-              console.warn("[ZK-VIEW] openInterface error:", name, e);
-              if (token === openToken) { openStatus = "ошибка: " + ((e && e.message) || e); updateCounter(); }
-            }
-          );
-        } else {
-          checkOpened(name, token);
-        }
-      } catch (e) {
-        console.warn("[ZK-VIEW] openInterface error:", name, e);
-        openStatus = "ошибка: " + ((e && e.message) || e);
-      }
+    try {
+      window.openInterface(name);
+    } catch (e) {
+      console.warn("[ZK-VIEW] openInterface error:", name, e);
     }
     lockCursorAndMovement();
     positionPanel();
@@ -3547,8 +3489,6 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
       console.warn("[ZK-VIEW] Интерфейсы не найдены (window.App.components пуст).");
       return;
     }
-    wasOpenBefore = {};
-    names.forEach(function (n) { try { if (window.getInterfaceStatus(n)) wasOpenBefore[n] = true; } catch (e) {} });
     active = true;
     query = "";
     neutralizeHideChat();
@@ -3561,9 +3501,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   function stop() {
     if (!active) return;
     active = false;
-    openToken++;
     closeOpenedByUs();
-    wasOpenBefore = {};
     restoreHideChat();
     unlockCursorAndMovement();
     try {
@@ -6245,175 +6183,348 @@ window.hideTimerK = () => {
     };
 })();
 // ==================== END TimerK ====================
-// ==================== ПОДСКАЗКА СПРАВА (второй настоящий диалог Window) ====================
-// Когда в /blist открыт диалог «Добавление игрока в черный список», рядом с ним открывается
-// ВТОРОЙ игровой диалог (Window.js, тип «текст», как MSGBOX) справа:
-//     Подсказка
-//     1. Тест
-//     2. Тест
-// Основной диалог остаётся в центре и работает как обычно.
-//   /hint        — открыть / закрыть подсказку вручную (для проверки)
-//   window.fsinHint.show('Заголовок', ['строка 1', 'строка 2']) / .hide()
+// ==================== ПРИЧИНЫ СПРАВА (второе окно в стиле Window) ====================
+// Когда в /blist открыт диалог «Добавление игрока в черный список» с полем
+// «Введите ник игрока и причину добавления», справа от него появляется ВТОРОЕ окно
+// такого же вида со списком причин (1.1, 1.2 ...). Клик по пункту — выбор,
+// «Выбрать» (или двойной клик) — текст вписывается в поле основного диалога.
 //
-// Как это устроено (index.js): addDialogInQueue(params, content, priority) с priority=true
-// НЕ закрывает уже открытый диалог, поэтому два окна живут одновременно.
-// closeLastDialog() убирает ГОЛОВУ очереди, поэтому подсказку переставляем в конец очереди —
-// тогда кнопки/ESC основного диалога закрывают именно его, а не подсказку.
+//   /hint                      — открыть / закрыть окно вручную (для проверки)
+//   window.fsinReasons.set([{code:'1.1', text:'...'}])  — заменить список причин
+//   window.fsinReasons.show() / .hide()
+//
+// Как это устроено:
+//  • штатный index.js рисует только ГОЛОВУ очереди диалогов (dialogsQueue.slice(0,1)),
+//    поэтому второй настоящий Window рядом с основным не отрисуется. Значит, второе окно
+//    — обычный DOM-элемент (position:fixed) с теми же цветами/шрифтами/радиусами;
+//    очередь диалогов, closeLastDialog и ответы серверу (OnDialogResponse) НЕ трогаем;
+//  • основной диалог находим по DOM: .input-window, в тексте «черный список» и «причин»
+//    (второй шаг «Введите срок пребывания» под это не попадает);
+//  • окно ставится справа от основного и каждый кадр за ним следует (диалог можно двигать);
+//    пропал основной диалог (Далее / Отмена / ESC) — окно закрывается само;
+//  • текст в поле пишем через execCommand('insertText'), запасной путь — нативный
+//    setter + события input/change, чтобы Vue (InputField) увидел новое значение.
 (function () {
     'use strict';
-    if (window.__fsinHintLoaded__) return;
-    window.__fsinHintLoaded__ = true;
+    if (window.__fsinReasonPickerLoaded__) return;
+    window.__fsinReasonPickerLoaded__ = true;
 
-    var HINT_DLG_ID = 697;                         // свой ID (не пересекается с 666–677, 695, 696)
-    var HINT_TITLE  = 'Подсказка';
-    var HINT_LINES  = ['Тест', 'Тест'];
-    var HINT_BUTTON = 'Закрыть';                   // одна кнопка → привязана к ESC, Enter не трогает
-    var TRIGGER_RE  = /Добавление игрока в черный список/i;  // заголовок диалога-триггера
-    var CLOSE_DELAY = 1200;                        // мс: ждём следующий шаг, прежде чем закрыть
-    var RIGHT_PAD   = '3vh';                       // отступ окна от правого края
+    // ── Настройки ─────────────────────────────────────────────────────────────
+    var TITLE     = 'Причина';
+    var SUBTITLE  = 'Текст впишется в поле ввода';
+    var BTN_PICK  = 'Выбрать';
+    var BTN_CLOSE = 'Закрыть';
 
-    var _hintIdx   = null;    // N в Window{N} у подсказки
-    var _opening   = false;   // защита от рекурсии при открытии подсказки
-    var _closeTO   = null;
-    var _ignoreClose = false; // ответ нашей подсказки уже пришёл → closeLastDialog закрывает её саму
+    // ТЕСТОВЫЙ список. code — номер пункта (показывается), text — что вписывается в поле.
+    // Запятых в text не ставим: сервер делит строку «ник, причина» по запятой.
+    var REASONS = [
+        { code: '1.1', text: 'Тестовая причина 1.1' },
+        { code: '1.2', text: 'Тестовая причина 1.2' },
+        { code: '1.3', text: 'Тестовая причина 1.3' },
+        { code: '2.1', text: 'Тестовая причина 2.1' },
+        { code: '2.2', text: 'Тестовая причина 2.2' }
+    ];
 
-    function qid(v) { return Array.isArray(v) ? v[0] : v; }
+    var CLOSE_AFTER_PICK = false;                 // true — закрывать окно сразу после выбора
+    var PANEL_W   = 44;                           // ширина окна, vh
+    var GAP       = 1.6;                          // зазор до основного диалога, vh
+    var MARGIN    = 1.5;                          // отступ от краёв экрана, vh
+    var TITLE_RE  = /(черн|чёрн)\S*\s+списо/i;    // «черный список» в основном диалоге
+    var BODY_RE   = /причин/i;                    // «...и причину добавления»
 
-    function content(lines) {
-        return lines.map(function (t, i) { return (i + 1) + '. ' + t; }).join('<n>');
+    // ── Состояние ─────────────────────────────────────────────────────────────
+    var panel = null, host = null, rowsEl = null, pickBtn = null;
+    var selected = 0, raf = 0;
+    var lastValue = null, lastNick = '';
+
+    function log() {
+        try { console.log.apply(console, ['[FSIN-REASON]'].concat([].slice.call(arguments))); } catch (e) {}
     }
 
-    // ── Сдвиг окна подсказки вправо (ждём пока Vue отрисует) ─────────────────
-    function positionHint() {
-        var tries = 0;
-        var timer = setInterval(function () {
-            tries++;
-            var titles = document.querySelectorAll('.modal__title');
-            var root = null;
-            for (var i = 0; i < titles.length; i++) {
-                if ((titles[i].textContent || '').trim() === HINT_TITLE) {
-                    root = titles[i].closest('.modal') || root;
-                }
-            }
-            if (root) {
-                clearInterval(timer);
-                root.style.boxSizing = 'border-box';
-                root.style.justifyContent = 'flex-end';
-                root.style.paddingRight = RIGHT_PAD;
-                root.style.pointerEvents = 'none';          // пустое место не перекрывает основной диалог
-                var ifc = root.closest('.iface-centered');
-                if (ifc && ifc !== root) ifc.style.pointerEvents = 'none';
-                // сама рамка окна (.modal-container-wrapper) имеет pointer-events:auto в CSS игры
-            } else if (tries > 40) {
-                clearInterval(timer);
-            }
-        }, 50);
+    // ── CSS (значения взяты из DialogTitle.css / Button2.css клиента) ─────────
+    function injectCss() {
+        if (document.getElementById('fsin-reason-picker-css')) return;
+        var css =
+            '.fsin-rp{position:fixed;left:0;top:0;z-index:2147483000;box-sizing:border-box;width:' + PANEL_W + 'vh;' +
+            'padding:2.4vh 2.2vh 2.2vh;background-color:#0c0a06cc;border:.1vh solid #eeeee633;border-radius:2.22vh;' +
+            'color:#eeeee6;font-family:"Hassle Open Sans",var(--fallback-font,Arial,sans-serif);pointer-events:auto;' +
+            'transform-origin:0 0;opacity:0;transition:opacity .18s ease}' +
+            '.fsin-rp.is-open{opacity:1}' +
+            '.fsin-rp__fx{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:2.13vh;overflow:hidden;pointer-events:none}' +
+            '.fsin-rp__ov{position:absolute;left:.09vh;right:.09vh;top:.09vh;bottom:.09vh;border-radius:2.13vh;' +
+            'background:linear-gradient(0deg,#eeeee605,#eeeee605),#0c0a0666;box-shadow:inset 0 0 0 .09vh #0c0a0699}' +
+            '.fsin-rp__glow{position:absolute;left:-1.48vh;top:-4.44vh;width:33.33vh;height:9.26vh;opacity:.4;' +
+            'background-image:radial-gradient(ellipse closest-side,#a16c00 0%,#a16c0000 100%)}' +
+            '.fsin-rp__light{position:absolute;left:4.44vh;right:4.54vh;top:0;height:.09vh;' +
+            'background-image:linear-gradient(90deg,#ffb11000,#ffb110 50%,#ffb11000)}' +
+            '.fsin-rp__in{position:relative}' +
+            '.fsin-rp__title{font:italic 700 2.04vh/1 "Hassle Open Sans Condensed",var(--fallback-font,Arial,sans-serif);' +
+            'text-transform:uppercase;color:#eeeee6;text-shadow:0 .09vh .09vh #0c0a0699,0 .09vh .74vh #0c0a0666}' +
+            '.fsin-rp__sub{margin-top:1.1vh;font-size:1.5vh;line-height:1.3;color:#eeeee699}' +
+            '.fsin-rp__list{margin-top:1.6vh;max-height:34vh;overflow-y:auto}' +
+            '.fsin-rp__list::-webkit-scrollbar{width:.6vh}' +
+            '.fsin-rp__list::-webkit-scrollbar-thumb{background:#eeeee633;border-radius:.3vh}' +
+            '.fsin-rp__row{box-sizing:border-box;margin-bottom:.9vh;padding:1.3vh 1.6vh;border:.19vh solid transparent;' +
+            'border-radius:1vh;background:#eeeee60d;font-size:1.65vh;line-height:1.25;color:#eeeee6;cursor:pointer;' +
+            'transition:background-color .15s ease,border-color .15s ease}' +
+            '.fsin-rp__row:hover{background:#eeeee61a}' +
+            '.fsin-rp__row.is-sel{border-color:#ffb110;background:#ffb1101f;color:#fff}' +
+            '.fsin-rp__act{display:flex;margin-top:1.6vh}' +
+            '.fsin-rp__btn{box-sizing:border-box;margin-right:1.1vh;padding:1.15vh 2.7vh;border-radius:1.4vh;cursor:pointer;' +
+            'font:italic 700 1.3vh/1 "Hassle Open Sans Condensed",var(--fallback-font,Arial,sans-serif);' +
+            'text-transform:uppercase;box-shadow:0 .37vh .74vh -.37vh #00000052,0 .09vh .19vh 0 #00000052;' +
+            'transition:background-color .25s ease,color .25s ease,opacity .25s ease}' +
+            '.fsin-rp__btn_y{background:#ffb110;color:#0c0a06}' +
+            '.fsin-rp__btn_y:hover{background:#ffe4af}' +
+            '.fsin-rp__btn_t{padding:.96vh 2.51vh;border:.19vh solid #eeeee633;background:#eeeee61a;color:#fff}' +
+            '.fsin-rp__btn_t:hover{background:#ffffff40}' +
+            '.fsin-rp__btn.is-off{opacity:.4;cursor:default}';
+        var st = document.createElement('style');
+        st.id = 'fsin-reason-picker-css';
+        st.appendChild(document.createTextNode(css));
+        (document.head || document.documentElement).appendChild(st);
     }
 
-    // ── Открыть подсказку ─────────────────────────────────────────────────────
-    function openHint(orig, ctx, title, lines) {
-        var App = window.App;
-        if (!App || typeof orig !== 'function') return;
-        if (_closeTO) { clearTimeout(_closeTO); _closeTO = null; }
-        closeHint();
-        _opening = true;
-        try {
-            var params = '[' + HINT_DLG_ID + ',0,' + JSON.stringify(title || HINT_TITLE) +
-                         ',"",' + JSON.stringify(HINT_BUTTON) + ',"",0,0]';
-            orig.call(ctx, params, content(lines || HINT_LINES), true);   // priority=true → не закрывает основной
-            var q = App.dialogsQueue;
-            if (q && q.length) {
-                _hintIdx = qid(q[0]);                 // unshift → подсказка в голове очереди
-                if (q.length > 1) q.push(q.shift());  // переносим в конец: head остаётся у основного диалога
+    function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    }
+
+    // ── Поиск основного диалога по DOM ────────────────────────────────────────
+    function hasClass(n, c) {
+        return !!(n && n.classList && n.classList.contains(c));
+    }
+
+    function rootOf(input) {
+        var names = ['input-window', 'dialog-surface', 'dialog'];
+        for (var k = 0; k < names.length; k++) {
+            for (var n = input.parentNode; n && n !== document.body; n = n.parentNode) {
+                if (hasClass(n, names[k])) return n;
             }
-        } catch (e) {
-            console.error('[HINT] не удалось открыть:', e && e.message);
         }
-        _opening = false;
-        positionHint();
+        return null;
     }
 
-    // ── Закрыть подсказку (по номеру, не трогая остальные диалоги) ───────────
-    function closeHint() {
-        if (_hintIdx === null) return;
-        var idx = _hintIdx, name = 'Window' + idx, App = window.App;
-        _hintIdx = null;
+    // Диалог уже уходит (transition dialog-window-leave-*) — считаем закрытым
+    function isLeaving(node) {
+        for (var n = node; n && n !== document.body && n.nodeType === 1; n = n.parentNode) {
+            var c = n.className;
+            if (typeof c === 'string' && c.indexOf('dialog-window-leave') !== -1) return true;
+        }
+        return false;
+    }
+
+    function matchHost(h) {
+        var t = h.textContent || '';
+        return TITLE_RE.test(t) && BODY_RE.test(t);
+    }
+
+    function findHost() {
+        var inputs = document.querySelectorAll('.input-window input, .window-input input');
+        for (var i = 0; i < inputs.length; i++) {
+            var h = rootOf(inputs[i]);
+            if (!h || isLeaving(h)) continue;
+            if (matchHost(h)) return h;
+        }
+        return null;
+    }
+
+    // ── Запись текста в поле основного диалога ────────────────────────────────
+    function fire(input, type) {
+        var ev;
+        try { ev = new Event(type, { bubbles: true }); }
+        catch (e) { ev = document.createEvent('Event'); ev.initEvent(type, true, false); }
+        input.dispatchEvent(ev);
+    }
+
+    function setNative(input, value) {
+        var d = null;
+        try { d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value'); } catch (e) {}
+        if (!d || !d.set) {
+            try { d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value'); } catch (e2) {}
+        }
+        if (d && d.set) d.set.call(input, value); else input.value = value;
+    }
+
+    function writeValue(input, value) {
+        var ok = false;
+        try { input.focus(); } catch (e) {}
         try {
-            if (App) {
-                var q = App.dialogsQueue;
-                if (q) for (var i = q.length - 1; i >= 0; i--) if (qid(q[i]) === idx) q.splice(i, 1);
-                if (App.components) delete App.components[name];
-                if (typeof App.$forceUpdate === 'function') App.$forceUpdate();
-            }
-        } catch (e) {}
-        setTimeout(function () {
-            try { window.setCursorStatus(name, false); } catch (e) {}
-            try {
-                var q2 = window.App && window.App.dialogsQueue;
-                if (q2 && !q2.length) window.interface('Hud').isShowRadar = false;
-            } catch (e) {}
-        }, 200);
+            input.select();
+            ok = !!(document.execCommand && document.execCommand('insertText', false, value)) && input.value === value;
+        } catch (e2) { ok = false; }
+        if (!ok) {
+            setNative(input, value);
+            fire(input, 'input');
+            fire(input, 'change');
+        }
+        try { input.setSelectionRange(input.value.length, input.value.length); } catch (e3) {}
     }
 
-    function scheduleClose(delay) {
-        if (_closeTO) clearTimeout(_closeTO);
-        _closeTO = setTimeout(function () { _closeTO = null; closeHint(); }, delay);
+    // «ник, причина»: ник берём из поля, причину заменяем (можно выбрать другую)
+    function compose(cur, reason) {
+        cur = String(cur == null ? '' : cur);
+        var nick;
+        if (lastValue !== null && cur === lastValue) {
+            nick = lastNick;                       // поле не менялось с прошлого выбора
+        } else {
+            var c = cur.indexOf(',');
+            nick = (c === -1 ? cur : cur.slice(0, c)).replace(/^\s+|\s+$/g, '');
+        }
+        lastNick = nick;
+        return nick ? nick + ', ' + reason : reason;
     }
 
-    // ── 1) Перехват открытия диалогов ────────────────────────────────────────
-    var _prevAdd = window.addDialogInQueue;
-    if (typeof _prevAdd === 'function') {
-        window.addDialogInQueue = function (dialogParams) {
-            if (_opening) return _prevAdd.apply(this, arguments);
-            var res = _prevAdd.apply(this, arguments);   // сначала открываем основной диалог как обычно
-            try {
-                if (dialogParams && typeof dialogParams === 'string') {
-                    var parsed = JSON.parse(dialogParams.trim());
-                    var title  = String(parsed[2] || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '');
-                    if (TRIGGER_RE.test(title)) openHint(_prevAdd, this);
-                    else if (_hintIdx !== null) closeHint();   // открылся другой диалог — подсказка не нужна
-                }
-            } catch (e) { console.error('[HINT] перехват диалога:', e && e.message); }
-            return res;
-        };
+    function pick(i) {
+        var r = REASONS[i];
+        if (!r || !host) return;
+        var input = host.querySelector('input');
+        if (!input) return;
+        var reason = r.insert != null ? String(r.insert) : String(r.text);
+        writeValue(input, compose(input.value, reason));
+        lastValue = input.value;
+        log('выбрано ' + r.code + ' → «' + input.value + '»');
+        if (CLOSE_AFTER_PICK) closePanel(true);
     }
 
-    // ── 2) Ответы диалогов: свой — глотаем, основной — запускаем отложенное закрытие ──
-    var _prevSend = window.sendClientEvent;
-    if (typeof _prevSend === 'function') {
-        var _wrappedSend = function (event) {
-            try {
-                if (arguments[1] === 'OnDialogResponse') {
-                    if (parseInt(arguments[2], 10) === HINT_DLG_ID) {
-                        // ответ нашей подсказки на сервер слать не нужно
-                        _ignoreClose = true;
-                        setTimeout(function () { _ignoreClose = false; }, 0);
-                        return;
-                    }
-                    if (_hintIdx !== null) scheduleClose(CLOSE_DELAY);   // ждём, не откроется ли следующий шаг
-                }
-            } catch (e) {}
-            return _prevSend.apply(this, arguments);
-        };
-        window.sendClientEvent = _wrappedSend;
-        try { sendClientEvent = _wrappedSend; } catch (e) {}
+    // ── Выбор строки ──────────────────────────────────────────────────────────
+    function select(i) {
+        if (!rowsEl || !REASONS.length) return;
+        if (i < 0) i = 0;
+        if (i > REASONS.length - 1) i = REASONS.length - 1;
+        selected = i;
+        for (var k = 0; k < rowsEl.childNodes.length; k++) {
+            var row = rowsEl.childNodes[k];
+            if (k === i) row.classList.add('is-sel'); else row.classList.remove('is-sel');
+        }
     }
 
-    // Кнопка подсказки зовёт closeLastDialog() ПОСЛЕ ответа и закрыла бы голову очереди (основной диалог).
-    // Если ответ был от подсказки — закрываем именно её.
-    var _prevCloseLast = window.closeLastDialog;
-    if (typeof _prevCloseLast === 'function') {
-        window.closeLastDialog = function () {
-            if (_ignoreClose) { _ignoreClose = false; closeHint(); return; }
-            return _prevCloseLast.apply(this, arguments);
-        };
+    // ── Построение окна ───────────────────────────────────────────────────────
+    function build() {
+        var p = el('div', 'fsin-rp');
+        var fx = el('div', 'fsin-rp__fx');
+        fx.appendChild(el('div', 'fsin-rp__ov'));
+        fx.appendChild(el('div', 'fsin-rp__glow'));
+        fx.appendChild(el('div', 'fsin-rp__light'));
+        p.appendChild(fx);
+
+        var inner = el('div', 'fsin-rp__in');
+        inner.appendChild(el('div', 'fsin-rp__title', TITLE));
+        if (SUBTITLE) inner.appendChild(el('div', 'fsin-rp__sub', SUBTITLE));
+
+        rowsEl = el('div', 'fsin-rp__list');
+        for (var i = 0; i < REASONS.length; i++) {
+            (function (idx) {
+                var row = el('div', 'fsin-rp__row', REASONS[idx].code + ' ' + REASONS[idx].text);
+                row.addEventListener('click', function () { select(idx); });
+                row.addEventListener('dblclick', function () { select(idx); pick(idx); });
+                rowsEl.appendChild(row);
+            })(i);
+        }
+        inner.appendChild(rowsEl);
+
+        var act = el('div', 'fsin-rp__act');
+        pickBtn = el('div', 'fsin-rp__btn fsin-rp__btn_y', BTN_PICK);
+        pickBtn.addEventListener('click', function () { pick(selected); });
+        var closeBtn = el('div', 'fsin-rp__btn fsin-rp__btn_t', BTN_CLOSE);
+        closeBtn.addEventListener('click', function () { closePanel(true); });
+        act.appendChild(pickBtn);
+        act.appendChild(closeBtn);
+        inner.appendChild(act);
+        p.appendChild(inner);
+
+        // Мышь по окну не должна забирать фокус у поля основного диалога
+        p.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        return p;
     }
 
-    // ── API и команда /hint ──────────────────────────────────────────────────
-    window.fsinHint = {
-        show:   function (title, lines) { openHint(_prevAdd, window, title, Array.isArray(lines) ? lines : null); },
-        hide:   function () { closeHint(); },
-        toggle: function () { _hintIdx !== null ? closeHint() : openHint(_prevAdd, window); }
+    // ── Позиция: справа от основного диалога, следует за ним ──────────────────
+    function place() {
+        if (!panel || !host) return;
+        var r = host.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        var vw = window.innerWidth, vh = window.innerHeight, u = vh / 100;
+        var sc = host.offsetWidth ? r.width / host.offsetWidth : 1;   // вдруг интерфейс масштабируется transform
+        if (!(sc > 0.2 && sc < 5)) sc = 1;
+        var w = panel.offsetWidth * sc, h = panel.offsetHeight * sc;
+        var gap = GAP * u * sc, mg = MARGIN * u;
+
+        var x = r.right + gap;
+        if (x + w > vw - mg) {                                        // справа нет места — пробуем слева
+            var xl = r.left - gap - w;
+            x = xl >= mg ? xl : Math.max(mg, vw - mg - w);
+        }
+        var y = r.top;
+        if (y + h > vh - mg) y = vh - mg - h;
+        if (y < mg) y = mg;
+
+        var l = Math.round(x) + 'px', t = Math.round(y) + 'px';
+        if (panel.style.left !== l) panel.style.left = l;
+        if (panel.style.top !== t) panel.style.top = t;
+        var tr = sc === 1 ? '' : 'scale(' + sc + ')';
+        if (panel.style.transform !== tr) panel.style.transform = tr;
+    }
+
+    function loop() {
+        raf = 0;
+        if (!panel) return;
+        if (!host || !document.body.contains(host) || isLeaving(host)) { closePanel(false); return; }
+        place();
+        raf = window.requestAnimationFrame(loop);
+    }
+
+    // ── Открыть / закрыть ─────────────────────────────────────────────────────
+    function openPanel(h) {
+        if (panel || !h) return;
+        injectCss();
+        host = h;
+        selected = 0; lastValue = null; lastNick = '';
+        panel = build();
+        document.body.appendChild(panel);
+        select(0);
+        place();
+        window.requestAnimationFrame(function () { if (panel) panel.classList.add('is-open'); });
+        raf = window.requestAnimationFrame(loop);
+        log('окно причин открыто');
+    }
+
+    function closePanel(dismiss) {
+        if (dismiss && host) host.__fsinRpDismissed = true;   // для этого диалога больше не открываем
+        if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+        if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+        panel = null; host = null; rowsEl = null; pickBtn = null;
+    }
+
+    // Основной диалог появился → показываем окно (опрос дешёвый: querySelectorAll по .input-window)
+    setInterval(function () {
+        if (panel) return;
+        var h = findHost();
+        if (h && !h.__fsinRpDismissed) openPanel(h);
+    }, 250);
+
+    // ── API и команда /hint ───────────────────────────────────────────────────
+    function show() {
+        var h = findHost();
+        if (!h) { log('нет подходящего диалога (/blist → «Добавить игрока в список»)'); return false; }
+        h.__fsinRpDismissed = false;
+        if (panel) closePanel(false);
+        openPanel(h);
+        return true;
+    }
+
+    window.fsinReasons = {
+        show: show,
+        hide: function () { closePanel(true); },
+        toggle: function () { return panel ? (closePanel(true), false) : show(); },
+        set: function (list) {
+            if (!Array.isArray(list) || !list.length) return;
+            REASONS = list.map(function (x) {
+                return { code: String(x.code), text: String(x.text), insert: x.insert };
+            });
+            if (panel && host) { var h = host; closePanel(false); openPanel(h); }
+        }
     };
 
     var eng = window.engine;
@@ -6424,8 +6535,8 @@ window.hideTimerK = () => {
                 var msg = ((arguments[1]) || '').trim();
                 if (/^\/hint(\s|$)/i.test(msg)) {
                     var arg = msg.slice(5).trim();
-                    if (/^(off|hide|close)$/i.test(arg)) closeHint();
-                    else window.fsinHint.toggle();
+                    if (/^(off|hide|close)$/i.test(arg)) window.fsinReasons.hide();
+                    else window.fsinReasons.toggle();
                     return;
                 }
             }
@@ -6433,7 +6544,7 @@ window.hideTimerK = () => {
         };
     }
 
-    console.log('[FSIN] Подсказка справа (Window) готова | /hint — открыть/закрыть вручную');
+    log('Окно причин справа готово | /hint — открыть/закрыть вручную');
 })();
-// ==================== END ПОДСКАЗКА СПРАВА ====================
+// ==================== END ПРИЧИНЫ СПРАВА ====================
 }); // конец callback _nickCheck
