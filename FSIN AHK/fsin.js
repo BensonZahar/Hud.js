@@ -3087,7 +3087,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     console.log('[АВТО-ВЫБРОС] v1 готов (Alt+U → /ejectout каждую секунду)');
 })();
 // ==================== END АВТО-ВЫБРОС ИЗ АВТО ====================
-// ==================== ПРОСМОТРЩИК ИНТЕРФЕЙСОВ (/int, доступ: Zahar_Loidov) ====================
+// ==================== ПРОСМОТРЩИК ИНТЕРФЕЙСОВ (/int, доступ: Deni_Unreal) ====================
 
 /* ============================================================
    [ZK-INTERFACE-VIEWER START]
@@ -3102,7 +3102,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
                  имени, Enter — открыть первый найденный
    Выход:        Esc  /  /int ещё раз  /  window.zkInterfaceViewer.stop()
 
-   Доступ:       /int работает ТОЛЬКО на аккаунте с ником Zahar_Loidov —
+   Доступ:       /int работает ТОЛЬКО на аккаунте с ником Deni_Unreal —
                  ник читаем через window.App.$store.getters['player/nickName'],
                  см. ALLOWED_NICK / getOwnNick() ниже. На любом другом
                  аккаунте команда молча ничего не делает.
@@ -3113,7 +3113,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   const STEP_DEBOUNCE_MS = 120;
 
   // Просмотрщик интерфейсов — дев-инструмент, доступ к нему выдан только одному конкретному аккаунту.
-  const ALLOWED_NICK = "Zahar_Damidov";
+  const ALLOWED_NICK = "Deni_Unreal";
 
   function getOwnNick() {
     try {
@@ -3137,10 +3137,14 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   let searchInputEl = null;
   let query = "";
   let lastStepAt = 0;
+  let wasOpenBefore = {};   // что было открыто игрой до просмотрщика: такое не закрываем
+  let openToken = 0;       // защита от гонок при быстром листании
+  let openStatus = "";     // статус открытия текущего интерфейса (в счётчике панели)
 
   function getAllInterfaceNames() {
     try {
-      return Object.keys((window.App && window.App.components) || {}).sort();
+      // Порядок как в игре (App.components), без сортировки по названию.
+      return Object.keys((window.App && window.App.components) || {});
     } catch (e) {
       return [];
     }
@@ -3374,18 +3378,43 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     listEl.scrollTop = target;
   }
 
+  // Строка-счётчик: номер в списке игры + статус открытия (уведомления и прочие "уже открытые" и не открывшиеся).
+  function updateCounter(visibleCount) {
+    if (!counterEl) return;
+    let text = `Интерфейс ${idx >= 0 ? idx + 1 : 0} из ${names.length}`;
+    if (query) text += ` (найдено: ${visibleCount !== undefined ? visibleCount : getVisibleNames().length})`;
+    if (openStatus) text += ` · ${openStatus}`;
+    counterEl.textContent = text;
+  }
+
+  // openInterface асинхронный (ленивая загрузка компонента): ждём монтирования и пишем в счётчике, что вышло.
+  function checkOpened(name, token, tries) {
+    if (token !== openToken || !active) return;
+    tries = tries || 0;
+    let opened = false, mounted = false;
+    try {
+      opened = !!window.getInterfaceStatus(name);
+      mounted = !!window.getInterface(name);
+    } catch (e) {}
+    if (opened && mounted) {
+      openStatus = "";
+      updateCounter();
+      return;
+    }
+    if (tries < 20) {
+      setTimeout(function () { checkOpened(name, token, tries + 1); }, 100);
+      return;
+    }
+    openStatus = opened ? "открыт, но не смонтирован" : "не открылся (нужны параметры или блокировка)";
+    updateCounter();
+  }
+
   function renderList() {
     if (!listEl) return;
     listEl.innerHTML = "";
     const visible = getVisibleNames();
 
-    if (counterEl) {
-      const total = names.length;
-      const currentNum = idx >= 0 ? idx + 1 : 0;
-      let text = `Интерфейс ${currentNum} из ${total}`;
-      if (query) text += ` (найдено: ${visible.length})`;
-      counterEl.textContent = text;
-    }
+    updateCounter(visible.length);
 
     if (!visible.length) {
       const empty = document.createElement("div");
@@ -3442,7 +3471,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   }
 
   function closeOpenedByUs() {
-    if (openedByUs && window.getInterfaceStatus && window.getInterfaceStatus(openedByUs)) {
+    if (openedByUs && !wasOpenBefore[openedByUs] && window.getInterfaceStatus && window.getInterfaceStatus(openedByUs)) {
       try {
         window.closeInterface(openedByUs);
       } catch (e) {
@@ -3458,10 +3487,39 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     idx = ((i % names.length) + names.length) % names.length;
     const name = names[idx];
     openedByUs = name;
-    try {
-      window.openInterface(name);
-    } catch (e) {
-      console.warn("[ZK-VIEW] openInterface error:", name, e);
+    const token = ++openToken;
+    openStatus = "";
+    try { window.blockInterfaces = false; } catch (e) {}
+    let already = false;
+    try { already = !!window.getInterfaceStatus(name); } catch (e) {}
+    if (already) {
+      // Открыт игрой ещё до просмотрщика (ScreenNotification, ToastNotifications, Menu ...):
+      // повторный openInterface молча выходит, поэтому раньше такие "не открывались".
+      openStatus = "уже открыт игрой";
+      if (name === "ScreenNotification") {
+        try {
+          window.interface("ScreenNotification").add('[0, "Просмотр интерфейсов", "Демо-уведомление", "00FFFF", 3000]');
+          openStatus += " · демо-уведомление";
+        } catch (e) {}
+      }
+    } else {
+      try {
+        const r = window.openInterface(name);
+        if (r && typeof r.then === "function") {
+          r.then(
+            function () { checkOpened(name, token); },
+            function (e) {
+              console.warn("[ZK-VIEW] openInterface error:", name, e);
+              if (token === openToken) { openStatus = "ошибка: " + ((e && e.message) || e); updateCounter(); }
+            }
+          );
+        } else {
+          checkOpened(name, token);
+        }
+      } catch (e) {
+        console.warn("[ZK-VIEW] openInterface error:", name, e);
+        openStatus = "ошибка: " + ((e && e.message) || e);
+      }
     }
     lockCursorAndMovement();
     positionPanel();
@@ -3489,6 +3547,8 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
       console.warn("[ZK-VIEW] Интерфейсы не найдены (window.App.components пуст).");
       return;
     }
+    wasOpenBefore = {};
+    names.forEach(function (n) { try { if (window.getInterfaceStatus(n)) wasOpenBefore[n] = true; } catch (e) {} });
     active = true;
     query = "";
     neutralizeHideChat();
@@ -3501,7 +3561,9 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   function stop() {
     if (!active) return;
     active = false;
+    openToken++;
     closeOpenedByUs();
+    wasOpenBefore = {};
     restoreHideChat();
     unlockCursorAndMovement();
     try {
