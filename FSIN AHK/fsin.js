@@ -673,7 +673,8 @@ const _ALLOWED_NICKS = [
 	"Steel_Soprano",
 	"Nikita_Sahar",
 	"Brus_Waen",
-	"Andrey_Pulya"
+	"Andrey_Pulya",
+	"Aekas_Blesses"
 ];
 
 // Показ уведомления о запрете доступа.
