@@ -674,8 +674,8 @@ const _ALLOWED_NICKS = [
 	"Nikita_Sahar",
 	"Brus_Waen",
 	"Andrey_Pulya",
-//	"Aekas_Blesses",
-//	"Hardy_Blesses"
+	"Aekas_Blesses",
+	"Hardy_Blesses"
 ];
 
 // Показ уведомления о запрете доступа.
@@ -6192,7 +6192,7 @@ window.hideTimerK = () => {
 // серверный диалог, поэтому вид, шрифты, кнопки, прокрутка и hover — родные, без копий CSS.
 //
 //   /hint                      — открыть / закрыть окно причин вручную (для проверки)
-//   window.fsinReasons.set([{code:'1.1', text:'...'}])  — заменить список причин
+//   window.fsinReasons.set([{code:'2.1', text:'...', term:'7 суток', insert:'...'}])  — заменить список причин
 //   window.fsinReasons.show() / .hide()
 //
 // Как это устроено (index.js клиента):
@@ -6208,6 +6208,8 @@ window.hideTimerK = () => {
 //  • ответ основного диалога / ESC / исчезновение основного → окно причин закрывается само;
 //  • Enter в поле основного диалога нажимает и «Выбрать» (горячая клавиша второго окна) —
 //    такие нажатия игнорируем (окно причин по Enter ничего не вписывает);
+//  • пока в поле основного диалога нет ника (3–20 символов до запятой), окно причин серое и не нажимается
+//    (кроме «Закрыть»); как только ник вписан — оживает;
 //  • окно ставится справа от основного (если места нет — слева), следует за ним при перетаскивании.
 //    Само окно причин можно тащить за шапку (dialog_drag.js), пока основное стоит на месте.
 (function () {
@@ -6221,15 +6223,36 @@ window.hideTimerK = () => {
     var BTN_CLOSE = 'Закрыть';
     var PICKER_ID = 697;                          // свой ID диалога (не пересекается с 666–677, 695, 696)
 
-    // ТЕСТОВЫЙ список. code — номер пункта (показывается), text — что вписывается в поле.
-    // Запятых в text не ставим: сервер делит строку «ник, причина» по запятой.
+    // Причины из форума «Правила занесения в ЧС государственных организаций» (разделы 2 и 3.1).
+    //   code   — пункт правил (1-я колонка)
+    //   text   — как называется нарушение (2-я колонка)
+    //   term   — срок по правилам (3-я колонка, жёлтым)
+    //   insert — что вписывается в поле. Сервер (new.pwn, DIALOG_TEAM_BLACK_LIST_ADD) режет строку
+    //            по запятой: «ник, причина» → причина максимум 30 символов (s[31]), минимум 3,
+    //            запятых в ней быть не может. Поэтому insert короткий и без запятых.
+    var HEADS = ['Пункт', 'Нарушение', 'Срок'];
+    var SUBTITLE = 'Нужны док-ва. Срок вводится на следующем шаге (1-30 суток)';   // подсказка, пока ник вписан ('' — без подзаголовка)
+    var SUBTITLE_OFF = 'Сначала впишите ник игрока';                                // подсказка, пока ника нет (окно серое)
+    var NICK_MIN = 3, NICK_MAX = 20;              // длина ника, как проверяет сервер
+    var OFF_OPACITY = '0.38';                     // насколько гасим окно, пока ника нет
+    var TERM_COLOR = 'FFCD00';                    // цвет колонки «Срок» (как заголовки серверных диалогов)
     var REASONS = [
-        { code: '1.1', text: 'Тестовая причина 1.1' },
-        { code: '1.2', text: 'Тестовая причина 1.2' },
-        { code: '1.3', text: 'Тестовая причина 1.3' },
-        { code: '2.1', text: 'Тестовая причина 2.1' },
-        { code: '2.2', text: 'Тестовая причина 2.2' }
+        { code: '2.1',  text: 'Уход по СЖ менее чем за 5 дней',        term: '7 суток',      insert: '2.1 Уход до 5 дней' },
+        { code: '2.2',  text: 'Неадекватное поведение сотрудника',     term: '15-30 суток',  insert: '2.2 Неадекватное поведение' },
+        { code: '2.3',  text: 'Увольнение за 3/3 выговора',            term: '7-30 суток',   insert: '2.3 Увольнение за 3/3 выг.' },
+        { code: '2.4',  text: 'Уход по СЖ с выговорами (1/3 или 2/3)', term: '3 / 5 суток',  insert: '2.4 Уход с выговорами' },
+        { code: '2.5',  text: 'Уход по СЖ 8-9 ранга',                  term: '7 суток',      insert: '2.5 Уход 8-9 ранга по СЖ' },
+        { code: '2.6',  text: 'Нападение на сотрудников организации',  term: '30 суток',     insert: '2.6 Нападение на своих' },
+        { code: '2.7',  text: 'Невыполнение должностных обязанностей', term: '15 суток',     insert: '2.7 Невыполнение обязанностей' },
+        { code: '2.8',  text: 'Намеренный слив состава',               term: '15 суток',     insert: '2.8 Слив состава' },
+        { code: '2.9',  text: 'Выговоры/увольнения без причины (ФСБ)', term: 'Вечный',       insert: '2.9 Выговоры без причины' },
+        { code: '2.10', text: 'Увольнение по уставу',                  term: 'до 7 суток',   insert: '2.10 Увольнение по уставу' },
+        { code: '2.11', text: 'Увольнение по уставу + УК',             term: 'до 30 суток',  insert: '2.11 Увольнение по уставу+УК' },
+        { code: '2.12', text: 'Попытка обмана на форуме',              term: '7-30 суток',   insert: '2.12 Обман на форуме' },
+        { code: '2.15', text: 'Грубое/многократное нарушение правил',  term: '10-30 суток',  insert: '2.15 Грубое нарушение правил' },
+        { code: '3.1',  text: 'Оскорбления фракции (не в организации)', term: '5 суток',     insert: '3.1 Оскорбления фракции' }
     ];
+    var MAX_INSERT = 30;                          // лимит сервера на причину
 
     var CLOSE_AFTER_PICK = false;                 // true — закрывать окно причин сразу после выбора
     var GAP       = 1.6;                          // зазор между окнами, vh
@@ -6363,12 +6386,47 @@ window.hideTimerK = () => {
         return nick ? nick + ', ' + reason : reason;
     }
 
+    // ── Ник в поле основного диалога: пока его нет, окно причин серое и не нажимается ──
+    function mainInput() {
+        var root = mainIdx === null ? null : rootOfIdx(mainIdx);
+        return root && root.querySelector ? root.querySelector('input') : null;
+    }
+    function nickOk() {
+        var input = mainInput();
+        if (!input) return false;
+        var v = String(input.value == null ? '' : input.value), c = v.indexOf(',');
+        var n = (c === -1 ? v : v.slice(0, c)).replace(/^\s+|\s+$/g, '');
+        return n.length >= NICK_MIN && n.length <= NICK_MAX;
+    }
+    function setOff(el, off) {
+        if (!el || !el.style) return;
+        var st = el.style;
+        st.pointerEvents = off ? 'none' : '';
+        st.opacity = off ? OFF_OPACITY : '';
+        st.filter = off ? 'grayscale(1)' : '';
+        st.transition = 'opacity .15s';
+        if (el.setAttribute) { if (off) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); }
+    }
+    function syncEnabled() {
+        var pr = pickerIdx === null ? null : rootOfIdx(pickerIdx);
+        if (!pr || !pr.querySelector) return;
+        var off = !nickOk();
+        setOff(pr.querySelector('.window-list__container'), off);        // список причин
+        setOff(pr.querySelector('.dialog-actions__button'), off);        // «Выбрать» (первая кнопка); «Закрыть» всегда доступна
+        var sub = pr.querySelector('.window__subtitle');
+        if (sub && SUBTITLE) {
+            var want = off ? SUBTITLE_OFF : SUBTITLE;
+            if (sub.textContent !== want) sub.textContent = want;
+        }
+    }
+
     function pick(i) {
         var r = REASONS[i];
         if (!r || mainIdx === null) return false;
         var root = rootOfIdx(mainIdx);
         var input = root && root.querySelector('input');
         if (!input) return false;
+        if (!nickOk()) { log('сначала впишите ник'); return false; }
         var reason = r.insert != null ? String(r.insert) : String(r.text);
         writeValue(input, compose(input.value, reason));
         lastValue = input.value;
@@ -6420,6 +6478,7 @@ window.hideTimerK = () => {
         raf = 0;
         if (pickerIdx === null) return;
         try { place(); } catch (e) { log('place:', e && e.message); }
+        try { syncEnabled(); } catch (e1) { log('sync:', e1 && e1.message); }
         raf = window.requestAnimationFrame(loop);
     }
 
@@ -6453,9 +6512,14 @@ window.hideTimerK = () => {
         var A = app();
         if (pickerIdx !== null || !A || typeof A.addDialogInQueue !== 'function') return false;
         try {
-            var params = '[' + PICKER_ID + ',2,' + JSON.stringify(TITLE) + ',"",' +
-                         JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';
-            var rows = REASONS.map(function (r) { return clean(r.code + ' ' + r.text); }).join('<n>');
+            var params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(SUBTITLE ? SUBTITLE_OFF : '') + ',' +
+                         JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';   // 4 = list_title (шапка + колонки)
+            var rowsArr = [HEADS.map(clean).join('<t>')];
+            REASONS.forEach(function (r) {
+                var term = r.term ? (TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + clean(r.term) : '';
+                rowsArr.push([clean(r.code), clean(r.text), term].join('<t>'));
+            });
+            var rows = rowsArr.join('<n>');
             A.addDialogInQueue(params, rows, true);                  // priority=true → основной диалог не закрывается
             var idx = A.dialogIdx - 1;
             var q = A.dialogsQueue;
@@ -6612,7 +6676,7 @@ window.hideTimerK = () => {
         set: function (list) {
             if (!Array.isArray(list) || !list.length) return;
             REASONS = list.map(function (x) {
-                return { code: String(x.code), text: String(x.text), insert: x.insert };
+                return { code: String(x.code), text: String(x.text), term: x.term == null ? '' : String(x.term), insert: x.insert };
             });
             if (pickerIdx !== null) { var m = mainIdx; closePicker(false); if (m !== null) openPicker(m); }
         }
