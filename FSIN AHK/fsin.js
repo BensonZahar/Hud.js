@@ -6184,25 +6184,28 @@ window.hideTimerK = () => {
     };
 })();
 // ==================== END TimerK ====================
-// ==================== ПРИЧИНЫ СПРАВА (второе окно в стиле Window) ====================
+// ==================== ПРИЧИНЫ СПРАВА (второе окно — КОПИЯ оригинального диалога) ====================
 // Когда в /blist открыт диалог «Добавление игрока в черный список» с полем
 // «Введите ник игрока и причину добавления», справа от него появляется ВТОРОЕ окно
-// такого же вида со списком причин (1.1, 1.2 ...). Клик по пункту — выбор,
-// «Выбрать» (или двойной клик) — текст вписывается в поле основного диалога.
+// со списком причин (1.1, 1.2 ...). Клик по пункту — выбор, «Выбрать» (или двойной клик) —
+// текст вписывается в поле основного диалога.
 //
 //   /hint                      — открыть / закрыть окно вручную (для проверки)
 //   window.fsinReasons.set([{code:'1.1', text:'...'}])  — заменить список причин
 //   window.fsinReasons.show() / .hide()
 //
-// Как это устроено:
+// Как это устроено (почему окно теперь выглядит «один в один»):
 //  • штатный index.js рисует только ГОЛОВУ очереди диалогов (dialogsQueue.slice(0,1)),
-//    поэтому второй настоящий Window рядом с основным не отрисуется. Значит, второе окно
-//    — обычный DOM-элемент (position:fixed) с теми же цветами/шрифтами/радиусами;
-//    очередь диалогов, closeLastDialog и ответы серверу (OnDialogResponse) НЕ трогаем;
-//  • основной диалог находим по DOM: .input-window, в тексте «черный список» и «причин»
-//    (второй шаг «Введите срок пребывания» под это не попадает);
+//    поэтому второй настоящий Window рядом не отрисуется;
+//  • вместо рисования своего CSS мы КЛОНИРУЕМ уже отрисованный основной диалог целиком:
+//    у клона те же классы (.dialog-surface, .dialog__header, .dialog-title__text, .dialog-actions,
+//    .main-button …) и те же Vue-атрибуты data-v-*, поэтому ЛЮБЫЕ стили игры (шрифты, свечение,
+//    рамка, кнопки, hover) применяются к нему сами — ни одного своего цвета/шрифта здесь нет;
+//  • из клона убираем поле ввода и текст, вместо них вставляем разметку list-window
+//    (.window-table__item …) со scope-атрибутом списка, тексты кнопок меняем на «Выбрать/Закрыть»;
+//  • очередь диалогов, closeLastDialog и ответы серверу (OnDialogResponse) НЕ трогаем;
 //  • окно ставится справа от основного и каждый кадр за ним следует (диалог можно двигать);
-//    пропал основной диалог (Далее / Отмена / ESC) — окно закрывается само;
+//    основной диалог пропал (Далее / Отмена / ESC) — окно закрывается само;
 //  • текст в поле пишем через execCommand('insertText'), запасной путь — нативный
 //    setter + события input/change, чтобы Vue (InputField) увидел новое значение.
 (function () {
@@ -6212,7 +6215,7 @@ window.hideTimerK = () => {
 
     // ── Настройки ─────────────────────────────────────────────────────────────
     var TITLE     = 'Причина';
-    var SUBTITLE  = 'Текст впишется в поле ввода';
+    var SUBTITLE  = '';              // подзаголовок (.window__subtitle) под названием; пусто — как у обычного списка
     var BTN_PICK  = 'Выбрать';
     var BTN_CLOSE = 'Закрыть';
 
@@ -6227,14 +6230,29 @@ window.hideTimerK = () => {
     ];
 
     var CLOSE_AFTER_PICK = false;                 // true — закрывать окно сразу после выбора
-    var PANEL_W   = 44;                           // ширина окна, vh
-    var GAP       = 1.6;                          // зазор до основного диалога, vh
-    var MARGIN    = 1.5;                          // отступ от краёв экрана, vh
-    var TITLE_RE  = /(черн|чёрн)\S*\s+списо/i;    // «черный список» в основном диалоге
-    var BODY_RE   = /причин/i;                    // «...и причину добавления»
+    var LIST_MAX_H = 36;                          // макс. высота списка, vh (дальше — прокрутка колесом)
+    var GAP        = 1.6;                         // зазор до основного диалога, vh
+    var MARGIN     = 1.5;                         // отступ от краёв экрана, vh
+    var TITLE_RE   = /(черн|чёрн)\S*\s+списо/i;   // «черный список» в основном диалоге
+    var BODY_RE    = /причин/i;                   // «...и причину добавления»
+
+    // Vue scope-атрибут компонента Window-списка (Window.js: Nt=T(Vt,…,"data-v-266b9017")).
+    // Если после обновления клиента стили списка пропали — сверить с Window.js и поправить тут.
+    var LIST_SCOPE = 'data-v-266b9017';
+
+    // Нейтрализуем раскладку у скопированных обёрток (.iface-centered, .interface--dialog …):
+    // оставляем им классы (ради наследуемых стилей), но не даём центрировать/растягивать/блокировать мышь.
+    var WRAP_RESET =
+        'position:static!important;display:block!important;width:100%!important;height:auto!important;' +
+        'min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;' +
+        'margin:0!important;padding:0!important;transform:none!important;float:none!important;' +
+        'left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;' +
+        'background:none!important;border:0!important;box-shadow:none!important;overflow:visible!important;' +
+        'opacity:1!important;filter:none!important;transition:none!important;animation:none!important;' +
+        'pointer-events:none!important';
 
     // ── Состояние ─────────────────────────────────────────────────────────────
-    var panel = null, host = null, rowsEl = null, pickBtn = null;
+    var panel = null, host = null, rowsEl = null;
     var selected = 0, raf = 0;
     var lastValue = null, lastNick = '';
 
@@ -6242,62 +6260,21 @@ window.hideTimerK = () => {
         try { console.log.apply(console, ['[FSIN-REASON]'].concat([].slice.call(arguments))); } catch (e) {}
     }
 
-    // ── CSS (значения взяты из DialogTitle.css / Button2.css клиента) ─────────
-    function injectCss() {
-        if (document.getElementById('fsin-reason-picker-css')) return;
-        var css =
-            '.fsin-rp{position:fixed;left:0;top:0;z-index:2147483000;box-sizing:border-box;width:' + PANEL_W + 'vh;' +
-            'padding:2.4vh 2.2vh 2.2vh;background-color:#0c0a06cc;border:.1vh solid #eeeee633;border-radius:2.22vh;' +
-            'color:#eeeee6;font-family:"Hassle Open Sans",var(--fallback-font,Arial,sans-serif);pointer-events:auto;' +
-            'transform-origin:0 0;opacity:0;transition:opacity .18s ease}' +
-            '.fsin-rp.is-open{opacity:1}' +
-            '.fsin-rp__fx{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:2.13vh;overflow:hidden;pointer-events:none}' +
-            '.fsin-rp__ov{position:absolute;left:.09vh;right:.09vh;top:.09vh;bottom:.09vh;border-radius:2.13vh;' +
-            'background:linear-gradient(0deg,#eeeee605,#eeeee605),#0c0a0666;box-shadow:inset 0 0 0 .09vh #0c0a0699}' +
-            '.fsin-rp__glow{position:absolute;left:-1.48vh;top:-4.44vh;width:33.33vh;height:9.26vh;opacity:.4;' +
-            'background-image:radial-gradient(ellipse closest-side,#a16c00 0%,#a16c0000 100%)}' +
-            '.fsin-rp__light{position:absolute;left:4.44vh;right:4.54vh;top:0;height:.09vh;' +
-            'background-image:linear-gradient(90deg,#ffb11000,#ffb110 50%,#ffb11000)}' +
-            '.fsin-rp__in{position:relative}' +
-            '.fsin-rp__title{font:italic 700 2.04vh/1 "Hassle Open Sans Condensed",var(--fallback-font,Arial,sans-serif);' +
-            'text-transform:uppercase;color:#eeeee6;text-shadow:0 .09vh .09vh #0c0a0699,0 .09vh .74vh #0c0a0666}' +
-            '.fsin-rp__sub{margin-top:1.1vh;font-size:1.5vh;line-height:1.3;color:#eeeee699}' +
-            '.fsin-rp__list{margin-top:1.6vh;max-height:34vh;overflow-y:auto}' +
-            '.fsin-rp__list::-webkit-scrollbar{width:.6vh}' +
-            '.fsin-rp__list::-webkit-scrollbar-thumb{background:#eeeee633;border-radius:.3vh}' +
-            '.fsin-rp__row{box-sizing:border-box;margin-bottom:.9vh;padding:1.3vh 1.6vh;border:.19vh solid transparent;' +
-            'border-radius:1vh;background:#eeeee60d;font-size:1.65vh;line-height:1.25;color:#eeeee6;cursor:pointer;' +
-            'transition:background-color .15s ease,border-color .15s ease}' +
-            '.fsin-rp__row:hover{background:#eeeee61a}' +
-            '.fsin-rp__row.is-sel{border-color:#ffb110;background:#ffb1101f;color:#fff}' +
-            '.fsin-rp__act{display:flex;margin-top:1.6vh}' +
-            '.fsin-rp__btn{box-sizing:border-box;margin-right:1.1vh;padding:1.15vh 2.7vh;border-radius:1.4vh;cursor:pointer;' +
-            'font:italic 700 1.3vh/1 "Hassle Open Sans Condensed",var(--fallback-font,Arial,sans-serif);' +
-            'text-transform:uppercase;box-shadow:0 .37vh .74vh -.37vh #00000052,0 .09vh .19vh 0 #00000052;' +
-            'transition:background-color .25s ease,color .25s ease,opacity .25s ease}' +
-            '.fsin-rp__btn_y{background:#ffb110;color:#0c0a06}' +
-            '.fsin-rp__btn_y:hover{background:#ffe4af}' +
-            '.fsin-rp__btn_t{padding:.96vh 2.51vh;border:.19vh solid #eeeee633;background:#eeeee61a;color:#fff}' +
-            '.fsin-rp__btn_t:hover{background:#ffffff40}' +
-            '.fsin-rp__btn.is-off{opacity:.4;cursor:default}';
-        var st = document.createElement('style');
-        st.id = 'fsin-reason-picker-css';
-        st.appendChild(document.createTextNode(css));
-        (document.head || document.documentElement).appendChild(st);
-    }
-
-    function el(tag, cls, text) {
-        var n = document.createElement(tag);
-        if (cls) n.className = cls;
-        if (text != null) n.textContent = text;
-        return n;
-    }
-
-    // ── Поиск основного диалога по DOM ────────────────────────────────────────
     function hasClass(n, c) {
         return !!(n && n.classList && n.classList.contains(c));
     }
 
+    // Убираем классы переходов Vue (…-enter-active / …-leave-to), чтобы копия не «застряла» в анимации
+    function stripTransitionClasses(n) {
+        if (!n || !n.classList) return;
+        var rm = [];
+        for (var i = 0; i < n.classList.length; i++) {
+            if (/(^|[-_])(enter|leave)([-_]|$)/.test(n.classList[i])) rm.push(n.classList[i]);
+        }
+        for (var k = 0; k < rm.length; k++) n.classList.remove(rm[k]);
+    }
+
+    // ── Поиск основного диалога по DOM ────────────────────────────────────────
     function rootOf(input) {
         var names = ['input-window', 'dialog-surface', 'dialog'];
         for (var k = 0; k < names.length; k++) {
@@ -6390,7 +6367,7 @@ window.hideTimerK = () => {
         if (CLOSE_AFTER_PICK) closePanel(true);
     }
 
-    // ── Выбор строки ──────────────────────────────────────────────────────────
+    // ── Выбор строки (класс выбранной строки — родной, из Window-списка) ──────
     function select(i) {
         if (!rowsEl || !REASONS.length) return;
         if (i < 0) i = 0;
@@ -6398,42 +6375,150 @@ window.hideTimerK = () => {
         selected = i;
         for (var k = 0; k < rowsEl.childNodes.length; k++) {
             var row = rowsEl.childNodes[k];
-            if (k === i) row.classList.add('is-sel'); else row.classList.remove('is-sel');
+            if (k === i) row.classList.add('window-table__item_selected');
+            else row.classList.remove('window-table__item_selected');
         }
     }
 
-    // ── Построение окна ───────────────────────────────────────────────────────
-    function build() {
-        var p = el('div', 'fsin-rp');
-        var fx = el('div', 'fsin-rp__fx');
-        fx.appendChild(el('div', 'fsin-rp__ov'));
-        fx.appendChild(el('div', 'fsin-rp__glow'));
-        fx.appendChild(el('div', 'fsin-rp__light'));
-        p.appendChild(fx);
+    // ── Построение окна: копия основного диалога ──────────────────────────────
+    function mk(tag, cls, text, scoped) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        if (scoped) n.setAttribute(LIST_SCOPE, '');
+        return n;
+    }
 
-        var inner = el('div', 'fsin-rp__in');
-        inner.appendChild(el('div', 'fsin-rp__title', TITLE));
-        if (SUBTITLE) inner.appendChild(el('div', 'fsin-rp__sub', SUBTITLE));
+    // Меняем подпись у кнопки клона, не трогая её внутреннюю разметку (иконки/заливка остаются родными)
+    function setLabel(btn, text) {
+        var w, nodes = [];
+        try {
+            w = document.createTreeWalker(btn, 4 /* NodeFilter.SHOW_TEXT */, null, false);
+            while (w.nextNode()) { if (/\S/.test(w.currentNode.nodeValue)) nodes.push(w.currentNode); }
+        } catch (e) { nodes = []; }
+        if (nodes.length) {
+            nodes[0].nodeValue = text;
+            for (var i = 1; i < nodes.length; i++) nodes[i].nodeValue = '';
+        } else {
+            (btn.querySelector('.main-button__text') || btn).appendChild(document.createTextNode(text));
+        }
+    }
 
-        rowsEl = el('div', 'fsin-rp__list');
+    function findButtons(root) {
+        var b = root.querySelectorAll('.dialog-actions__button');
+        if (!b.length) b = root.querySelectorAll('.dialog-actions .main-button, .dialog-actions button');
+        return b;
+    }
+
+    // Все vue-scope атрибуты input-окна → scope list-окна (иначе родные стили списка не применятся)
+    function swapScope(clone, inputScope) {
+        var all = [clone].concat([].slice.call(clone.querySelectorAll('*')));
+        for (var i = 0; i < all.length; i++) {
+            if (inputScope && all[i].hasAttribute(inputScope)) {
+                all[i].removeAttribute(inputScope);
+                all[i].setAttribute(LIST_SCOPE, '');
+            }
+            if (all[i].hasAttribute('id')) all[i].removeAttribute('id');   // дубликатов id быть не должно
+        }
+    }
+
+    function detectInputScope(h) {
+        var probes = ['.window-input', '.window-input__text-wrapper', '.window-input__text-container', '.window__subtitle'];
+        for (var i = 0; i < probes.length; i++) {
+            var n = h.querySelector(probes[i]);
+            if (!n) continue;
+            for (var k = 0; k < n.attributes.length; k++) {
+                if (/^data-v-/.test(n.attributes[k].name)) return n.attributes[k].name;
+            }
+        }
+        return null;
+    }
+
+    function build(h) {
+        var W = h.offsetWidth;
+        if (!W) return null;
+
+        var inputScope = detectInputScope(h);
+        var clone = h.cloneNode(true);
+        clone.removeAttribute('style');
+        stripTransitionClasses(clone);
+        clone.classList.remove('input-window');
+        clone.classList.add('list-window');
+        swapScope(clone, inputScope);
+        clone.style.cssText = 'box-sizing:border-box;width:100%;margin:0;transform:none;opacity:1;pointer-events:auto';
+
+        // Заголовок
+        var tt = clone.querySelector('.dialog-title__text');
+        if (tt) tt.textContent = TITLE;
+
+        // Тело: вместо текста + поля ввода — разметка list-window
+        var body = clone.querySelector('.dialog__body');
+        if (!body) throw new Error('нет .dialog__body в основном диалоге');
+        while (body.firstChild) body.removeChild(body.firstChild);
+        if (SUBTITLE) body.appendChild(mk('div', 'window__subtitle', SUBTITLE, true));
+
+        var cont  = mk('div', 'window-list__container', null, true);
+        var table = mk('div', 'window-table', null, true);
+        var items = mk('div', 'window-table__items', null, true);
+        // у оригинала колесо крутит ScrollableContainer (JS); у копии — обычная прокрутка
+        cont.style.cssText = 'overflow-y:auto!important;overflow-x:hidden!important;max-height:' + LIST_MAX_H +
+            'vh!important;scrollbar-width:thin;scrollbar-color:#eeeee64d transparent';
+        table.style.minWidth = '0';
+        rowsEl = items;
         for (var i = 0; i < REASONS.length; i++) {
             (function (idx) {
-                var row = el('div', 'fsin-rp__row', REASONS[idx].code + ' ' + REASONS[idx].text);
+                var row = mk('div', 'window-table__item', null, true);
+                row.appendChild(mk('div', 'window-table__col', REASONS[idx].code + ' ' + REASONS[idx].text, true));
                 row.addEventListener('click', function () { select(idx); });
                 row.addEventListener('dblclick', function () { select(idx); pick(idx); });
-                rowsEl.appendChild(row);
+                items.appendChild(row);
             })(i);
         }
-        inner.appendChild(rowsEl);
+        table.appendChild(items);
+        cont.appendChild(table);
+        body.appendChild(cont);
 
-        var act = el('div', 'fsin-rp__act');
-        pickBtn = el('div', 'fsin-rp__btn fsin-rp__btn_y', BTN_PICK);
-        pickBtn.addEventListener('click', function () { pick(selected); });
-        var closeBtn = el('div', 'fsin-rp__btn fsin-rp__btn_t', BTN_CLOSE);
-        closeBtn.addEventListener('click', function () { closePanel(true); });
-        act.appendChild(pickBtn);
-        act.appendChild(closeBtn);
-        inner.appendChild(act);
+        // Кнопки: те же родные кнопки («Далее» жёлтая, «Отмена» прозрачная), подписи свои
+        var hk = clone.querySelector('.dialog-actions__hotkeys');
+        if (hk && hk.parentNode) hk.parentNode.removeChild(hk);   // подсказки Enter/Esc относятся к основному окну
+        var btns = findButtons(clone);
+        if (btns[0]) {
+            setLabel(btns[0], BTN_PICK);
+            btns[0].addEventListener('click', function () { pick(selected); });
+        }
+        if (btns[1]) {
+            setLabel(btns[1], BTN_CLOSE);
+            btns[1].addEventListener('click', function () { closePanel(true); });
+        }
+
+        // Обёртки основного диалога (.iface-centered > .interface--dialog …) — копируем классы/атрибуты,
+        // чтобы сработали стили вида «.interface--dialog .window {…}» и унаследованные шрифты/цвета
+        var chain = [];
+        var found = false;
+        for (var n = h.parentNode; n && n !== document.body && n !== document.documentElement && chain.length < 8; n = n.parentNode) {
+            chain.push(n);
+            if (hasClass(n, 'interface--dialog')) {
+                found = true;
+                var up = n.parentNode;                     // внешняя обёртка вида .iface-centered
+                if (up && up !== document.body && up !== document.documentElement && /iface|interface/.test(up.className || '')) chain.push(up);
+                break;
+            }
+        }
+        if (!found) chain = [];
+        var inner = clone;
+        for (var c = 0; c < chain.length; c++) {
+            var w = chain[c].cloneNode(false);
+            w.removeAttribute('id');
+            stripTransitionClasses(w);
+            w.style.cssText = WRAP_RESET;
+            w.appendChild(inner);
+            inner = w;
+        }
+
+        var p = document.createElement('div');
+        p.className = 'fsin-rp';
+        p.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;box-sizing:border-box;width:' + W +
+            'px;transform-origin:0 0;opacity:0;transition:opacity .18s ease;pointer-events:auto;user-select:none;-webkit-user-select:none';
         p.appendChild(inner);
 
         // Мышь по окну не должна забирать фокус у поля основного диалога
@@ -6479,14 +6564,22 @@ window.hideTimerK = () => {
     // ── Открыть / закрыть ─────────────────────────────────────────────────────
     function openPanel(h) {
         if (panel || !h) return;
-        injectCss();
+        var p;
+        try { p = build(h); }
+        catch (e) {
+            h.__fsinRpDismissed = true;                // не повторяем попытку каждые 250 мс
+            rowsEl = null;
+            log('не удалось собрать окно:', e && e.message);
+            return;
+        }
+        if (!p) { rowsEl = null; return; }             // у диалога ещё нет размеров — попробуем на следующем опросе
         host = h;
         selected = 0; lastValue = null; lastNick = '';
-        panel = build();
+        panel = p;
         document.body.appendChild(panel);
         select(0);
         place();
-        window.requestAnimationFrame(function () { if (panel) panel.classList.add('is-open'); });
+        window.requestAnimationFrame(function () { if (panel) panel.style.opacity = '1'; });
         raf = window.requestAnimationFrame(loop);
         log('окно причин открыто');
     }
@@ -6495,7 +6588,7 @@ window.hideTimerK = () => {
         if (dismiss && host) host.__fsinRpDismissed = true;   // для этого диалога больше не открываем
         if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
         if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-        panel = null; host = null; rowsEl = null; pickBtn = null;
+        panel = null; host = null; rowsEl = null;
     }
 
     // Основной диалог появился → показываем окно (опрос дешёвый: querySelectorAll по .input-window)
@@ -6512,7 +6605,7 @@ window.hideTimerK = () => {
         h.__fsinRpDismissed = false;
         if (panel) closePanel(false);
         openPanel(h);
-        return true;
+        return !!panel;
     }
 
     window.fsinReasons = {
@@ -6545,7 +6638,7 @@ window.hideTimerK = () => {
         };
     }
 
-    log('Окно причин справа готово | /hint — открыть/закрыть вручную');
+    log('Окно причин справа готово (копия оригинального диалога) | /hint — открыть/закрыть вручную');
 })();
 // ==================== END ПРИЧИНЫ СПРАВА ====================
 }); // конец callback _nickCheck
