@@ -6184,30 +6184,31 @@ window.hideTimerK = () => {
     };
 })();
 // ==================== END TimerK ====================
-// ==================== ПРИЧИНЫ СПРАВА (второе окно — КОПИЯ оригинального диалога) ====================
+// ==================== ПРИЧИНЫ СПРАВА (НАСТОЯЩИЙ второй диалог Window) ====================
 // Когда в /blist открыт диалог «Добавление игрока в черный список» с полем
-// «Введите ник игрока и причину добавления», справа от него появляется ВТОРОЕ окно
-// со списком причин (1.1, 1.2 ...). Клик по пункту — выбор, «Выбрать» (или двойной клик) —
-// текст вписывается в поле основного диалога.
+// «Введите ник игрока и причину добавления», справа от него открывается ВТОРОЙ настоящий
+// игровой диалог (Window, тип «список») со списком причин. Это тот же компонент, что и любой
+// серверный диалог, поэтому вид, шрифты, кнопки, прокрутка и hover — родные, без копий CSS.
 //
-//   /hint                      — открыть / закрыть окно вручную (для проверки)
+//   /hint                      — открыть / закрыть окно причин вручную (для проверки)
 //   window.fsinReasons.set([{code:'1.1', text:'...'}])  — заменить список причин
 //   window.fsinReasons.show() / .hide()
 //
-// Как это устроено (почему окно теперь выглядит «один в один»):
-//  • штатный index.js рисует только ГОЛОВУ очереди диалогов (dialogsQueue.slice(0,1)),
-//    поэтому второй настоящий Window рядом не отрисуется;
-//  • вместо рисования своего CSS мы КЛОНИРУЕМ уже отрисованный основной диалог целиком:
-//    у клона те же классы (.dialog-surface, .dialog__header, .dialog-title__text, .dialog-actions,
-//    .main-button …) и те же Vue-атрибуты data-v-*, поэтому ЛЮБЫЕ стили игры (шрифты, свечение,
-//    рамка, кнопки, hover) применяются к нему сами — ни одного своего цвета/шрифта здесь нет;
-//  • из клона убираем поле ввода и текст, вместо них вставляем разметку list-window
-//    (.window-table__item …) со scope-атрибутом списка, тексты кнопок меняем на «Выбрать/Закрыть»;
-//  • очередь диалогов, closeLastDialog и ответы серверу (OnDialogResponse) НЕ трогаем;
-//  • окно ставится справа от основного и каждый кадр за ним следует (диалог можно двигать);
-//    основной диалог пропал (Далее / Отмена / ESC) — окно закрывается само;
-//  • текст в поле пишем через execCommand('insertText'), запасной путь — нативный
-//    setter + события input/change, чтобы Vue (InputField) увидел новое значение.
+// Как это устроено (index.js клиента):
+//  • addDialogInQueue(params, content, priority=true) НЕ закрывает уже открытый диалог →
+//    второй Window попадает в App.dialogsQueue рядом с основным;
+//  • рисуется только dialogsQueue.slice(0,1) → подменяем slice у самого массива очереди:
+//    пока окно причин открыто, он отдаёт [основной, причины]. Больше ничего в index.js не трогаем;
+//  • closeLastDialog() убирает ГОЛОВУ очереди → окно причин держим в конце очереди,
+//    тогда «Далее» / «Отмена» / ESC основного диалога закрывают именно его;
+//  • ответы окна причин (OnDialogResponse с нашим ID) на сервер НЕ уходят:
+//      «Выбрать» (или двойной клик по строке) → текст вписывается в поле основного диалога,
+//      «Закрыть» → закрывается только окно причин;
+//  • ответ основного диалога / ESC / исчезновение основного → окно причин закрывается само;
+//  • Enter в поле основного диалога нажимает и «Выбрать» (горячая клавиша второго окна) —
+//    такие нажатия игнорируем (окно причин по Enter ничего не вписывает);
+//  • окно ставится справа от основного (если места нет — слева), следует за ним при перетаскивании.
+//    Само окно причин можно тащить за шапку (dialog_drag.js), пока основное стоит на месте.
 (function () {
     'use strict';
     if (window.__fsinReasonPickerLoaded__) return;
@@ -6215,9 +6216,9 @@ window.hideTimerK = () => {
 
     // ── Настройки ─────────────────────────────────────────────────────────────
     var TITLE     = 'Причина';
-    var SUBTITLE  = '';              // подзаголовок (.window__subtitle) под названием; пусто — как у обычного списка
     var BTN_PICK  = 'Выбрать';
     var BTN_CLOSE = 'Закрыть';
+    var PICKER_ID = 697;                          // свой ID диалога (не пересекается с 666–677, 695, 696)
 
     // ТЕСТОВЫЙ список. code — номер пункта (показывается), text — что вписывается в поле.
     // Запятых в text не ставим: сервер делит строку «ник, причина» по запятой.
@@ -6229,84 +6230,92 @@ window.hideTimerK = () => {
         { code: '2.2', text: 'Тестовая причина 2.2' }
     ];
 
-    var CLOSE_AFTER_PICK = false;                 // true — закрывать окно сразу после выбора
-    var LIST_MAX_H = 36;                          // макс. высота списка, vh (дальше — прокрутка колесом)
-    var GAP        = 1.6;                         // зазор до основного диалога, vh
-    var MARGIN     = 1.5;                         // отступ от краёв экрана, vh
-    var TITLE_RE   = /(черн|чёрн)\S*\s+списо/i;   // «черный список» в основном диалоге
-    var BODY_RE    = /причин/i;                   // «...и причину добавления»
-
-    // Vue scope-атрибут компонента Window-списка (Window.js: Nt=T(Vt,…,"data-v-266b9017")).
-    // Если после обновления клиента стили списка пропали — сверить с Window.js и поправить тут.
-    var LIST_SCOPE = 'data-v-266b9017';
-
-    // Нейтрализуем раскладку у скопированных обёрток (.iface-centered, .interface--dialog …):
-    // оставляем им классы (ради наследуемых стилей), но не даём центрировать/растягивать/блокировать мышь.
-    var WRAP_RESET =
-        'position:static!important;display:block!important;width:100%!important;height:auto!important;' +
-        'min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;' +
-        'margin:0!important;padding:0!important;transform:none!important;float:none!important;' +
-        'left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;' +
-        'background:none!important;border:0!important;box-shadow:none!important;overflow:visible!important;' +
-        'opacity:1!important;filter:none!important;transition:none!important;animation:none!important;' +
-        'pointer-events:none!important';
+    var CLOSE_AFTER_PICK = false;                 // true — закрывать окно причин сразу после выбора
+    var GAP       = 1.6;                          // зазор между окнами, vh
+    var MARGIN    = 1.5;                          // отступ от краёв экрана, vh
+    var TITLE_RE  = /(черн|чёрн)\S*\s+списо/i;    // заголовок основного диалога
+    var BODY_RE   = /причин/i;                    // «...и причину добавления»
+    var ENTER_GUARD_MS = 400;                     // «Выбрать» в пределах этого времени после Enter — игнор
 
     // ── Состояние ─────────────────────────────────────────────────────────────
-    var panel = null, host = null, rowsEl = null;
-    var selected = 0, raf = 0;
+    var pickerIdx = null;        // N в Window{N} у окна причин (null — не открыто)
+    var mainIdx = null;          // N в Window{N} у основного диалога
+    var dismissedMain = null;    // основной диалог, для которого окно причин закрыли руками
+    var ignoreClose = null;      // 'keep' | 'close' — ответ окна причин пришёл, ждём его closeLastDialog()
+    var enterTs = 0;             // время последнего Enter
+    var closedTs = 0;            // когда окно причин закрыли (чтобы погасить запоздалый closeLastDialog() второго окна)
+    var raf = 0, lastKey = '', shiftX = 0, shiftY = 0, placed = false, openedAt = 0;
     var lastValue = null, lastNick = '';
+    var HAS_TRANSLATE = false;
+    try { HAS_TRANSLATE = ('translate' in document.documentElement.style); } catch (e0) {}
 
     function log() {
         try { console.log.apply(console, ['[FSIN-REASON]'].concat([].slice.call(arguments))); } catch (e) {}
     }
+    function qid(v) { return Array.isArray(v) ? v[0] : v; }
+    function app() { return window.App; }
 
-    function hasClass(n, c) {
-        return !!(n && n.classList && n.classList.contains(c));
-    }
-
-    // Убираем классы переходов Vue (…-enter-active / …-leave-to), чтобы копия не «застряла» в анимации
-    function stripTransitionClasses(n) {
-        if (!n || !n.classList) return;
-        var rm = [];
-        for (var i = 0; i < n.classList.length; i++) {
-            if (/(^|[-_])(enter|leave)([-_]|$)/.test(n.classList[i])) rm.push(n.classList[i]);
-        }
-        for (var k = 0; k < rm.length; k++) n.classList.remove(rm[k]);
-    }
-
-    // ── Поиск основного диалога по DOM ────────────────────────────────────────
-    function rootOf(input) {
-        var names = ['input-window', 'dialog-surface', 'dialog'];
-        for (var k = 0; k < names.length; k++) {
-            for (var n = input.parentNode; n && n !== document.body; n = n.parentNode) {
-                if (hasClass(n, names[k])) return n;
-            }
-        }
-        return null;
-    }
-
-    // Диалог уже уходит (transition dialog-window-leave-*) — считаем закрытым
-    function isLeaving(node) {
-        for (var n = node; n && n !== document.body && n.nodeType === 1; n = n.parentNode) {
-            var c = n.className;
-            if (typeof c === 'string' && c.indexOf('dialog-window-leave') !== -1) return true;
-        }
+    function queueHas(idx) {
+        var A = app(), q = A && A.dialogsQueue;
+        if (!q) return false;
+        for (var i = 0; i < q.length; i++) if (qid(q[i]) === idx) return true;
         return false;
     }
 
-    function matchHost(h) {
-        var t = h.textContent || '';
-        return TITLE_RE.test(t) && BODY_RE.test(t);
-    }
-
-    function findHost() {
-        var inputs = document.querySelectorAll('.input-window input, .window-input input');
-        for (var i = 0; i < inputs.length; i++) {
-            var h = rootOf(inputs[i]);
-            if (!h || isLeaving(h)) continue;
-            if (matchHost(h)) return h;
+    // ── Поиск основного диалога в очереди (по параметрам, а не по DOM) ────────
+    function findMain() {
+        var A = app(), q = A && A.dialogsQueue;
+        if (!q || !A.components) return null;
+        for (var i = 0; i < q.length; i++) {
+            var idx = qid(q[i]);
+            if (idx === pickerIdx) continue;
+            var comp = A.components['Window' + idx];
+            var prm = comp && comp.open && comp.open.params;
+            if (!prm || !prm.length) continue;
+            var style = parseInt(prm[1], 10);
+            if (style !== 1 && style !== 3) continue;                     // нужен диалог с полем ввода
+            var title = String(prm[2] || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '');
+            var sp = comp.stringParam;
+            var body = String(prm[3] || '') + ' ' + (Array.isArray(sp) ? sp.join('') : String(sp == null ? '' : sp));
+            if (TITLE_RE.test(title) && BODY_RE.test(body)) return idx;
         }
         return null;
+    }
+
+    // ── Подмена slice у массива очереди: рисуем [основной, причины] ───────────
+    function sliceHook(a, b) {
+        if (pickerIdx !== null && a === 0 && b === 1) {
+            var all = Array.prototype.slice.call(this), main = null, pk = null;
+            for (var i = 0; i < all.length; i++) {
+                if (qid(all[i]) === pickerIdx) pk = all[i];
+                else if (!main) main = all[i];
+            }
+            if (main && pk) return [main, pk];
+        }
+        return Array.prototype.slice.apply(this, arguments);
+    }
+
+    function ensureSlice() {
+        var A = app(), q = A && A.dialogsQueue;
+        if (!q || q.slice === sliceHook) return;
+        try { q.slice = sliceHook; } catch (e) { log('slice:', e && e.message); }
+    }
+
+    function restoreSlice() {
+        var A = app(), q = A && A.dialogsQueue;
+        if (q && q.slice === sliceHook) { try { delete q.slice; } catch (e) {} }
+    }
+
+    // ── DOM окон ──────────────────────────────────────────────────────────────
+    function rootOfIdx(idx) {
+        var inst = null;
+        try { inst = window.getInterface && window.getInterface('Window' + idx); } catch (e) {}
+        return inst && inst.$el ? inst.$el : null;
+    }
+    function surfaceOf(root) {
+        if (!root || !root.querySelector) return null;
+        if (root.classList && root.classList.contains('dialog-surface')) return root;
+        return root.querySelector('.dialog-surface');
     }
 
     // ── Запись текста в поле основного диалога ────────────────────────────────
@@ -6316,7 +6325,6 @@ window.hideTimerK = () => {
         catch (e) { ev = document.createEvent('Event'); ev.initEvent(type, true, false); }
         input.dispatchEvent(ev);
     }
-
     function setNative(input, value) {
         var d = null;
         try { d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value'); } catch (e) {}
@@ -6325,7 +6333,6 @@ window.hideTimerK = () => {
         }
         if (d && d.set) d.set.call(input, value); else input.value = value;
     }
-
     function writeValue(input, value) {
         var ok = false;
         try { input.focus(); } catch (e) {}
@@ -6357,267 +6364,256 @@ window.hideTimerK = () => {
 
     function pick(i) {
         var r = REASONS[i];
-        if (!r || !host) return;
-        var input = host.querySelector('input');
-        if (!input) return;
+        if (!r || mainIdx === null) return false;
+        var root = rootOfIdx(mainIdx);
+        var input = root && root.querySelector('input');
+        if (!input) return false;
         var reason = r.insert != null ? String(r.insert) : String(r.text);
         writeValue(input, compose(input.value, reason));
         lastValue = input.value;
         log('выбрано ' + r.code + ' → «' + input.value + '»');
-        if (CLOSE_AFTER_PICK) closePanel(true);
+        return true;
     }
 
-    // ── Выбор строки (класс выбранной строки — родной, из Window-списка) ──────
-    function select(i) {
-        if (!rowsEl || !REASONS.length) return;
-        if (i < 0) i = 0;
-        if (i > REASONS.length - 1) i = REASONS.length - 1;
-        selected = i;
-        for (var k = 0; k < rowsEl.childNodes.length; k++) {
-            var row = rowsEl.childNodes[k];
-            if (k === i) row.classList.add('window-table__item_selected');
-            else row.classList.remove('window-table__item_selected');
-        }
+    // ── Позиция: справа от основного окна, следует за ним ─────────────────────
+    function setShift(el, dx, dy) {
+        if (HAS_TRANSLATE) el.style.translate = dx + 'px ' + dy + 'px';   // не мешает transform-анимациям и dialog_drag (left/top)
+        else el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        shiftX = dx; shiftY = dy;
     }
 
-    // ── Построение окна: копия основного диалога ──────────────────────────────
-    function mk(tag, cls, text, scoped) {
-        var n = document.createElement(tag);
-        if (cls) n.className = cls;
-        if (text != null) n.textContent = text;
-        if (scoped) n.setAttribute(LIST_SCOPE, '');
-        return n;
-    }
-
-    // Меняем подпись у кнопки клона, не трогая её внутреннюю разметку (иконки/заливка остаются родными)
-    function setLabel(btn, text) {
-        var w, nodes = [];
-        try {
-            w = document.createTreeWalker(btn, 4 /* NodeFilter.SHOW_TEXT */, null, false);
-            while (w.nextNode()) { if (/\S/.test(w.currentNode.nodeValue)) nodes.push(w.currentNode); }
-        } catch (e) { nodes = []; }
-        if (nodes.length) {
-            nodes[0].nodeValue = text;
-            for (var i = 1; i < nodes.length; i++) nodes[i].nodeValue = '';
-        } else {
-            (btn.querySelector('.main-button__text') || btn).appendChild(document.createTextNode(text));
-        }
-    }
-
-    function findButtons(root) {
-        var b = root.querySelectorAll('.dialog-actions__button');
-        if (!b.length) b = root.querySelectorAll('.dialog-actions .main-button, .dialog-actions button');
-        return b;
-    }
-
-    // Все vue-scope атрибуты input-окна → scope list-окна (иначе родные стили списка не применятся)
-    function swapScope(clone, inputScope) {
-        var all = [clone].concat([].slice.call(clone.querySelectorAll('*')));
-        for (var i = 0; i < all.length; i++) {
-            if (inputScope && all[i].hasAttribute(inputScope)) {
-                all[i].removeAttribute(inputScope);
-                all[i].setAttribute(LIST_SCOPE, '');
-            }
-            if (all[i].hasAttribute('id')) all[i].removeAttribute('id');   // дубликатов id быть не должно
-        }
-    }
-
-    function detectInputScope(h) {
-        var probes = ['.window-input', '.window-input__text-wrapper', '.window-input__text-container', '.window__subtitle'];
-        for (var i = 0; i < probes.length; i++) {
-            var n = h.querySelector(probes[i]);
-            if (!n) continue;
-            for (var k = 0; k < n.attributes.length; k++) {
-                if (/^data-v-/.test(n.attributes[k].name)) return n.attributes[k].name;
-            }
-        }
-        return null;
-    }
-
-    function build(h) {
-        var W = h.offsetWidth;
-        if (!W) return null;
-
-        var inputScope = detectInputScope(h);
-        var clone = h.cloneNode(true);
-        clone.removeAttribute('style');
-        stripTransitionClasses(clone);
-        clone.classList.remove('input-window');
-        clone.classList.add('list-window');
-        swapScope(clone, inputScope);
-        clone.style.cssText = 'box-sizing:border-box;width:100%;margin:0;transform:none;opacity:1;pointer-events:auto';
-
-        // Заголовок
-        var tt = clone.querySelector('.dialog-title__text');
-        if (tt) tt.textContent = TITLE;
-
-        // Тело: вместо текста + поля ввода — разметка list-window
-        var body = clone.querySelector('.dialog__body');
-        if (!body) throw new Error('нет .dialog__body в основном диалоге');
-        while (body.firstChild) body.removeChild(body.firstChild);
-        if (SUBTITLE) body.appendChild(mk('div', 'window__subtitle', SUBTITLE, true));
-
-        var cont  = mk('div', 'window-list__container', null, true);
-        var table = mk('div', 'window-table', null, true);
-        var items = mk('div', 'window-table__items', null, true);
-        // у оригинала колесо крутит ScrollableContainer (JS); у копии — обычная прокрутка
-        cont.style.cssText = 'overflow-y:auto!important;overflow-x:hidden!important;max-height:' + LIST_MAX_H +
-            'vh!important;scrollbar-width:thin;scrollbar-color:#eeeee64d transparent';
-        table.style.minWidth = '0';
-        rowsEl = items;
-        for (var i = 0; i < REASONS.length; i++) {
-            (function (idx) {
-                var row = mk('div', 'window-table__item', null, true);
-                row.appendChild(mk('div', 'window-table__col', REASONS[idx].code + ' ' + REASONS[idx].text, true));
-                row.addEventListener('click', function () { select(idx); });
-                row.addEventListener('dblclick', function () { select(idx); pick(idx); });
-                items.appendChild(row);
-            })(i);
-        }
-        table.appendChild(items);
-        cont.appendChild(table);
-        body.appendChild(cont);
-
-        // Кнопки: те же родные кнопки («Далее» жёлтая, «Отмена» прозрачная), подписи свои
-        var hk = clone.querySelector('.dialog-actions__hotkeys');
-        if (hk && hk.parentNode) hk.parentNode.removeChild(hk);   // подсказки Enter/Esc относятся к основному окну
-        var btns = findButtons(clone);
-        if (btns[0]) {
-            setLabel(btns[0], BTN_PICK);
-            btns[0].addEventListener('click', function () { pick(selected); });
-        }
-        if (btns[1]) {
-            setLabel(btns[1], BTN_CLOSE);
-            btns[1].addEventListener('click', function () { closePanel(true); });
-        }
-
-        // Обёртки основного диалога (.iface-centered > .interface--dialog …) — копируем классы/атрибуты,
-        // чтобы сработали стили вида «.interface--dialog .window {…}» и унаследованные шрифты/цвета
-        var chain = [];
-        var found = false;
-        for (var n = h.parentNode; n && n !== document.body && n !== document.documentElement && chain.length < 8; n = n.parentNode) {
-            chain.push(n);
-            if (hasClass(n, 'interface--dialog')) {
-                found = true;
-                var up = n.parentNode;                     // внешняя обёртка вида .iface-centered
-                if (up && up !== document.body && up !== document.documentElement && /iface|interface/.test(up.className || '')) chain.push(up);
-                break;
-            }
-        }
-        if (!found) chain = [];
-        var inner = clone;
-        for (var c = 0; c < chain.length; c++) {
-            var w = chain[c].cloneNode(false);
-            w.removeAttribute('id');
-            stripTransitionClasses(w);
-            w.style.cssText = WRAP_RESET;
-            w.appendChild(inner);
-            inner = w;
-        }
-
-        var p = document.createElement('div');
-        p.className = 'fsin-rp';
-        p.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;box-sizing:border-box;width:' + W +
-            'px;transform-origin:0 0;opacity:0;transition:opacity .18s ease;pointer-events:auto;user-select:none;-webkit-user-select:none';
-        p.appendChild(inner);
-
-        // Мышь по окну не должна забирать фокус у поля основного диалога
-        p.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        return p;
-    }
-
-    // ── Позиция: справа от основного диалога, следует за ним ──────────────────
     function place() {
-        if (!panel || !host) return;
-        var r = host.getBoundingClientRect();
-        if (!r.width || !r.height) return;
+        var mr = rootOfIdx(mainIdx), pr = rootOfIdx(pickerIdx);
+        var ms = surfaceOf(mr), ps = surfaceOf(pr);
+        if (!ms || !ps) return;
+        if (!pr.__fsinBound) bindPicker(pr);
+        if (!placed && pr.style) pr.style.visibility = 'hidden';          // пока не поставили — не мигаем по центру
+        var rM = ms.getBoundingClientRect(), rP = ps.getBoundingClientRect();
+        if (!rM.width || !rM.height || !rP.width || !rP.height) return;
+
         var vw = window.innerWidth, vh = window.innerHeight, u = vh / 100;
-        var sc = host.offsetWidth ? r.width / host.offsetWidth : 1;   // вдруг интерфейс масштабируется transform
+        // перетаскивание за шапку не должно «отпружинивать» назад: пересчитываем только если сдвинулось ОСНОВНОЕ окно
+        var key = [rM.left, rM.top, rM.width, rM.height, rP.width, rP.height, vw, vh].map(Math.round).join(',');
+        if (key === lastKey) return;
+        lastKey = key;
+
+        var sc = ms.offsetWidth ? rM.width / ms.offsetWidth : 1;           // вдруг интерфейс масштабируется transform
         if (!(sc > 0.2 && sc < 5)) sc = 1;
-        var w = panel.offsetWidth * sc, h = panel.offsetHeight * sc;
         var gap = GAP * u * sc, mg = MARGIN * u;
 
-        var x = r.right + gap;
-        if (x + w > vw - mg) {                                        // справа нет места — пробуем слева
-            var xl = r.left - gap - w;
-            x = xl >= mg ? xl : Math.max(mg, vw - mg - w);
+        var x = rM.right + gap;
+        if (x + rP.width > vw - mg) {                                      // справа нет места — слева
+            var xl = rM.left - gap - rP.width;
+            x = xl >= mg ? xl : Math.max(mg, vw - mg - rP.width);
         }
-        var y = r.top;
-        if (y + h > vh - mg) y = vh - mg - h;
+        var y = rM.top;
+        if (y + rP.height > vh - mg) y = vh - mg - rP.height;
         if (y < mg) y = mg;
 
-        var l = Math.round(x) + 'px', t = Math.round(y) + 'px';
-        if (panel.style.left !== l) panel.style.left = l;
-        if (panel.style.top !== t) panel.style.top = t;
-        var tr = sc === 1 ? '' : 'scale(' + sc + ')';
-        if (panel.style.transform !== tr) panel.style.transform = tr;
+        var baseL = rP.left - shiftX * sc, baseT = rP.top - shiftY * sc;   // где окно стояло бы без нашего сдвига
+        setShift(ps, Math.round((x - baseL) / sc * 10) / 10, Math.round((y - baseT) / sc * 10) / 10);
+        if (!placed) { placed = true; pr.style.visibility = ''; }
     }
 
     function loop() {
         raf = 0;
-        if (!panel) return;
-        if (!host || !document.body.contains(host) || isLeaving(host)) { closePanel(false); return; }
-        place();
+        if (pickerIdx === null) return;
+        try { place(); } catch (e) { log('place:', e && e.message); }
         raf = window.requestAnimationFrame(loop);
     }
 
-    // ── Открыть / закрыть ─────────────────────────────────────────────────────
-    function openPanel(h) {
-        if (panel || !h) return;
-        var p;
-        try { p = build(h); }
-        catch (e) {
-            h.__fsinRpDismissed = true;                // не повторяем попытку каждые 250 мс
-            rowsEl = null;
-            log('не удалось собрать окно:', e && e.message);
+    // Мышь по окну причин не должна забирать фокус у поля основного диалога; двойной клик = «Выбрать»
+    function bindPicker(root) {
+        root.__fsinBound = true;
+        root.addEventListener('mousedown', function (e) {
+            var t = e.target;
+            if (t && t.tagName === 'INPUT') return;
+            e.preventDefault();
+        });
+        root.addEventListener('dblclick', function (e) {
+            var n = e.target;
+            while (n && n !== root && !(n.classList && n.classList.contains('window-table__item'))) n = n.parentNode;
+            if (!n || n === root) return;
+            var rows = root.querySelectorAll('.window-table__item');
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i] === n) {
+                    pick(i);
+                    if (CLOSE_AFTER_PICK) closePicker(true);
+                    break;
+                }
+            }
+        });
+    }
+
+    // ── Открыть / закрыть окно причин ─────────────────────────────────────────
+    function clean(s) { return String(s).replace(/<n>|<t>/gi, ' '); }
+
+    function openPicker(m) {
+        var A = app();
+        if (pickerIdx !== null || !A || typeof A.addDialogInQueue !== 'function') return false;
+        try {
+            var params = '[' + PICKER_ID + ',2,' + JSON.stringify(TITLE) + ',"",' +
+                         JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';
+            var rows = REASONS.map(function (r) { return clean(r.code + ' ' + r.text); }).join('<n>');
+            A.addDialogInQueue(params, rows, true);                  // priority=true → основной диалог не закрывается
+            var idx = A.dialogIdx - 1;
+            var q = A.dialogsQueue;
+            if (q.length > 1 && qid(q[0]) === idx) q.push(q.shift());   // голова очереди остаётся у основного диалога
+            pickerIdx = idx;
+            mainIdx = m;
+            lastValue = null; lastNick = ''; lastKey = ''; shiftX = 0; shiftY = 0; placed = false;
+            openedAt = Date.now();
+            ensureSlice();
+            if (typeof A.$forceUpdate === 'function') A.$forceUpdate();
+            if (!raf) raf = window.requestAnimationFrame(loop);
+            log('окно причин открыто (Window' + idx + ' рядом с Window' + m + ')');
+            return true;
+        } catch (e) {
+            log('не удалось открыть:', e && e.message);
+            pickerIdx = null;
+            restoreSlice();
+            return false;
+        }
+    }
+
+    function closePicker(dismiss) {
+        if (pickerIdx === null) return;
+        var idx = pickerIdx, A = app(), name = 'Window' + idx;
+        if (dismiss) dismissedMain = mainIdx;                          // для этого диалога больше не открываем
+        pickerIdx = null;
+        closedTs = Date.now();
+        if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+        try {
+            if (A) {
+                var q = A.dialogsQueue;
+                if (q) for (var i = q.length - 1; i >= 0; i--) if (qid(q[i]) === idx) q.splice(i, 1);
+                restoreSlice();
+                if (A.components) delete A.components[name];
+                if (typeof A.$forceUpdate === 'function') A.$forceUpdate();
+            }
+        } catch (e2) {}
+        setTimeout(function () {
+            try { window.setCursorStatus(name, false); } catch (e) {}
+            try {
+                var q2 = window.App && window.App.dialogsQueue;
+                if (q2 && !q2.length) window.getInterface('Hud').isShowRadar = false;
+            } catch (e) {}
+        }, 200);
+        log('окно причин закрыто');
+    }
+
+    // Опрос: открыть, когда появился основной диалог; закрыть, когда он пропал
+    function check() {
+        var A = app();
+        if (!A || !Array.isArray(A.dialogsQueue)) return;
+        var m = findMain();
+        if (pickerIdx !== null) {
+            if (!queueHas(pickerIdx)) {                                // очередь очистили (clearAllDialogs) — сброс
+                pickerIdx = null; mainIdx = null; restoreSlice();
+                if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+                return;
+            }
+            if (m === null) { closePicker(false); return; }
+            mainIdx = m;
+            ensureSlice();                                             // массив очереди мог быть заменён
+            // страховка: если за 1.5 с окно так и не нарисовалось — убираем, чтобы не оставлять «призрак» в очереди
+            if (!placed && Date.now() - openedAt > 1500 && !surfaceOf(rootOfIdx(pickerIdx))) {
+                log('окно причин не отрисовалось (slice не сработал?) — закрываю');
+                closePicker(true);
+            }
             return;
         }
-        if (!p) { rowsEl = null; return; }             // у диалога ещё нет размеров — попробуем на следующем опросе
-        host = h;
-        selected = 0; lastValue = null; lastNick = '';
-        panel = p;
-        document.body.appendChild(panel);
-        select(0);
-        place();
-        window.requestAnimationFrame(function () { if (panel) panel.style.opacity = '1'; });
-        raf = window.requestAnimationFrame(loop);
-        log('окно причин открыто');
+        if (m === null) { dismissedMain = null; return; }
+        if (m !== dismissedMain) openPicker(m);
+    }
+    setInterval(check, 250);
+
+    // ── Перехват ответов диалогов ─────────────────────────────────────────────
+    var _prevSend = window.sendClientEvent;
+    if (typeof _prevSend === 'function') {
+        var wrappedSend = function () {
+            try {
+                if (arguments[1] === 'OnDialogResponse') {
+                    if (parseInt(arguments[2], 10) === PICKER_ID) {
+                        var btn = parseInt(arguments[3], 10);
+                        if (btn === 1) {                               // «Выбрать»: [id, 1, индекс строки, текст]
+                            var viaEnter = (Date.now() - enterTs) < ENTER_GUARD_MS;
+                            var idx = parseInt(arguments[4], 10);
+                            if (!viaEnter && idx >= 0) pick(idx);
+                            ignoreClose = (CLOSE_AFTER_PICK && !viaEnter) ? 'close' : 'keep';
+                        } else {                                       // «Закрыть» / ESC
+                            ignoreClose = 'close';
+                            dismissedMain = mainIdx;
+                        }
+                        setTimeout(function () { ignoreClose = null; }, 0);
+                        return;                                        // серверу ответ окна причин не нужен
+                    }
+                    if (pickerIdx !== null) closePicker(false);        // ответил основной диалог — причины больше не нужны
+                }
+            } catch (e) { log('sendClientEvent:', e && e.message); }
+            return _prevSend.apply(this, arguments);
+        };
+        window.sendClientEvent = wrappedSend;
+        try { sendClientEvent = wrappedSend; } catch (e) {}
     }
 
-    function closePanel(dismiss) {
-        if (dismiss && host) host.__fsinRpDismissed = true;   // для этого диалога больше не открываем
-        if (raf) { try { window.cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
-        if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-        panel = null; host = null; rowsEl = null;
+    // Окно причин зовёт closeLastDialog() ПОСЛЕ своего ответа — он убрал бы голову очереди (основной диалог).
+    var _prevCloseLast = window.closeLastDialog;
+    if (typeof _prevCloseLast === 'function') {
+        window.closeLastDialog = function () {
+            if (ignoreClose) {
+                var how = ignoreClose;
+                ignoreClose = null;
+                if (how === 'close') closePicker(false);               // закрыть только окно причин
+                return;                                                // 'keep' — окно остаётся, основной не трогаем
+            }
+            if (pickerIdx !== null || Date.now() - closedTs < 150) {
+                var q0 = window.App && window.App.dialogsQueue;
+                if (!q0 || !q0.length) return;                         // ESC: первое окно уже всё закрыло, второе зовёт по пустой очереди
+            }
+            var res = _prevCloseLast.apply(this, arguments);
+            if (pickerIdx !== null) {                                  // основной закрыт, окно причин осталось одно
+                var q = window.App && window.App.dialogsQueue, rest = 0;
+                if (q) for (var i = 0; i < q.length; i++) if (qid(q[i]) !== pickerIdx) rest++;
+                if (!rest) closePicker(false);
+            }
+            return res;
+        };
     }
 
-    // Основной диалог появился → показываем окно (опрос дешёвый: querySelectorAll по .input-window)
-    setInterval(function () {
-        if (panel) return;
-        var h = findHost();
-        if (h && !h.__fsinRpDismissed) openPanel(h);
-    }, 250);
+    // Enter: горячая клавиша «Выбрать» во втором окне сработает вместе с «Далее» основного — это не выбор
+    function onKey(e) { if (e && (e.keyCode === 13 || e.key === 'Enter')) enterTs = Date.now(); }
+    try { window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true); } catch (e) {}
+
+    // Новый диалог появился — не ждём опроса
+    var _prevAdd = window.addDialogInQueue;
+    if (typeof _prevAdd === 'function') {
+        window.addDialogInQueue = function () {
+            var res = _prevAdd.apply(this, arguments);
+            setTimeout(check, 30);
+            return res;
+        };
+    }
 
     // ── API и команда /hint ───────────────────────────────────────────────────
     function show() {
-        var h = findHost();
-        if (!h) { log('нет подходящего диалога (/blist → «Добавить игрока в список»)'); return false; }
-        h.__fsinRpDismissed = false;
-        if (panel) closePanel(false);
-        openPanel(h);
-        return !!panel;
+        var m = findMain();
+        if (m === null) { log('нет подходящего диалога (/blist → «Добавить игрока в список»)'); return false; }
+        dismissedMain = null;
+        if (pickerIdx !== null) closePicker(false);
+        return openPicker(m);
     }
 
     window.fsinReasons = {
         show: show,
-        hide: function () { closePanel(true); },
-        toggle: function () { return panel ? (closePanel(true), false) : show(); },
+        hide: function () { closePicker(true); },
+        toggle: function () { return pickerIdx !== null ? (closePicker(true), false) : show(); },
         set: function (list) {
             if (!Array.isArray(list) || !list.length) return;
             REASONS = list.map(function (x) {
                 return { code: String(x.code), text: String(x.text), insert: x.insert };
             });
-            if (panel && host) { var h = host; closePanel(false); openPanel(h); }
+            if (pickerIdx !== null) { var m = mainIdx; closePicker(false); if (m !== null) openPicker(m); }
         }
     };
 
@@ -6638,7 +6634,7 @@ window.hideTimerK = () => {
         };
     }
 
-    log('Окно причин справа готово (копия оригинального диалога) | /hint — открыть/закрыть вручную');
+    log('Окно причин (настоящий второй Window) готово | /hint — открыть/закрыть вручную');
 })();
 // ==================== END ПРИЧИНЫ СПРАВА ====================
 }); // конец callback _nickCheck
