@@ -34,9 +34,13 @@ from PIL import Image
 #  НАСТРОЙКИ
 # ═══════════════════════════════════════════════════════
 GITHUB_RAW    = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/MVD%20AHK"
-# Оригинальные Modal.css / Window.css / Button.css / ScrollableContainer.css игры — на них построена вкладка «Бинды» в index.html
+# Оригинальные CSS игры (актуальный дизайн диалогов: dialog-surface / main-button) — на них построены окна «Бинды» и «Авто-снаряжение» в index.html:
+#   Window.css (dialog, window-table), DialogTitle.css (dialog-surface, dialog-title), Button.css (widget-wrapper),
+#   Button2.css (main-button — кнопки диалога), ScrollableContainer.css, Modal.css
 GAME_UI_RAW   = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA"
-GAME_UI_FILES = ("Modal.css", "Window.css", "Button.css", "ScrollableContainer.css")
+GAME_UI_FILES = ("Modal.css", "Window.css", "DialogTitle.css", "Button.css", "Button2.css", "ScrollableContainer.css")
+# Картинки, на которые ссылаются эти CSS (url(./...)). Необязательные: нет файла — окно просто рисуется без узора.
+GAME_UI_ASSETS = ("dialog-pattern.png",)
 # Список разрешённых HWID лежит на GitHub в папке installerEXE (рядом с adb.zip / repak.exe)
 HWID_URL      = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/installerEXE/hwid.json"
 AHK_URL       = f"{GITHUB_RAW}/LoadAhk.js"
@@ -1032,7 +1036,7 @@ def fetch_html() -> str:
 
     # Оригинальные CSS игры кладём рядом с index.html (подключаются внутри окна «Бинды»).
     # Сначала папка «AHK konst/Установщик», запасной вариант — та же папка, что и index.html.
-    for name in GAME_UI_FILES:
+    for name in GAME_UI_FILES + GAME_UI_ASSETS:
         for base in (GAME_UI_RAW, GITHUB_RAW):
             try:
                 r = requests.get(f"{base}/{name}", timeout=15)
