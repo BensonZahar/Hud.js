@@ -678,7 +678,8 @@ const _ALLOWED_NICKS = [
 //	"Brus_Waen"
 	"Nikita_Scaled",
 	"Danya_Legenda", // умка
-	"Andrey_Pulya"
+	"Andrey_Pulya",
+	"Twizzy_Nelson"
 ];
 
 // Показ уведомления о запрете доступа Пытаемся показать фирменное ZKM-уведомление.
