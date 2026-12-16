@@ -514,15 +514,49 @@ var currentDepartment='mvd';
 // Хоткей меню хранится отдельно для «Банды» (у неё своё меню, не связано с фракциями)
 function curMenuKey(){return currentDepartment==='gang'?gangMenuKey:menuKey;}
 
+// ── Отдельные настройки для каждой структуры (у «Банды» только своя кнопка меню) ──
+var deptProfiles={};
+var PROFILE_DEPTS=['mvd','fsb','fsin','pravo'];
+function _copy(o){return JSON.parse(JSON.stringify(o));}
+function _setChk(box,wrap,on){document.getElementById(box).classList.toggle('on',on);document.getElementById(wrap).classList.toggle('show',on);}
+function _hasEject(d){return d==='mvd'||d==='fsb';}
+function _readProfile(){
+  var binds={},timers=[];
+  Object.keys(menuItemBinds).forEach(function(a){if(menuItemBinds[a])binds[a]=menuItemBinds[a];});
+  Object.keys(menuItemTimers).forEach(function(a){if(menuItemTimers[a])timers.push(a);});
+  return _copy({use_callsign:callsignOn,callsign:document.getElementById('f-callsign').value.trim(),auto_grab:getGrabSettings(),
+    swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_key:menuKey,menu_binds:binds,menu_timer_items:timers});
+}
+function _applyProfile(p,dept){
+  p=_copy(p||{});
+  callsignOn=!!p.use_callsign;document.getElementById('f-callsign').value=p.callsign||'';_setChk('chk-box','cs-wrap',callsignOn);
+  savedAutoGrab=p.auto_grab||null;autoGrabOn=!!(savedAutoGrab&&savedAutoGrab.enabled);_setChk('chk-box-grab','grab-wrap',autoGrabOn);
+  Object.keys(grabItems).forEach(function(k){grabItems[k]=!!(savedAutoGrab&&savedAutoGrab.items&&savedAutoGrab.items[k]);});
+  swapEnabled=!!p.swap_enabled&&dept!=='pravo';swapKey=p.swap_key||(swapEnabled?'':'Alt+Q');_setChk('chk-box-swap','swap-wrap',swapEnabled);
+  ejectEnabled=!!p.eject_enabled&&_hasEject(dept);ejectKey=p.eject_key||(ejectEnabled?'':'Alt+U');_setChk('chk-box-eject','eject-wrap',ejectEnabled);
+  menuKey=p.menu_key===undefined?'Alt+0':p.menu_key;
+  document.getElementById('f-swap-key').value=_keyDisplayRu(swapKey);
+  document.getElementById('f-eject-key').value=_keyDisplayRu(ejectKey);
+  menuItemBinds=_copy(p.menu_binds||{});
+  menuItemTimers={};(p.menu_timer_items||[]).forEach(function(a){menuItemTimers[a]=true;});
+}
+function _storeProfile(){if(PROFILE_DEPTS.indexOf(currentDepartment)!==-1)deptProfiles[currentDepartment]=_readProfile();}
+function _persistProfiles(){
+  _storeProfile();
+  return (api&&api.save_profiles)?api.save_profiles(deptProfiles):Promise.resolve();
+}
+
 function setDepartment(dept){
+  _storeProfile();
   currentDepartment=dept;
+  if(PROFILE_DEPTS.indexOf(dept)!==-1)_applyProfile(deptProfiles[dept],dept);
   document.getElementById('dept-mvd').classList.toggle('active',dept==='mvd');
   document.getElementById('dept-fsb').classList.toggle('active',dept==='fsb');
   document.getElementById('dept-fsin').classList.toggle('active',dept==='fsin');
   document.getElementById('dept-pravo').classList.toggle('active',dept==='pravo');
   document.getElementById('dept-gang').classList.toggle('active',dept==='gang');
   applyDepartment(dept);
-  if(api)api.save_department(dept);
+  if(api){api.save_department(dept);_persistProfiles();}
 }
 function applyDepartment(dept){
   var isMvd=dept==='mvd';
@@ -1045,6 +1079,15 @@ window.addEventListener('pywebviewready',function(){
       applyDepartment(s.department);
     }
     // Если путь рабочий — сразу открываем страницу вставки
+    // Профили структур. При первом запуске каждая получает копию прежних общих настроек.
+    deptProfiles=s.profiles?_copy(s.profiles):{};
+    var seed=_readProfile();
+    PROFILE_DEPTS.forEach(function(d){if(!deptProfiles[d])deptProfiles[d]=_copy(seed);});
+    if(PROFILE_DEPTS.indexOf(currentDepartment)!==-1){
+      _applyProfile(deptProfiles[currentDepartment],currentDepartment);
+      document.getElementById('f-menu-key').value=_keyDisplayRu(menuKey);
+      renderGrabItems(currentDepartment);buildBindsList();
+    }
     if(s.path_valid){setTimeout(function(){setTab('insert',null);},80);}
   }).catch(function(){});
 });
@@ -1181,11 +1224,11 @@ function _targetName(t){
 }
 function _activeTargets(){
   if(currentDepartment==='gang')return [['menu',gangMenuKey]]; // у Банды только кнопка меню
-  var list=[['menu',menuKey]];
-  if(swapEnabled)list.push(['swap',swapKey]);
-  if(ejectEnabled)list.push(['eject',ejectKey]);
-  if(licensorHelperOn&&autoReissueOn)list.push(['reissue',reissueKey]);
-  if(licensorHelperOn&&givelicOn)list.push(['givelic',giveLicKey]);
+  var list=[['menu',menuKey]],isPravo=currentDepartment==='pravo'; // считаем только то, что есть у этой структуры
+  if(swapEnabled&&!isPravo)list.push(['swap',swapKey]);
+  if(ejectEnabled&&_hasEject(currentDepartment))list.push(['eject',ejectKey]);
+  if(isPravo&&licensorHelperOn&&autoReissueOn)list.push(['reissue',reissueKey]);
+  if(isPravo&&licensorHelperOn&&givelicOn)list.push(['givelic',giveLicKey]);
   ALL_MENU_ITEMS.forEach(function(it){if(menuItemBinds[it.action])list.push(['bind:'+it.action,menuItemBinds[it.action]]);});
   return list;
 }
@@ -1253,6 +1296,7 @@ function _applyCapture(combo){
     buildBindsList();
   }
   _hideOverlay();
+  _persistProfiles();
 }
 
 // Кнопка "Отмена" — mousedown + stopPropagation перехватывает ДО обработчика оверлея
@@ -1361,7 +1405,8 @@ document.addEventListener('wheel',function(e){
 
 function runBar(barId,fillId,dur,cb){var bar=document.getElementById(barId),fill=document.getElementById(fillId);bar.classList.add('show');fill.style.width='0%';_barRunning=true;_pendingFlash=null;var start=Date.now();var iv=setInterval(function(){var pct=Math.min(100,(Date.now()-start)/dur*100);fill.style.width=pct+'%';if(pct>=100){clearInterval(iv);setTimeout(function(){bar.classList.remove('show');fill.style.width='0%';_barRunning=false;if(_pendingFlash!==null){flash(_pendingFlash==='ok');_pendingFlash=null;}if(cb)cb();},200);}},25);}
 
-function doInsert(){var btn=document.getElementById('btn-insert');var cs=callsignOn?document.getElementById('f-callsign').value.trim():'';var pwd=autoPasswordOn?document.getElementById('f-password').value:'';var grab=getGrabSettings();var binds=getMenuBinds();var timerItems=getMenuTimerItems();if(currentDepartment==='gang'){cs='';grab.enabled=false;binds={};timerItems=[];}btn.disabled=true;if(insertTarget==='hassle2'){if(!hassle2Selected){alert('Сначала укажите папку HASSLE 2 (например: D:\\HASSLE GAMES\\Hassle Online).');btn.disabled=false;return;}runBar('pbar-insert','pbar-insert-f',8000);var _api2=window.pywebview&&window.pywebview.api;if(_api2&&_api2.insert_hassle2_code){_api2.insert_hassle2_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'',licensorHelperOn&&currentDepartment==='pravo',licensorHelperOn&&givelicOn&&currentDepartment==='pravo',{auto_grab:grab,swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_binds:binds,menu_timer:timerItems}).then(function(r){btn.disabled=false;if(r&&r.ok){_setHassle2Installed(true);flash(true);}else{flash(false);}});}else{flash(false);btn.disabled=false;}return;}if(insertTarget==='phone'){runBar('pbar-insert','pbar-insert-f',4000);var _api=window.pywebview&&window.pywebview.api;if(_api){/* передаём только поля, нужные для Hassle: callsign, use_callsign, password, menu_key, department, app_folder */
+function doInsert(){_persistProfiles().then(_doInsertNow,_doInsertNow);}
+function _doInsertNow(){var btn=document.getElementById('btn-insert');var cs=callsignOn?document.getElementById('f-callsign').value.trim():'';var pwd=autoPasswordOn?document.getElementById('f-password').value:'';var grab=getGrabSettings();var binds=getMenuBinds();var timerItems=getMenuTimerItems();if(currentDepartment==='gang'){cs='';grab.enabled=false;binds={};timerItems=[];}btn.disabled=true;if(insertTarget==='hassle2'){if(!hassle2Selected){alert('Сначала укажите папку HASSLE 2 (например: D:\\HASSLE GAMES\\Hassle Online).');btn.disabled=false;return;}runBar('pbar-insert','pbar-insert-f',8000);var _api2=window.pywebview&&window.pywebview.api;if(_api2&&_api2.insert_hassle2_code){_api2.insert_hassle2_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'',licensorHelperOn&&currentDepartment==='pravo',licensorHelperOn&&givelicOn&&currentDepartment==='pravo',{auto_grab:grab,swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_binds:binds,menu_timer:timerItems}).then(function(r){btn.disabled=false;if(r&&r.ok){_setHassle2Installed(true);flash(true);}else{flash(false);}});}else{flash(false);btn.disabled=false;}return;}if(insertTarget==='phone'){runBar('pbar-insert','pbar-insert-f',4000);var _api=window.pywebview&&window.pywebview.api;if(_api){/* передаём только поля, нужные для Hassle: callsign, use_callsign, password, menu_key, department, app_folder */
 _api.insert_hassle_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'',licensorHelperOn&&currentDepartment==='pravo',licensorHelperOn&&givelicOn&&currentDepartment==='pravo').then(function(r){btn.disabled=false;if(r&&r.ok){flash(true);}else{flash(false);}});}else{flash(false);btn.disabled=false;}return;}if(!folderSelected){flash(false);setTab('home',null);btn.disabled=false;return;}runBar('pbar-insert','pbar-insert-f',3000);if(api){api.insert_code(cs,callsignOn,pwd,grab,swapEnabled,swapKey,ejectEnabled,ejectKey,curMenuKey(),[],binds,[],timerItems,currentDepartment,licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'').then(function(){btn.disabled=false;});}else{flash(false);btn.disabled=false;}}
 
 function doRemove(){var btn=document.getElementById('btn-remove');btn.disabled=true;if(removeTarget==='hassle2'){_setHassleStatus('hassle2-remove-status','Удаление...','muted');runBar('pbar-remove','pbar-remove-f',1500);var _api3=window.pywebview&&window.pywebview.api;if(_api3&&_api3.remove_hassle2_code){_api3.remove_hassle2_code().then(function(r){btn.disabled=false;if(r&&r.ok){_setHassle2Installed(false);_setHassleStatus('hassle2-remove-status',r.message||'Код удалён','ok');flash(true);}else{_setHassleStatus('hassle2-remove-status',(r&&r.message)||'Ошибка удаления','err');flash(false);}});}else{_setHassleStatus('hassle2-remove-status','pywebview API не готов','err');flash(false);btn.disabled=false;}return;}if(removeTarget==='phone'){_setHassleStatus('hassle-remove-status','Удаление с телефона...','muted');runBar('pbar-remove','pbar-remove-f',2000);var _api=window.pywebview&&window.pywebview.api;if(_api){_api.remove_hassle_code('').then(function(r){btn.disabled=false;if(r&&r.ok){_setHassleStatus('hassle-remove-status',r.message||'Код удалён','ok');flash(true);}else{_setHassleStatus('hassle-remove-status',(r&&r.message)||'Ошибка удаления','err');flash(false);}});}else{_setHassleStatus('hassle-remove-status','pywebview API не готов','err');flash(false);btn.disabled=false;}return;}if(!folderSelected){flash(false);setTab('home',null);btn.disabled=false;return;}runBar('pbar-remove','pbar-remove-f',1500);if(api){api.remove_code().then(function(){document.getElementById('st-code-rm').textContent='Не установлен';document.getElementById('st-code-rm').className='cr-val muted';btn.disabled=false;});}else{flash(false);btn.disabled=false;}}

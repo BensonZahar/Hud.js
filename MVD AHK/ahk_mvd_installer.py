@@ -987,17 +987,21 @@ def load_settings() -> dict:
     return {}
 
 
+_SETTINGS_LOCK = threading.Lock()
+
+
 def save_settings(data: dict):
     try:
-        p = _settings_path()
-        current = {}
-        if p.exists():
-            try:
-                current = json.loads(p.read_text(encoding='utf-8'))
-            except Exception:
-                pass
-        current.update(data)
-        p.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding='utf-8')
+        with _SETTINGS_LOCK:
+            p = _settings_path()
+            current = {}
+            if p.exists():
+                try:
+                    current = json.loads(p.read_text(encoding='utf-8'))
+                except Exception:
+                    pass
+            current.update(data)
+            p.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding='utf-8')
     except Exception:
         pass
 
@@ -1897,6 +1901,13 @@ class InstallerAPI:
         save_settings(current)
         return {"ok": True, "path": str(self.radmir_path)}
 
+    def save_profiles(self, profiles) -> bool:
+        """Отдельные настройки каждой структуры (клавиши, снаряжение, бинды, позывной)."""
+        if not isinstance(profiles, dict):
+            return False
+        save_settings({'profiles': profiles})
+        return True
+
     def save_department(self, department: str) -> bool:
         """Сохраняет выбранную структуру (mvd/fsb/fsin/pravo/gang) в settings.json."""
         if department == 'fsb':    dept = 'fsb'
@@ -2326,6 +2337,9 @@ class InstallerAPI:
         resp.raise_for_status()
         code = resp.text.replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
         saved = load_settings()
+        profile = (saved.get('profiles') or {}).get(department)
+        if isinstance(profile, dict):
+            saved = {**saved, **profile}
         if "HassleB/Load.js" in url:
             user = saved.get("hassle_user", "")
             acc  = saved.get("hassle_account", "")
