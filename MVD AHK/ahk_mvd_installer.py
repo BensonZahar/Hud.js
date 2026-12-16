@@ -578,6 +578,27 @@ def get_icon_b64() -> str:
         return ""
 
 
+# Игровой стиль для окон запуска (проверка ключа, «Нет доступа», «Нет подключения»)
+_GW_RAW = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA/"
+GAME_WIN_CSS = """<style>
+@font-face{font-family:'HOS';src:url('RAWHassleOpenSans-SemiBold.ttf')}
+@font-face{font-family:'HOSC';src:url('RAWHassleOpenSans_Condensed-BoldItalic.ttf');font-style:italic;font-weight:100 900}
+:root{--bg:#14120d;--surface:#14120d;--surface2:#1c1a14;--border:#eeeee61a;--border2:#eeeee633;--text:#eeeee6;--text2:#eeeee699;--text3:#eeeee65c;--accent:#ffb110;--accent2:#ffb110;--accent-grad:linear-gradient(#ffb110,#ffb110);--font:'HOS','Open Sans',sans-serif;--font-head:'HOSC','Open Sans Condensed',sans-serif}
+body{font-family:var(--font)}
+.window{background:url('RAWdialog-pattern.png') left top/170px 100px no-repeat,radial-gradient(70% 40% at 50% 0,#ffb11040,transparent 70%),#14120d !important;border-color:var(--border2)}
+.logo-txt,.btn,h2,.tg-lbl,.field-label{font-family:var(--font-head);font-style:italic;font-weight:700;text-transform:uppercase}
+.logo-ico{background:#ffb110;border-radius:9px;box-shadow:none}
+.spin{border-color:#eeeee61a;border-top-color:#ffb110}
+.btn{background:#ffb110;color:#0c0a06;border:0;border-radius:9px;box-shadow:0 2px 0 #ffb11066}
+.copy-box,.tg-row{background:#eeeee60d;border:1px solid var(--border2);border-radius:9px}
+.copy-box:hover{border-color:#ffb110}
+</style>""".replace("RAW", _GW_RAW)
+
+
+def _themed(html):
+    return html.replace("</head>", GAME_WIN_CSS + "</head>", 1)
+
+
 def run_auth_with_ui(hwid: str) -> dict:
     """Окно «Проверка лицензии» + проверка HWID по hwid.json (с повторами при сбоях сети).
     Возвращает {"authorized": bool, "failed": bool, "done": bool}:
@@ -637,6 +658,7 @@ function setStatus(txt, err){
   s.className = err ? 'err' : '';
 }
 </script></body></html>"""
+    html = _themed(html)
 
     tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8')
     tmp.write(html); tmp.close()
@@ -824,6 +846,7 @@ function copyKeys(){{
   }}
 }}
 </script></body></html>"""
+    html = _themed(html)
 
     tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8')
     tmp.write(html); tmp.close()
@@ -895,6 +918,7 @@ button:hover{background:rgba(255,255,255,.12)}
   <button onclick="window.pywebview.api.close_app()">Закрыть</button>
 </div>
 </body></html>"""
+    html = _themed(html)
     tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8')
     tmp.write(html); tmp.close()
     
