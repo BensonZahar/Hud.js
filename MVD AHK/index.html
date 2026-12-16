@@ -7,7 +7,41 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Open+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,600;1,700&family=Open+Sans+Condensed:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="index.css">
-<style id="ff-map">@font-face{font-family:'Open Sans';src:local('Open Sans'),local('Segoe UI'),local('Arial'),local('Helvetica'),local('Liberation Sans'),local('DejaVu Sans');font-weight:100 900}@font-face{font-family:'Hassle Open Sans';src:local('Open Sans'),local('Segoe UI'),local('Arial'),local('Helvetica'),local('Liberation Sans'),local('DejaVu Sans');font-weight:100 900}@font-face{font-family:'Hassle Open Sans Condensed';src:local('Open Sans Condensed'),local('Open Sans'),local('Arial Narrow'),local('Segoe UI'),local('Arial'),local('Liberation Sans Narrow'),local('DejaVu Sans Condensed');font-weight:100 900;font-style:normal}</style>
+<style id="ff-map">@font-face{font-family:'Open Sans';src:local('Open Sans'),local('Segoe UI'),local('Arial'),local('Helvetica'),local('Liberation Sans'),local('DejaVu Sans');font-weight:100 900}@font-face{font-family:'Hassle Open Sans';src:url('HassleOpenSans-SemiBold.ttf') format('truetype'),url('https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA/HassleOpenSans-SemiBold.ttf') format('truetype'),local('Open Sans'),local('Segoe UI'),local('Arial'),local('Helvetica'),local('Liberation Sans'),local('DejaVu Sans');font-weight:100 900;font-style:normal}@font-face{font-family:'Hassle Open Sans Condensed';src:url('HassleOpenSans_Condensed-BoldItalic.ttf') format('truetype'),url('https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA/HassleOpenSans_Condensed-BoldItalic.ttf') format('truetype'),local('Open Sans Condensed'),local('Open Sans'),local('Arial Narrow'),local('Segoe UI'),local('Arial'),local('Liberation Sans Narrow'),local('DejaVu Sans Condensed');font-weight:100 900;font-style:italic}</style>
+<style id="game-theme">
+:root{--bg:#0c0a06;--surface:#14120d;--surface2:#1c1a14;--surface3:#242119;--window-border:#eeeee61f;--border:#eeeee61a;--border2:#eeeee633;--text:#eeeee6;--text2:#eeeee699;--text3:#eeeee65c;--accent:#ffb110;--accent2:#ffb110;--accent3:#ffb110;--accent-dim:#ffb1101f;--accent-grad:linear-gradient(#ffb110,#ffb110);--gold:#ffb110;--gold-dim:#ffb1101a;--font:'Hassle Open Sans','Open Sans',sans-serif;--font-head:'Hassle Open Sans Condensed','Open Sans Condensed',sans-serif}
+body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font)}
+.window{background-image:radial-gradient(60% 35% at 60% 0,#ffb11024,transparent 70%)}
+.sidebar{background:url(dialog-pattern.png) left top/190px no-repeat,#14120d;border:1px solid var(--border2);border-radius:16px}
+.page-title,.sb-logo-text,.nav-lbl,.sb-label,.btn,.dept-btn,.dept-title,.warn-title,.key-overlay-title,.game-dialog-header,.toast-label{font-family:var(--font-head);font-style:italic;font-weight:700;text-transform:uppercase}
+.sb-logo-icon{background:#ffb110;color:#0c0a06;border-radius:9px;box-shadow:none}
+.nav-item{border:1px solid transparent;border-radius:9px}
+.nav-item:hover{background:#eeeee61a}
+.nav-item.active{background:#544120;border-color:#ffb110}
+.card,.path-row,.info-box,.warn-box,.game-dialog-wrap{background:#eeeee60d;border:1px solid var(--border);border-radius:12px;box-shadow:none}
+.warn-box{border-color:#ffb11066}
+.chk-row{border-radius:9px}
+.chk-row:hover{background:#eeeee61a}
+.chk-box{background:#eeeee60d;border:1px solid var(--border2);border-radius:5px;box-shadow:none}
+.chk-box.on{background:#ffb110;border-color:#ffb110}
+.chk-box.on svg{stroke:#0c0a06}
+.inp,.inp-grp input,.path-disp,.inp-hotkey{background:#eeeee60d;border:1px solid var(--border2);border-radius:9px;color:var(--text);font-family:var(--font)}
+.inp:focus,.inp-grp input:focus,.inp-hotkey-listening{border-color:#ffb110;outline:0}
+.btn,.key-overlay-cancel{border-radius:9px;border:1px solid var(--border2);background:#eeeee61a;color:var(--text);box-shadow:0 2px 0 #00000052}
+.btn:hover,.key-overlay-cancel:hover{background:#eeeee640}
+.btn-primary,.btn-primary:hover{background:#ffb110;border-color:#ffb110;color:#0c0a06;box-shadow:0 2px 0 #ffb11066}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-danger,.btn-danger:hover{background:#e2554433;border-color:#e25544;color:#eeeee6}
+.btn:disabled{opacity:.4}
+.dept-btn{border:1px solid var(--border);border-radius:9px;background:#eeeee60d}
+.dept-selector .dept-btn.active{background:#544120;border-color:#ffb110;color:#eeeee6;box-shadow:none}
+.pbar{background:#eeeee61a}
+.pbar-fill{background:#ffb110}
+.key-overlay,.toast-bg{background:#000000b3}
+.key-overlay-box,.toast{font-family:var(--font);background:url(dialog-pattern.png) left top/170px 100px no-repeat,radial-gradient(70% 45% at 50% 0,#ffb11040,transparent 70%),#14120d;border:1px solid var(--border2);border-radius:20px;box-shadow:0 12px 40px #000a}
+.key-overlay-title{font-size:22px;color:var(--text)}
+.key-overlay-hint span{background:#eeeee61a;border:1px solid var(--border2);border-radius:5px}
+</style>
 </head>
 <body>
 <div class="window">

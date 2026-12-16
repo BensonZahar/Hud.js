@@ -39,8 +39,8 @@ GITHUB_RAW    = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/MVD%2
 #   Button2.css (main-button — кнопки диалога), ScrollableContainer.css, Modal.css
 GAME_UI_RAW   = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/%D0%A3%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA"
 GAME_UI_FILES = ("Modal.css", "Window.css", "DialogTitle.css", "Button.css", "Button2.css", "ScrollableContainer.css")
-# Картинки, на которые ссылаются эти CSS (url(./...)). Необязательные: нет файла — окно просто рисуется без узора.
-GAME_UI_ASSETS = ("dialog-pattern.png",)
+# Узор диалога (url(./...) в DialogTitle.css) и шрифты игры (@font-face в index.html). Необязательные: без них — без узора и с системным шрифтом.
+GAME_UI_ASSETS = ("dialog-pattern.png", "HassleOpenSans-SemiBold.ttf", "HassleOpenSans_Condensed-BoldItalic.ttf")
 # Список разрешённых HWID лежит на GitHub в папке installerEXE (рядом с adb.zip / repak.exe)
 HWID_URL      = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/installerEXE/hwid.json"
 AHK_URL       = f"{GITHUB_RAW}/LoadAhk.js"
