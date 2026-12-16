@@ -2863,6 +2863,35 @@ class InstallerAPI:
             })
         return _dept
 
+    def _hassle2_save_pc_opts(self, dept, opts):
+        """HASSLE 2 — это ПК: сохраняем снаряжение, клавиши и бинды так же, как при вставке в RADMIR.
+        Без этого _hassle_build_code берёт значения по умолчанию (AUTO_GRAB=false, SWAP_KEY=Alt+Q)."""
+        if dept == 'gang' or not isinstance(opts, dict):
+            return
+
+        def key(v):
+            return str(v or '').replace('"', '').replace("'", '')[:30]
+
+        grab = opts.get('auto_grab')
+        grab = dict(grab) if isinstance(grab, dict) else {}
+        if grab:
+            grab['enabled'] = bool(grab.get('enabled')) and any((grab.get('items') or {}).values())
+        swap_on = bool(opts.get('swap_enabled')) and dept != 'pravo'
+        eject_on = bool(opts.get('eject_enabled')) and dept != 'pravo'
+        binds = opts.get('menu_binds') or {}
+        save_settings({
+            'department':       dept,
+            'auto_grab':        grab,
+            'swap_enabled':     swap_on,
+            'swap_key':         key(opts.get('swap_key')) if swap_on else '',
+            'eject_enabled':    eject_on,
+            'eject_key':        key(opts.get('eject_key')) if eject_on else '',
+            'menu_hidden':      [],
+            'menu_binds':       {k: v for k, v in binds.items() if v},
+            'menu_order':       [],
+            'menu_timer_items': opts.get('menu_timer') or [],
+        })
+
     def _hassle2_delete_pak(self, paks):
         """Удаляет наш патч-pak (.pak/.utoc/.ucas). Возвращает список удалённых файлов."""
         removed = []
@@ -2876,7 +2905,8 @@ class InstallerAPI:
     def insert_hassle2_code(self, callsign='', use_callsign=False, auto_password='',
                             menu_key='Alt+0', department=None, app_folder=None,
                             auto_reissue_lic=False, reissue_key='Alt+R',
-                            givelic_key='', licensor_helper=False, givelic_button_on=False, **_kwargs):
+                            givelic_key='', licensor_helper=False, givelic_button_on=False,
+                            pc_opts=None, **_kwargs):
         """HASSLE 2 (ПК): собирает патч-pak с index.html (+<script ahk.js>) и assets/ahk.js
         и кладёт его в <игра>\\HassleOnline\\Content\\Paks. Игровые pak не изменяются."""
         result_data = {"ok": False, "message": "Неизвестная ошибка"}
@@ -2889,6 +2919,7 @@ class InstallerAPI:
             paks = self._hassle2_paks(root)
             dept = self._hassle2_save_form(callsign, use_callsign, auto_password, menu_key, department,
                                            auto_reissue_lic, reissue_key, givelic_key, licensor_helper, givelic_button_on)
+            self._hassle2_save_pc_opts(dept, pc_opts)
 
             repak = self._hassle2_repak()
             if not repak:
