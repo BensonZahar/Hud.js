@@ -11,6 +11,9 @@
 //      перебива VIN (ProgressBar) с безопасным интервалом. На ПК пункта нет.
 //   3) Меню АХК — открывается хоткеем MENU_KEY или командой /dahk,
 //      в нём авто-угон и (на мобилке) авто перебив VIN включаются и выключаются.
+//   4) Авто F (для тестового сервера) — обычный: пока открыт «QTE», сам нажимает F;
+//      моментальный: окно не открывается, серверу сразу уходит «пройдено».
+//      В меню у авто-угона и авто F свои подменю, включается один режим из двух.
 //   + команды /console (консоль разработчика) и /int (просмотрщик интерфейсов из fkonst.js).
 //
 // По умолчанию авто-угон и авто перебив VIN ВЫКЛЮЧЕНЫ — включаются из меню.
@@ -463,6 +466,11 @@ _waitFor(function () { return typeof window.openInterface === 'function'; }, fun
             // Параметры не разобрались — открываем окно как обычно, чтобы не застрять
             console.warn('[AUTO-HACK FAST] Не удалось прочитать ответ, открываю окно');
         }
+        // Моментальное Авто F: окно не открываем
+        if (autoFFast.enabled && name === 'QTE') {
+            setTimeout(_qteSendFinish, 0);
+            return Promise.resolve();
+        }
         var result = _origOpen.apply(this, arguments);
         if (autoHack.enabled && name === 'Hacking') {
             // Новое окно — сбрасываем цикл от предыдущего, иначе оно останется нерешённым
@@ -471,6 +479,9 @@ _waitFor(function () { return typeof window.openInterface === 'function'; }, fun
         }
         if (autoVin.enabled && name === 'ProgressBar' && !autoVin.running) {
             setTimeout(_vinStart, 500);
+        }
+        if (autoF.enabled && name === 'QTE') {
+            setTimeout(_qteStart, 500);
         }
         return result;
     };
@@ -589,6 +600,97 @@ function setAutoVin(on) {
 }
 
 // ════════════════════════════════════════════════════════════════════════
+// АВТО F — для проверки систем с QTE на тестовом сервере
+// Пока открыт интерфейс «QTE» (первая помощь, нападение акулы), нажимает F
+// каждые QTE_PRESS_MS. В моде на ПК нажатие даёт +5%, а каждые 500 мс
+// отнимается 7%, поэтому при 120 мс шкала заполняется примерно за 4 секунды.
+// ════════════════════════════════════════════════════════════════════════
+var QTE_PRESS_MS = 120;   // пауза между нажатиями: меньше = быстрее
+
+var autoF = {
+    enabled: false,   // вкл/выкл из меню АХК
+    timer: null
+};
+
+function _qteOpen() {
+    try {
+        return typeof window.getInterfaceStatus === 'function' && !!window.getInterfaceStatus('QTE');
+    } catch (e) { return false; }
+}
+
+function _qteStop() {
+    if (autoF.timer) {
+        clearInterval(autoF.timer);
+        autoF.timer = null;
+    }
+}
+
+// keydown + keyup, как обычное нажатие. keyCode/which в конструкторе
+// не задаются, поэтому дописываем их вручную.
+function _qteKey(type) {
+    var e = new KeyboardEvent(type, { key: 'f', code: 'KeyF', bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'keyCode', { get: function () { return 70; } });
+    Object.defineProperty(e, 'which', { get: function () { return 70; } });
+    (document.body || document).dispatchEvent(e);
+}
+
+function _qteStart() {
+    if (!autoF.enabled || autoF.timer || !_qteOpen()) return;
+
+    // Для отладки: если шкала не растёт, по этому списку видно, что вызывать напрямую
+    try {
+        var q = window.interface('QTE');
+        console.log('[AUTO-F] Методы QTE: ' + Object.keys((q && q.$options && q.$options.methods) || {}).join(', '));
+    } catch (e) {}
+
+    autoF.timer = setInterval(function () {
+        if (!autoF.enabled || !_qteOpen()) {
+            _qteStop();
+            return;
+        }
+        _qteKey('keydown');
+        _qteKey('keyup');
+    }, QTE_PRESS_MS);
+}
+
+// Включить/выключить Авто F (вызывается из меню)
+function setAutoF(on) {
+    autoF.enabled = !!on;
+    if (autoF.enabled) autoFFast.enabled = false;
+    if (!autoF.enabled) _qteStop();
+    else _qteStart();   // QTE уже открыт — начинаем сразу
+    _gangNote('~w~Авто F~n~' + (autoF.enabled ? '~g~Вкл' : '~r~Выкл'));
+    console.log('[AUTO-F] ' + (autoF.enabled ? 'включён' : 'выключен'));
+}
+
+// ── Моментальный режим: окно «QTE» не открывается, серверу сразу уходит
+//    QTE_OnPlayerFinish (тем же способом, что и ответ моментального угона).
+var autoFFast = {
+    enabled: false    // вкл/выкл из меню АХК
+};
+
+function _qteSendFinish() {
+    try {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'QTE_OnPlayerFinish');
+        console.log('[AUTO-F FAST] QTE_OnPlayerFinish отправлен');
+    } catch (e) {
+        console.log('[AUTO-F FAST] Ошибка отправки: ' + e.message);
+    }
+}
+
+function setAutoFFast(on) {
+    autoFFast.enabled = !!on;
+    if (autoFFast.enabled) {
+        autoF.enabled = false;
+        _qteStop();
+        if (_qteOpen()) _qteSendFinish();   // QTE уже открыт — завершаем сразу
+    }
+    _gangNote('~w~Авто F моментальный~n~' + (autoFFast.enabled ? '~g~Вкл' : '~r~Выкл'));
+    console.log('[AUTO-F FAST] ' + (autoFFast.enabled ? 'включён' : 'выключен'));
+}
+
+// ════════════════════════════════════════════════════════════════════════
 // МЕНЮ АХК «БАНДА»
 // Диалог в том же формате, что главное меню остальных АХК (id 677, TABLIST):
 // первая строка — шапка, дальше пункты. Выбор пункта переключает его и
@@ -597,41 +699,67 @@ function setAutoVin(on) {
 var GANG_MENU_ID = 677;
 var _shownGangItems = [];
 var _gangMenuOpen = false;   // перехватываем ответ диалога только пока наше меню открыто
+var _gangPage = 'main';      // 'main' | 'hack' | 'f'
+
+function _gangState(on) {
+    return on ? '{00FF00}Вкл' : '{FF0000}Выкл';
+}
+
+function _gangModeName(normal, fast) {
+    return fast ? '{00FF00}Моментальный' : normal ? '{00FF00}Обычный' : '{FF0000}Выкл';
+}
 
 function _gangMenuItems() {
+    if (_gangPage === 'hack') {
+        return [
+            { id: 'autohack', name: 'Обычный | ' + _gangState(autoHack.enabled) },
+            { id: 'autohackfast', name: 'Моментальный | ' + _gangState(autoHackFast.enabled) }
+        ];
+    }
+    if (_gangPage === 'f') {
+        return [
+            { id: 'autof', name: 'Обычный | ' + _gangState(autoF.enabled) },
+            { id: 'autoffast', name: 'Моментальный | ' + _gangState(autoFFast.enabled) }
+        ];
+    }
     var items = [
-        { id: 'autohack', name: 'Авто-угон | ' + (autoHack.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') },
-        { id: 'autohackfast', name: 'Авто-угон моментальный | ' + (autoHackFast.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') }
+        { id: 'page_hack', name: 'Авто-угон | ' + _gangModeName(autoHack.enabled, autoHackFast.enabled) },
+        { id: 'page_f', name: 'Авто F | ' + _gangModeName(autoF.enabled, autoFFast.enabled) }
     ];
     // Авто перебив VIN — только Hassle mobile
     if (_isMobileClient()) {
-        items.push({ id: 'autovin', name: 'Авто перебив VIN | ' + (autoVin.enabled ? '{00FF00}Вкл' : '{FF0000}Выкл') });
+        items.push({ id: 'autovin', name: 'Авто перебив VIN | ' + _gangState(autoVin.enabled) });
     }
     return items;
 }
 
-function showGangMenu() {
+function _gangShowPage(page) {
+    _gangPage = page;
     _shownGangItems = _gangMenuItems();
     _gangMenuOpen = true;
+    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : 'Банда';
+    var back = page === 'main' ? 'Отмена' : 'Назад';
     var list = 'AHK by konstt<n>';
     _shownGangItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
-    window.addDialogInQueue('[' + GANG_MENU_ID + ',4,"Банда","","Выбрать","Отмена",0,0]', list, 0);
+    window.addDialogInQueue('[' + GANG_MENU_ID + ',4,"' + title + '","","Выбрать","' + back + '",0,0]', list, 0);
+}
+
+function showGangMenu() {
+    _gangShowPage('main');
 }
 window.showGangMenu = showGangMenu;
 
 function _gangMenuSelect(index) {
     var it = _shownGangItems[index];
     if (!it) return;
-    if (it.id === 'autohack') {
-        setAutoHack(!autoHack.enabled);
-        setTimeout(showGangMenu, 50);
-    } else if (it.id === 'autohackfast') {
-        setAutoHackFast(!autoHackFast.enabled);
-        setTimeout(showGangMenu, 50);
-    } else if (it.id === 'autovin') {
-        setAutoVin(!autoVin.enabled);
-        setTimeout(showGangMenu, 50);
-    }
+    if (it.id === 'autohack') setAutoHack(!autoHack.enabled);
+    else if (it.id === 'autohackfast') setAutoHackFast(!autoHackFast.enabled);
+    else if (it.id === 'autof') setAutoF(!autoF.enabled);
+    else if (it.id === 'autoffast') setAutoFFast(!autoFFast.enabled);
+    else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
+
+    var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : _gangPage;
+    setTimeout(function () { _gangShowPage(next); }, 50);
 }
 
 // Перехват ответа диалога — серверу он не нужен (диалог наш)
@@ -641,6 +769,7 @@ function _gangDialogIntercept(args) {
     _gangMenuOpen = false;
     var button = parseInt(args[2], 10);
     if (button === 1) _gangMenuSelect(parseInt(args[3], 10));
+    else if (_gangPage !== 'main') setTimeout(showGangMenu, 50);   // «Назад»
     return true;
 }
 
