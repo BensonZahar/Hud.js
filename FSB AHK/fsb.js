@@ -4669,7 +4669,8 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   const STEP_DEBOUNCE_MS = 120;
 
   // Просмотрщик интерфейсов — дев-инструмент, доступ к нему выдан только одному конкретному аккаунту.
-  const ALLOWED_NICK = "Deni_Unreal";
+  // Ники, которым разрешён /int. Добавь сюда свой игровой ник, если /int молчит.
+  const ALLOWED_NICKS = ["Deni_Unreal", "Zahar_Damidov", "Zahar_Loidov"];
 
   function getOwnNick() {
     try {
@@ -4680,7 +4681,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   }
 
   function isAllowed() {
-    return getOwnNick() === ALLOWED_NICK;
+    return ALLOWED_NICKS.indexOf(getOwnNick()) !== -1;
   }
 
   let active = false;
@@ -5096,6 +5097,12 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     // из консоли — на чужом аккаунте просмотрщик просто не запустится.
     if (!isAllowed()) {
       console.log('[ZK-VIEW] Доступ запрещён: /int доступен только на аккаунте "' + ALLOWED_NICK + '" (текущий ник: ' + getOwnNick() + ').');
+      try {
+        var _sn = window.AhkNotify;
+        if (_sn && typeof _sn.add === "function") {
+          _sn.add('[1, "/int", "Нет доступа. Ник: ' + String(getOwnNick() || "не определён").replace(/[^A-Za-z0-9_]/g, "?") + '", "FF3333", 5000]');
+        }
+      } catch (e) {}
       return;
     }
     names = getAllInterfaceNames();
