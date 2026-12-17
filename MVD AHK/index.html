@@ -20,11 +20,6 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .nav-item.active{background:#544120;border-color:#ffb110}
 .card,.path-row,.info-box,.warn-box{background:#eeeee60d;border:1px solid var(--border);border-radius:12px;box-shadow:none}
 .warn-box{border-color:#ffb11066}
-.chk-row{border-radius:9px}
-.chk-row:hover{background:#eeeee61a}
-.chk-box{background:#eeeee60d;border:1px solid var(--border2);border-radius:5px;box-shadow:none}
-.chk-box.on{background:#ffb110;border-color:#ffb110}
-.chk-box.on svg{stroke:#0c0a06}
 .inp,.inp-grp input,.path-disp,.inp-hotkey{background:#eeeee60d;border:1px solid var(--border2);border-radius:9px;color:var(--text);font-family:var(--font)}
 .inp:focus,.inp-grp input:focus,.inp-hotkey-listening{border-color:#ffb110;outline:0}
 .btn,.key-overlay-cancel{border-radius:9px;border:1px solid var(--border2);background:#eeeee61a;color:var(--text);box-shadow:0 2px 0 #00000052}
@@ -98,12 +93,18 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .ahk-hint{height:42px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:4px;background:#eeeee60d;color:#eeeee699;font:700 12px var(--font)}
 .ahk-hint.ok{background:#ffb1100d;color:#1aae39}.ahk-hint::before{content:'–';font-size:14px}.ahk-hint.ok::before{content:'✓'}
 .window.flat{background:#0c0a06!important}
-.chk-row,.chk-row:hover{background:none!important;gap:7px}
-.chk-box{width:13px!important;height:13px!important;border:1px solid #eeeee60d!important;border-radius:4px!important;background:#eeeee60d!important}
-.chk-row:hover .chk-box{background:#eeeee61a!important;border-color:#eeeee633!important}
-.chk-box.on,.chk-row:hover .chk-box.on{background:#ffb110!important;border-color:#eeeee633!important}
-.chk-box svg{width:12px!important;height:12px!important}.chk-box.on svg{stroke:#0c0a06!important;stroke-width:1.6}
-.chk-row .chk-lbl{font-weight:600;font-size:11px;color:#eeeee699}.chk-box.on+.chk-lbl{color:#eeeee6}
+/* переключатель и тексты настроек — как в лаунчере (Option / switcher) */
+.chk-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px;margin:0 0 14px;padding:0;border-radius:0;background:none;cursor:pointer}
+.chk-row:hover{background:none}
+.chk-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.chk-row .chk-lbl{color:#eeeee6;font:600 14px/16px "Open Sans",var(--font);letter-spacing:.06px}
+.chk-row .chk-desc{color:#eeeee699;font:600 12px/14px "Open Sans",var(--font);letter-spacing:.06px}
+.chk-row .chk-box{position:relative;flex:none;width:25.5px;height:16px;box-sizing:border-box;border:1.2px solid #eeeee60d;border-radius:4px;background:#eeeee60d;box-shadow:none;transition:background .25s ease,border-color .25s ease}
+.chk-row:hover .chk-box{border-color:#eeeee633}
+.chk-row .chk-box.on{border-color:#eeeee633;background:#ffb110}
+.chk-knob{position:absolute;top:50%;left:1.2px;width:12px;height:12px;box-sizing:border-box;border:1.2px solid #eeeee633;border-radius:2px;background:#eeeee666;transform:translate(0,-50%);transition:transform .25s ease,background .25s ease}
+.chk-box.on .chk-knob{transform:translate(9.5px,-50%);background:#0c0a06}
+.cs-wrap.show{max-height:96px}.cs-wrap .inp-grp{margin-bottom:14px}
 #page-settings .page-header{display:none}
 #page-settings .content{padding:0!important;gap:0!important;align-items:stretch!important;overflow:hidden!important;flex:1}
 .set-tabs{width:260px!important;margin:24px 0 0 4px;padding:10px;display:flex;flex-direction:column;gap:8px;border:1px solid #eeeee60d;border-bottom:0;border-radius:12px 12px 0 0;background:radial-gradient(120% 35% at 0 0,#ffb1101f,transparent 70%),#eeeee605}
@@ -305,8 +306,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 
         <div id="section-callsign">
         <div class="chk-row" onclick="toggleCallsign()">
-          <div class="chk-box" id="chk-box"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-          <span class="chk-lbl" id="callsign-lbl">Позывной ОМОН</span>
+          <div class="chk-text"><span class="chk-lbl" id="callsign-lbl">Позывной ОМОН</span></div>
+          <div class="chk-box" id="chk-box" role="switch"><div class="chk-knob"></div></div>
         </div>
         <div class="cs-wrap" id="cs-wrap">
           <div class="inp-grp">
@@ -318,8 +319,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 
         <div id="section-pwd">
         <div class="chk-row" onclick="toggleAutoPassword()">
-          <div class="chk-box" id="chk-box-pwd"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-          <span class="chk-lbl">Авто-ввод пароля при входе</span>
+          <div class="chk-text"><span class="chk-lbl">Авто-ввод пароля при входе</span></div>
+          <div class="chk-box" id="chk-box-pwd" role="switch"><div class="chk-knob"></div></div>
         </div>
         <div class="cs-wrap" id="pwd-wrap">
           <div class="inp-grp">
@@ -331,9 +332,9 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 
         <div id="section-grab">
         <div class="chk-row" onclick="toggleAutoGrab()">
-          <div class="chk-box" id="chk-box-grab"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-          <span class="chk-lbl">Авто-снаряжение</span>
+          <div class="chk-text"><span class="chk-lbl">Авто-снаряжение</span></div>
           <span id="grab-badge-pravo" style="display:none;margin-left:auto;font-size:9.5px;color:var(--accent);background:rgba(253,160,47,.08);border:1px solid rgba(253,160,47,.25);border-radius:4px;padding:2px 7px;white-space:nowrap;pointer-events:none;flex-shrink:0;">Только Охранник[2] · Нач. Охраны[3]</span>
+          <div class="chk-box" id="chk-box-grab" role="switch"><div class="chk-knob"></div></div>
         </div>
 
         <!-- Grab UI: окно строится в Shadow DOM из оригинальных CSS игры (см. _gwMount) -->
@@ -351,8 +352,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
         <div id="section-swap">
         <!-- Auto-taser toggle -->
         <div class="chk-row" onclick="toggleSwap()">
-          <div class="chk-box" id="chk-box-swap"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-          <span class="chk-lbl">Авто-тазер (свап тазер ↔ дигл)</span>
+          <div class="chk-text"><span class="chk-lbl">Авто-тазер</span><span class="chk-desc">Свап тазер ↔ дигл</span></div>
+          <div class="chk-box" id="chk-box-swap" role="switch"><div class="chk-knob"></div></div>
         </div>
         <!-- Кнопка авто-тазера — показывается ТОЛЬКО когда включён -->
         <div id="swap-wrap">
@@ -376,8 +377,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
         <div id="section-eject">
         <!-- Auto-eject toggle -->
         <div class="chk-row" onclick="toggleEject()">
-          <div class="chk-box" id="chk-box-eject"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-          <span class="chk-lbl">Авто-выброс из авто (/ejectout)</span>
+          <div class="chk-text"><span class="chk-lbl">Авто-выброс из авто</span><span class="chk-desc">/ejectout</span></div>
+          <div class="chk-box" id="chk-box-eject" role="switch"><div class="chk-knob"></div></div>
         </div>
         <!-- Кнопка авто-выброса — показывается ТОЛЬКО когда включён -->
         <div id="eject-wrap">
@@ -401,16 +402,16 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
         <!-- Помощник для лицензёров — только для Правительства -->
         <div id="section-licensor" style="display:none">
           <div class="chk-row" onclick="toggleLicensorHelper()">
-            <div class="chk-box" id="chk-box-licensor"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-            <span class="chk-lbl">Помощник для лицензёров</span>
+          <div class="chk-text"><span class="chk-lbl">Помощник для лицензёров</span></div>
             <span style="margin-left:auto;font-size:9.5px;color:var(--accent);background:rgba(253,160,47,.08);border:1px solid rgba(253,160,47,.25);border-radius:4px;padding:2px 7px;white-space:nowrap;pointer-events:none;flex-shrink:0;">Для Лицензёров [6]</span>
+          <div class="chk-box" id="chk-box-licensor" role="switch"><div class="chk-knob"></div></div>
           </div>
           <div id="licensor-wrap">
 
             <!-- Авто-перевыдача лицензии -->
             <div class="chk-row" onclick="toggleAutoReissue()">
-              <div class="chk-box" id="chk-box-reissue"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-              <span class="chk-lbl">Авто-перевыдача лицензии (/givelic)</span>
+          <div class="chk-text"><span class="chk-lbl">Авто-перевыдача лицензии</span><span class="chk-desc">/givelic</span></div>
+          <div class="chk-box" id="chk-box-reissue" role="switch"><div class="chk-knob"></div></div>
             </div>
             <div id="reissue-wrap">
               <div style="background:rgba(249,183,1,.08);border:.5px solid rgba(249,183,1,.2);border-radius:8px;padding:10px 12px;margin-bottom:10px">
@@ -431,8 +432,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 
             <!-- Быстрая выдача лицензии — теперь с переключателем -->
             <div class="chk-row" onclick="toggleGivelic()">
-              <div class="chk-box" id="chk-box-givelic"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-              <span class="chk-lbl">Быстрая выдача лицензии (/givelic)</span>
+          <div class="chk-text"><span class="chk-lbl">Быстрая выдача лицензии</span><span class="chk-desc">/givelic</span></div>
+          <div class="chk-box" id="chk-box-givelic" role="switch"><div class="chk-knob"></div></div>
             </div>
             <div id="givelic-wrap">
               <div style="background:rgba(249,183,1,.08);border:.5px solid rgba(249,183,1,.2);border-radius:8px;padding:10px 12px;margin-bottom:10px">
@@ -1781,7 +1782,6 @@ addEventListener('resize',fit);fit();})();
 // настройки как в лаунчере: слева панель с кнопками, удаление и проверка внутри
 (function(){
   var q=function(x){return document.querySelector(x);};
-  document.querySelectorAll('.chk-box').forEach(function(b){b.innerHTML='<svg viewBox="0 0 12 12"><path d="M3 6L5 8L9 4" stroke-linecap="round" stroke-linejoin="round"/></svg>';});
   var tabs=q('.set-tabs'), body=q('.set-body'), tab=q('.set-tab');
   var gen=document.createElement('div'); gen.style.cssText='display:flex;flex-direction:column;gap:12px';
   while(body.firstChild)gen.appendChild(body.firstChild);
