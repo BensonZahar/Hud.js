@@ -2375,5 +2375,69 @@ addEventListener('resize',fit);fit();})();
   });
 })();
 </script>
+<!-- Игроков с AHK: блок «Игроков онлайн» из боковой панели лаунчера; число — записи в hwid.json -->
+<style id="ahk-online-css">
+.play-row.has-online{grid-template-columns:207px 1fr auto}
+.ahk-online{grid-column:3;grid-row:1;align-self:center;position:relative;z-index:1;display:flex;align-items:center;gap:1.8vh;padding:0 .8vh;white-space:nowrap;-webkit-app-region:no-drag;
+  font-family:'Hassle Open Sans Condensed','Open Sans Condensed',sans-serif;font-size:2.3vh;font-style:italic;font-weight:700;line-height:2.7vh;letter-spacing:.01vh;text-transform:uppercase}
+.ahk-online__label{color:#68ce7e;text-shadow:0 0 2.7vh rgba(104,206,126,.6)}
+.ahk-online__users{display:flex;align-items:center;justify-content:flex-end;gap:.7vh;color:#eeeee6;text-shadow:0 .2vh .2vh rgba(12,10,6,.6),0 .2vh 1.3vh rgba(12,10,6,.4)}
+.ahk-online__dot{position:relative;flex-shrink:0;width:1vh;height:1vh;border-radius:100%}
+.ahk-online__dot::before,.ahk-online__dot::after{content:'';position:absolute;border-radius:100%;background:#68ce7e;box-sizing:border-box}
+.ahk-online__dot::after{inset:.2vh;animation:ahk-dot-core 2s linear infinite}
+.ahk-online__dot::before{inset:0;opacity:0;animation:ahk-dot-ring 2s infinite}
+.ahk-online__icon{position:relative;flex-shrink:0;width:2.7vh;height:2.7vh}
+.ahk-online__icon img{position:absolute;top:-.7vh;left:-1.2vh;width:5.1vh;height:4.4vh;max-width:none}
+@keyframes ahk-dot-core{0%,20%,100%{transform:scale(1)}10%{transform:scale(1.5)}}
+@keyframes ahk-dot-ring{0%{opacity:1;transform:scale(1);animation-timing-function:cubic-bezier(.65,0,.35,1)}20%,100%{transform:scale(3.8);opacity:0}}
+</style>
+<script>
+(function(){
+  var btn=document.getElementById('btn-insert');
+  if(!btn) return;
+  var box=document.createElement('div');
+  box.className='ahk-online';
+  box.innerHTML='<div class="ahk-online__label">Игроков с AHK</div>'+
+    '<div class="ahk-online__users"><div class="ahk-online__dot"></div>'+
+    '<div class="ahk-online__icon"><img alt="" src="data:image/svg+xml,%3csvg%20preserveAspectRatio=%27none%27%20overflow=%27visible%27%20style=%27display:%20block;%27%20width=%2730.6667%27%20height=%2726.6667%27%20viewBox=%270%200%2030.6667%2026.6667%27%20fill=%27none%27%20xmlns=%27http://www.w3.org/2000/svg%27%3e%3cg%20id=%27group%27%3e%3cg%20id=%27_shape%27%20filter=%27url(%23filter0_dd_0_41)%27%3e%3cpath%20d=%27M9.86667%2017.6667C8.83574%2017.6667%208%2016.8309%208%2015.8C8%2015.4222%208.09722%2015.075%208.29167%2014.7583C8.48611%2014.4417%208.74444%2014.2%209.06667%2014.0333C9.75556%2013.6889%2010.4556%2013.4306%2011.1667%2013.2583C11.8778%2013.0861%2012.6%2013%2013.3333%2013C14.0667%2013%2014.7889%2013.0861%2015.5%2013.2583C16.2111%2013.4306%2016.9111%2013.6889%2017.6%2014.0333C17.9222%2014.2%2018.1806%2014.4417%2018.375%2014.7583C18.5694%2015.075%2018.6667%2015.4222%2018.6667%2015.8C18.6667%2016.8309%2017.8309%2017.6667%2016.8%2017.6667H9.86667ZM19.2167%2017.6086C19.2167%2017.6086%2020%2016.3333%2020%2015.6667C20%2015%2019.8639%2014.7083%2019.5917%2014.2583C19.3194%2013.8083%2018.9333%2013.4222%2018.4333%2013.1C19%2013.1667%2019.5333%2013.2806%2020.0333%2013.4417C20.5333%2013.6028%2021%2013.8%2021.4333%2014.0333C21.8333%2014.2556%2022.1389%2014.5028%2022.35%2014.775C22.5611%2015.0472%2022.6667%2015.3444%2022.6667%2015.6667C22.6667%2016.7658%2021.7659%2017.6515%2020.667%2017.633L19.2167%2017.6086ZM13.3333%2012.3333C12.6%2012.3333%2011.9722%2012.0722%2011.45%2011.55C10.9278%2011.0278%2010.6667%2010.4%2010.6667%209.66667C10.6667%208.93333%2010.9278%208.30556%2011.45%207.78333C11.9722%207.26111%2012.6%207%2013.3333%207C14.0667%207%2014.6944%207.26111%2015.2167%207.78333C15.7389%208.30556%2016%208.93333%2016%209.66667C16%2010.4%2015.7389%2011.0278%2015.2167%2011.55C14.6944%2012.0722%2014.0667%2012.3333%2013.3333%2012.3333ZM20%209.66667C20%2010.4%2019.7389%2011.0278%2019.2167%2011.55C18.6944%2012.0722%2018.0667%2012.3333%2017.3333%2012.3333C17.2111%2012.3333%2017.0556%2012.3194%2016.8667%2012.2917C16.6778%2012.2639%2016.5222%2012.2333%2016.4%2012.2C16.7%2011.8444%2016.9306%2011.45%2017.0917%2011.0167C17.2528%2010.5833%2017.3333%2010.1333%2017.3333%209.66667C17.3333%209.2%2017.2528%208.75%2017.0917%208.31667C16.9306%207.88333%2016.7%207.48889%2016.4%207.13333C16.5556%207.07778%2016.7111%207.04167%2016.8667%207.025C17.0222%207.00833%2017.1778%207%2017.3333%207C18.0667%207%2018.6944%207.26111%2019.2167%207.78333C19.7389%208.30556%2020%208.93333%2020%209.66667Z%27%20fill=%27%23EEEEE6%27/%3e%3c/g%3e%3c/g%3e%3cdefs%3e%3cfilter%20id=%27filter0_dd_0_41%27%20x=%271.78814e-07%27%20y=%27-2.38419e-07%27%20width=%2730.6667%27%20height=%2726.6667%27%20filterUnits=%27userSpaceOnUse%27%20color-interpolation-filters=%27sRGB%27%3e%3cfeFlood%20flood-opacity=%270%27%20result=%27BackgroundImageFix%27/%3e%3cfeColorMatrix%20in=%27SourceAlpha%27%20type=%27matrix%27%20values=%270%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20127%200%27%20result=%27hardAlpha%27/%3e%3cfeOffset%20dy=%271%27/%3e%3cfeGaussianBlur%20stdDeviation=%270.5%27/%3e%3cfeComposite%20in2=%27hardAlpha%27%20operator=%27out%27/%3e%3cfeColorMatrix%20type=%27matrix%27%20values=%270%200%200%200%200.0470588%200%200%200%200%200.0392157%200%200%200%200%200.0235294%200%200%200%200.6%200%27/%3e%3cfeBlend%20mode=%27normal%27%20in2=%27BackgroundImageFix%27%20result=%27effect1_dropShadow_0_41%27/%3e%3cfeColorMatrix%20in=%27SourceAlpha%27%20type=%27matrix%27%20values=%270%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20127%200%27%20result=%27hardAlpha%27/%3e%3cfeOffset%20dy=%271%27/%3e%3cfeGaussianBlur%20stdDeviation=%274%27/%3e%3cfeComposite%20in2=%27hardAlpha%27%20operator=%27out%27/%3e%3cfeColorMatrix%20type=%27matrix%27%20values=%270%200%200%200%200.0470588%200%200%200%200%200.0392157%200%200%200%200%200.0235294%200%200%200%200.4%200%27/%3e%3cfeBlend%20mode=%27normal%27%20in2=%27effect1_dropShadow_0_41%27%20result=%27effect2_dropShadow_0_41%27/%3e%3cfeBlend%20mode=%27normal%27%20in=%27SourceGraphic%27%20in2=%27effect2_dropShadow_0_41%27%20result=%27shape%27/%3e%3c/filter%3e%3c/defs%3e%3c/svg%3e"></div>'+
+    '<span class="ahk-online__count">—</span></div>';
+  btn.parentNode.appendChild(box);
+  btn.parentNode.classList.add('has-online');
+
+  var path=['AHK konst','Dostup v ustanovshik','hwid.json'].map(encodeURIComponent).join('/');
+  var urls=[
+    'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/'+path+'?_='+Date.now(),
+    'https://cdn.jsdelivr.net/gh/BensonZahar/Hud.js@main/'+path   // запасной адрес, если raw не отвечает
+  ];
+
+  // Считает так же, как _extract_hwids в установщике: без повторов и пустых строк
+  function count(data){
+    if(data && !Array.isArray(data)){
+      var inner=data.hwids||data.keys||data.hwid;
+      if(inner && typeof inner==='object') return count(inner);
+    }
+    var list=Array.isArray(data)
+      ? data.map(function(x){return typeof x==='string'?x:(x&&x.hwid)||'';})
+      : Object.keys(data);
+    var seen={};
+    list.forEach(function(s){s=String(s).trim().toUpperCase(); if(s) seen[s]=1;});
+    return Object.keys(seen).length;
+  }
+
+  function load(i){
+    if(i>=urls.length) return;            // нет сети — остаётся прочерк
+    var ctl=new AbortController(), timer=setTimeout(function(){ctl.abort();},8000);
+    fetch(urls[i],{cache:'no-store',signal:ctl.signal})
+      .then(function(r){if(!r.ok) throw new Error(r.status); return r.text();})
+      .then(function(t){
+        clearTimeout(timer);
+        var n=count(JSON.parse(t.replace(/^\uFEFF/,'')));
+        box.querySelector('.ahk-online__count').textContent=n.toLocaleString().split(',').join(' ');
+      })
+      .catch(function(){clearTimeout(timer); load(i+1);});
+  }
+  load(0);
+})();
+</script>
 </body>
 </html>
