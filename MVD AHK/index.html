@@ -1599,21 +1599,72 @@ function _ui(kind){
   var hint=row.querySelector('.ahk-hint');
   if(!hint){hint=document.createElement('div');hint.className='ahk-hint';hint.innerHTML='<i class="od"></i><span></span>';row.insertBefore(hint,btn.nextSibling);}
   var wrap=document.createElement('div');wrap.className='ahk-prog';
-  wrap.innerHTML='<div class="ps"><span class="ps-info"><span class="ps-name"></span> <span class="ps-val"></span></span></div>';
+  wrap.innerHTML='<div class="pat"></div><div class="pb"><div class="pbtn" role="button" title="Пауза"><div class="bb"><div class="bc"><div class="bd"></div><img alt=""></div><div class="bs"></div></div></div></div><div class="pgc"><div class="ps"><span class="ps-info"><span><span class="ps-name"></span> <span class="ps-val"></span></span><i class="ps-dot" style="display:none"></i><span class="ps-speed"></span></span><span class="ps-time"></span></div></div>';
   bar.removeAttribute('style');bar.classList.remove('show');
   fill.innerHTML='<div class="pshine"></div>';
-  wrap.appendChild(bar);row.insertBefore(wrap,hint.nextSibling);
-  return _pui[kind]={row:row,hint:hint,wrap:wrap,bar:bar,fill:fill,name:wrap.querySelector('.ps-name'),val:wrap.querySelector('.ps-val')};
+  wrap.querySelector('.pgc').appendChild(bar);row.insertBefore(wrap,hint.nextSibling);
+  _pui[kind]={row:row,hint:hint,wrap:wrap,bar:bar,fill:fill,name:wrap.querySelector('.ps-name'),val:wrap.querySelector('.ps-val'),dot:wrap.querySelector('.ps-dot'),speed:wrap.querySelector('.ps-speed'),time:wrap.querySelector('.ps-time'),ps:wrap.querySelector('.ps'),pbtn:wrap.querySelector('.pbtn'),bimg:wrap.querySelector('.pbtn img')};
+  _pui[kind].pbtn.addEventListener('click',function(){var p=_prog;if(p&&!p.done&&p.ui===_pui[kind])_togglePause(p);});
+  return _pui[kind];
 }
 function _appear(el,disp){
   el.style.display=disp;
   if(el.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches))
     el.animate([{opacity:0,transform:'translateY(1.5vh)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});
 }
+/* скорость, остаток и время — форматы лаунчера (formatSpeed / formatSize, время «~ 5 мин») */
+var _ICO_PAUSE="data:image/svg+xml,%3csvg%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3crect%20x='15'%20y='2'%20width='4'%20height='20'%20rx='1'%20fill='white'/%3e%3crect%20x='5'%20y='2'%20width='4'%20height='20'%20rx='1'%20fill='white'/%3e%3c/svg%3e",_ICO_PLAY="data:image/svg+xml,%3csvg%20width='20'%20height='20'%20viewBox='0%200%2020%2020'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cpath%20d='M6.66674%2013.7806C6.66674%2014.7921%207.84914%2015.3462%208.65652%2014.7621C8.71883%2014.717%208.77993%2014.6697%208.84511%2014.6289L14.6844%2010.9709C14.7496%2010.9301%2014.8129%2010.8855%2014.8662%2010.83C15.3138%2010.3642%2015.3138%209.63581%2014.8662%209.16998C14.8129%209.11451%2014.7496%209.06989%2014.6844%209.02906L8.84511%205.37112C8.77993%205.33029%208.71883%205.28301%208.65652%205.23793C7.84914%204.65375%206.66674%205.20788%206.66674%206.21939V13.7806Z'%20fill='%23EEEEE6'/%3e%3c/svg%3e";
+/* подписи этапов как в лаунчере: без имён файлов — «Загрузка...», «Проверка файлов...», «Установка...» */
+function _label(t){
+  t=t||'';
+  if(/^(Загрузка|Загружаю|Скачиваю)/.test(t))return 'Загрузка...';
+  if(/^(Проверя|Ищу|Читаю)/.test(t))return 'Проверка файлов...';
+  if(/^(Собираю|Записываю|Упаковываю|Возвращаю|Завершаю)/.test(t))return 'Установка...';
+  return t;
+}
+function _fmtSpeed(b){return b<1024?Math.round(b)+' Б/С':b<1048576?(b/1024).toFixed(1)+' КБ/С':(b/1048576).toFixed(1)+' МБ/С';}
+function _fmtSize(b){return b<1048576?(b/1024).toFixed(1)+' КБ':b<1073741824?(b/1048576).toFixed(1)+' МБ':(b/1073741824).toFixed(1)+' ГБ';}
+function _fmtTime(s){return s<60?'~ '+Math.max(1,Math.round(s))+' сек':'~ '+Math.ceil(s/60)+' мин';}
+function _pyPause(v){try{if(window.pywebview&&pywebview.api&&pywebview.api.set_pause)pywebview.api.set_pause(!!v);}catch(e){}}
+/* вариант полоски как в лаунчере: download (зелёная, кнопка паузы) / check (синяя, без кнопки) / pause (серая) */
+function _variant(p){
+  var u=p.ui,chk=/^(Проверя|Ищу|Читаю)/.test(p.txt||''),key=p.paused?'pz':(chk?'chk':'dl');
+  if(p.vk===key)return;
+  var first=p.vk==null;p.vk=key;
+  u.wrap.classList.toggle('chk',key==='chk');u.wrap.classList.toggle('pz',key==='pz');u.wrap.classList.toggle('nobtn',key==='chk');
+  u.pbtn.classList.toggle('main',key==='pz');u.bimg.src=key==='pz'?_ICO_PLAY:_ICO_PAUSE;u.pbtn.title=key==='pz'?'Продолжить':'Пауза';
+  if(!first&&u.ps.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches))
+    u.ps.animate([{opacity:0,transform:'translateY(1.5vh)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});
+}
+function _togglePause(p){
+  var now=performance.now();
+  p.paused=!p.paused;
+  if(p.paused){p.ps=now;clearTimeout(p.dog);}
+  else{p.pt+=now-p.ps;p.dog=setTimeout(function(){progFinish(p,false);},180000);}
+  _pyPause(p.paused);if(window.playSfx)playSfx('other');
+  _variant(p);p.lu=0;_progInfo(p);
+}
+function _progInfo(p){
+  var u=p.ui,now=performance.now();
+  if(now-p.lu<250)return;p.lu=now;
+  if(p.paused){u.speed.textContent='Пауза';u.speed.className='ps-speed ps-paused';u.dot.style.display='';u.time.textContent='';return;}
+  u.speed.className='ps-speed';
+  var s=p.smp;while(s.length>2&&now-s[0].t>5000)s.shift();
+  var bps=0;
+  if(s.length>1){var dt=(s[s.length-1].t-s[0].t)/1000;if(dt>0.3)bps=(s[s.length-1].b-s[0].b)/dt;}
+  if(now-(s.length?s[s.length-1].t:0)>6000)bps=0;
+  u.speed.textContent=bps>0?_fmtSpeed(bps):'';u.dot.style.display=bps>0?'':'none';
+  var el=(now-p.t0-p.pt)/1000,pc=p.real>0?p.real:p.shown;
+  u.time.textContent=(el>1.5&&pc>=5&&pc<99)?_fmtTime(el*(100-pc)/pc):'';
+  /* остаток размера — оценка по уже скачанному и реальному проценту этапов (общий размер заранее неизвестен) */
+  var rem='';
+  if(p.bytes>0&&p.real>=5&&p.real<99){var r=p.bytes*(100-p.real)/p.real;if(r>0)rem=_fmtSize(r);}
+  if(rem!==p.rem){p.rem=rem;u.val.textContent=Math.round(p.shown)+'%'+(rem?' ('+rem+')':'');}
+}
 function progReset(p){
   if(!p)return;
   p.done=true;p.complete=true;cancelAnimationFrame(p.raf);clearTimeout(p.dog);
-  var u=p.ui;u.wrap.style.display='none';u.wrap.classList.remove('err');u.fill.style.width='0%';u.fill.style.transition='';u.hint.style.display='';
+  var u=p.ui;_pyPause(false);u.wrap.style.display='none';u.wrap.classList.remove('err');u.fill.style.width='0%';u.fill.style.transition='';u.hint.style.display='';
   if(_prog===p){_prog=null;_barRunning=false;}
 }
 function progStart(kind,hintMs){
@@ -1621,29 +1672,35 @@ function progStart(kind,hintMs){
   var u=_ui(kind);if(!u)return null;
   var p={kind:kind,ui:u,t0:performance.now(),hint:hintMs||5000,real:0,shown:0,lp:-1,txt:kind==='insert'?'Установка…':'Удаление…',done:false,complete:false,cbs:[],raf:0,dog:0};
   u.wrap.classList.remove('err');u.fill.style.transition='';u.fill.style.width='0%';
-  u.name.textContent=p.txt;u.val.textContent='0%';
+  u.name.textContent=_label(p.txt);u.val.textContent='0%';u.speed.textContent='';u.speed.className='ps-speed';u.time.textContent='';u.dot.style.display='none';p.bytes=0;p.smp=[];p.lu=0;p.pt=0;p.ps=0;p.paused=false;p.vk=null;p.rem='';
+  u.wrap.classList.remove('chk','pz','nobtn');_pyPause(false);_variant(p);
   u.hint.style.display='none';_appear(u.wrap,'flex');
   _barRunning=true;_pendingFlash=null;_prog=p;
   (function tick(){
     if(p.done)return;
-    var t=performance.now()-p.t0;
+    var n0=performance.now(),t=n0-p.t0-p.pt-(p.paused?n0-p.ps:0);
     var soft=92*(1-Math.exp(-2.2*t/p.hint));
     var target=Math.max(soft,Math.min(92,p.real));
     if(target>p.shown)p.shown=target;
     u.fill.style.width=p.shown.toFixed(1)+'%';
     var ip=Math.round(p.shown);
-    if(ip!==p.lp){p.lp=ip;u.val.textContent=ip+'%';u.name.textContent=p.txt;}
+    if(ip!==p.lp){p.lp=ip;u.val.textContent=ip+'%'+(p.rem?' ('+p.rem+')':'');u.name.textContent=_label(p.txt);}
+    _progInfo(p);
     p.raf=requestAnimationFrame(tick);
   })();
   p.dog=setTimeout(function(){progFinish(p,false);},180000);
   return p;
 }
 /* вызывается из Python: реальный процент и название стадии */
-function progSet(pct,text){
+function progSet(pct,text,bytes){
   var p=_prog;
   if(!p||p.done)return;
   if(pct>p.real)p.real=pct;
-  if(text){p.txt=text;p.lp=-1;}
+  if(typeof bytes==='number'){
+    if(p.b0==null)p.b0=bytes;
+    p.bytes=bytes-p.b0;p.smp.push({t:performance.now(),b:p.bytes});
+  }
+  if(text){p.txt=text;p.lp=-1;_variant(p);}
 }
 /* Завершение: полоска доезжает до 100% (или краснеет), затем на её месте снова подсказка —
    как READY в лаунчере. Повторные вызовы для того же прогона (notify из Python + ответ API) безопасны. */
@@ -1653,6 +1710,7 @@ function progFinish(p,ok,cb){
   if(p.done)return;
   p.done=true;cancelAnimationFrame(p.raf);clearTimeout(p.dog);
   var u=p.ui;
+  u.speed.textContent='';u.time.textContent='';u.dot.style.display='none';_pyPause(false);p.paused=false;
   if(ok){u.fill.style.transition='width .4s cubic-bezier(.16,1,.3,1)';u.fill.style.width='100%';u.val.textContent='100%';}
   else{u.wrap.classList.add('err');u.name.textContent='Ошибка';}
   setTimeout(function(){
@@ -2112,7 +2170,28 @@ addEventListener('resize',fit);fit();})();
 </script>
 <style id="ahk-targets-css">
 /* ── полоска и статус как в лаунчере (index-*.css: .progress-bar, .update-progress) ── */
-.ahk-prog{display:none;grid-column:2;grid-row:1;flex-direction:column;justify-content:space-between;gap:1.2vh;min-width:0;position:relative;--acc:#1aae39;--trk:rgba(26,174,57,.1)}
+.ahk-prog{display:none;grid-column:2;grid-row:1;flex-direction:row;gap:1.3vh;min-width:0;position:relative;--acc:#1aae39;--trk:rgba(26,174,57,.1)}
+.ahk-prog.chk{--acc:#2b7fff;--trk:rgba(43,127,255,.1)}
+.ahk-prog.pz{--acc:#57534d;--trk:rgba(238,238,230,.05)}
+.ahk-prog.pz .pbar-fill::before,.ahk-prog.pz .pbar-fill::after,.ahk-prog.pz .pshine{opacity:0}
+.ahk-prog.pz .ps-val{color:#1aae39}
+.ahk-prog.nobtn .pb{display:none}
+.ahk-prog .pgc{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:1.2vh}
+.ahk-prog .ps-paused{color:rgba(238,238,230,.6)}
+/* кнопка паузы — стили .button из лаунчера (outline / main green) */
+.ahk-prog .pb{flex:0 0 6.7vh;width:6.7vh}
+.pbtn{--background:rgba(238,238,230,.05);--hover-bg:rgba(238,238,230,.05);--color:#fff;--shadow:rgba(238,238,230,.1);--shadow-height:.3vh;isolation:isolate;width:100%;height:calc(6.7vh + var(--shadow-height));box-sizing:border-box;padding-bottom:var(--shadow-height);cursor:pointer;position:relative;border-radius:.7vh;-webkit-user-select:none;user-select:none}
+.pbtn.main{--background:linear-gradient(168deg,#1aae39 -73.4%,#14832b 58.52%,#0f6220 126.58%);--hover-bg:linear-gradient(168deg,#1aae39 -73.4%,#14832b 58.52%,#0f6220 126.58%);--color:#eeeee6;--shadow:rgba(26,174,57,.4)}
+.pbtn::before{content:'';position:absolute;width:100%;height:100%;border-radius:.7vh;background:rgba(238,238,230,.2);transition:opacity .25s ease;opacity:0;pointer-events:none;z-index:2}
+.pbtn:hover::before{opacity:1}
+.pbtn .bb{position:absolute;inset:0;padding-bottom:inherit;box-sizing:border-box;border-radius:inherit;overflow:hidden}
+.pbtn .bc{width:100%;height:100%;display:flex;align-items:center;justify-content:center;border-radius:.7vh;position:relative;background:var(--background);color:var(--color);transition:background-image .25s ease}
+.pbtn:hover .bc{background:var(--hover-bg)}
+.pbtn .bd{position:absolute;inset:.3vh;border-radius:.3vh;border:.2vh solid rgba(238,238,230,.05)}
+.pbtn.main .bd{inset:.2vh;border-radius:.5vh;border:.2vh solid rgba(12,10,6,.1)}
+.pbtn.main .bd::before{content:'';position:absolute;inset:0;border-radius:.3vh;border:.2vh solid rgba(12,10,6,.05)}
+.pbtn .bs{position:absolute;inset:0;z-index:-1;border-radius:1vh;border-bottom:var(--shadow-height) solid var(--shadow)}
+.pbtn img{position:relative;pointer-events:none}
 .ahk-prog.err{--acc:#fb2c36;--trk:rgba(251,44,54,.1)}
 .ahk-prog .ps{display:flex;align-items:center;justify-content:space-between;gap:1.3vh;min-width:0;color:#eeeee6;font:italic 700 2vh/1.5vh var(--font-head);letter-spacing:.01vh;text-transform:uppercase;white-space:nowrap}
 .ahk-prog .ps-info{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -2123,6 +2202,13 @@ addEventListener('resize',fit);fit();})();
 .ahk-prog .pbar-fill::after{content:'';position:absolute;z-index:1;top:0;right:0;bottom:0;left:auto;width:.3vh;height:auto;background:#eeeee6;animation:none}
 .ahk-prog .pshine{position:absolute;top:-10%;bottom:-10%;left:-6.5vh;width:5.3vh;background:linear-gradient(90deg,rgba(238,238,230,0),rgba(238,238,230,.4) 50%,rgba(238,238,230,0));animation:pshine 6s cubic-bezier(.16,1,.3,1) infinite}
 @keyframes pshine{from{transform:translateX(0)}to{transform:translateX(calc(100cqw + 6.8vh))}}
+/* узор за прогрессом и раскладка статуса как в лаунчере (.update-progress__pattern / __status__info) */
+.ahk-prog .pat{position:absolute;top:-3.4vh;right:-10.7vh;bottom:-5.9vh;left:-9.2vh;pointer-events:none;background:url("data:image/png;base64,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") center/cover no-repeat}
+.ahk-prog>*:not(.pat){position:relative}
+.play-row #btn-insert,.play-row #btn-remove{position:relative;z-index:1}
+.ahk-prog .ps-info{display:flex;align-items:center;gap:1.3vh}
+.ahk-prog .ps-time{flex-shrink:0}
+.ahk-prog .ps-dot{flex-shrink:0;width:.3vh;height:.3vh;border-radius:100%;background:rgba(238,238,230,.6)}
 .set-targets{display:flex;flex-direction:column;gap:8px}.set-targets .dept-selector{margin:0!important}
 #h2-box,#phone-box{border-radius:12px;background:#eeeee60d;border:1px solid #eeeee605;overflow:hidden}
 #h2-box .card-row,#phone-box .card-row{padding-top:6px;padding-bottom:6px}

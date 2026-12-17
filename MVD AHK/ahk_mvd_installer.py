@@ -5,6 +5,19 @@ from pathlib import Path
 import webview
 from PIL import Image
 
+# Счётчик скачанных байт для скорости/времени в полоске установки (как в лаунчере)
+_NET_BYTES = [0]
+_PAUSE = [False]   # пауза установки (кнопка в окне, как в лаунчере): ждём на ближайшей границе этапа/файла
+_orig_requests_get = requests.get
+def _counting_get(*args, **kwargs):
+    r = _orig_requests_get(*args, **kwargs)
+    try:
+        _NET_BYTES[0] += len(r.content)
+    except Exception:
+        pass
+    return r
+requests.get = _counting_get
+
 # ═══════════════════════════════════════════════════════════════════════
 # ⚠️ ЧТО ЭТО ЗА ПРОГРАММА
 # ═══════════════════════════════════════════════════════════════════════
@@ -1291,11 +1304,19 @@ class InstallerAPI:
         if self._window:
             self._window.evaluate_js(f'setGlobalStatus("{"ok" if ok else "err"}")')
 
+    def set_pause(self, paused):
+        """Вызывается из UI (кнопка паузы). Установка встаёт на паузу при следующем этапе/файле."""
+        _PAUSE[0] = bool(paused)
+        return _PAUSE[0]
+
     def _progress(self, pct, text=''):
         """Реальный прогресс для полоски в UI (0-100). Сбой отрисовки не должен ломать установку."""
+        _t_pause = time.time()
+        while _PAUSE[0] and time.time() - _t_pause < 1800:   # защита: через 30 мин пауза снимается сама
+            time.sleep(0.1)
         try:
             if self._window:
-                self._window.evaluate_js(f'progSet({int(pct)},{json.dumps(text, ensure_ascii=False)})')
+                self._window.evaluate_js(f'progSet({int(pct)},{json.dumps(text, ensure_ascii=False)},{_NET_BYTES[0]})')
         except Exception:
             pass
 
