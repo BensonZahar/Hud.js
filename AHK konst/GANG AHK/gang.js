@@ -31,7 +31,8 @@ const _ALLOWED_NICKS = [
 	"Kenzo_Morales",
 	"Nikita_Scaled",
 	"Denis_Xmuriy",
-	"Twizzy_Nelson" // бАНДА
+	"Twizzy_Nelson",
+	"Night_Xmuriy"// кирилл
 ];
 
 // Показ уведомления о запрете доступа.
