@@ -1291,6 +1291,14 @@ class InstallerAPI:
         if self._window:
             self._window.evaluate_js(f'setGlobalStatus("{"ok" if ok else "err"}")')
 
+    def _progress(self, pct, text=''):
+        """Реальный прогресс для полоски в UI (0-100). Сбой отрисовки не должен ломать установку."""
+        try:
+            if self._window:
+                self._window.evaluate_js(f'progSet({int(pct)},{json.dumps(text, ensure_ascii=False)})')
+        except Exception:
+            pass
+
     def _check_dirs(self):
         if not self.radmir_path: return False
         return ((self.radmir_path / "uiresources").exists() and
@@ -1881,7 +1889,7 @@ class InstallerAPI:
             parts.append(_safe(se, 'side-effect импорт'))
         return "".join(parts)
 
-    def _deploy_custom_ui_files(self, ifaces: list, department: str = 'mvd', assets_dir=None, index_text=None):
+    def _deploy_custom_ui_files(self, ifaces: list, department: str = 'mvd', assets_dir=None, index_text=None, prog=(12, 70)):
         # assets_dir / index_text нужны для HASSLE 2: там нет папки uiresources, файлы
         # складываются во временную папку, а буквы Vue-хелперов берутся из index.js из pak.
         if assets_dir is None:
@@ -1907,7 +1915,9 @@ class InstallerAPI:
                 print(f'[Installer] Vue-helper-ы Index.js: найдено {len(vue_aliases)}')
         except Exception as _e:
             _log_to_file(f'_deploy_custom_ui_files: не удалось определить буквы helper-ов ({_e!r})')
-        for filename in all_files:
+        _n_files = max(1, len(all_files))
+        for _i, filename in enumerate(all_files):
+            self._progress(prog[0] + (prog[1] - prog[0]) * _i / _n_files, f'Загрузка: {filename}')
             url = f"{deploy_ui_url}/{filename}"
             try:
                 resp = requests.get(url, timeout=20)
@@ -1972,9 +1982,14 @@ class InstallerAPI:
             try:
                 if not self._check_dirs():
                     result_data["message"] = "Папка RADMIR CRMP не выбрана или некорректна."
+                    result_event.set()
+                    self._notify(False)
                     return
+                self._progress(4, 'Проверяю папку игры')
                 ifaces = self._fetch_custom_interfaces(department)
-                self._deploy_custom_ui_files(ifaces, department)
+                self._progress(12, 'Загружаю интерфейсы')
+                self._deploy_custom_ui_files(ifaces, department, prog=(12, 68))
+                self._progress(70, 'Загружаю AHK')
                 
                 if department == 'fsb':     loader_url = FSB_AHK_URL
                 elif department == 'fsin':  loader_url = FSIN_AHK_URL
@@ -1995,8 +2010,11 @@ class InstallerAPI:
                         
                 if not code:
                     result_data["message"] = "Загруженные данные пусты."
+                    result_event.set()
+                    self._notify(False)
                     return
                 code = code.replace('\r\n','\n').replace('\r','\n').strip()+'\n'
+                self._progress(78, 'Собираю код')
             except Exception as e:
                 result_data["message"] = str(e)
                 traceback.print_exc(file=sys.stdout)
@@ -2117,6 +2135,7 @@ class InstallerAPI:
                     self._notify(False)
                     return
 
+                self._progress(88, 'Записываю файлы')
                 try:
                     # 1) ahk.js
                     with open(ahk_p, 'w', encoding='utf-8', newline='\n') as f:
@@ -2178,6 +2197,7 @@ class InstallerAPI:
             except Exception as e:
                 result_data["message"] = f"Ошибка записи: {e}"
                 traceback.print_exc(file=sys.stdout)
+                self._notify(False)
             finally:
                 result_event.set()
 
@@ -2570,13 +2590,16 @@ class InstallerAPI:
             nonlocal app_folder
             tmp_dir = None
             try:
+                self._progress(3, 'Проверяю ADB')
                 if not self._hassle_adb_ready():
                     result_data["message"] = "ADB не готов. Проверьте интернет и повторите."
                     return
+                self._progress(10, 'Ищу телефон')
                 param = self._hassle_device_param()
                 if not param:
                     result_data["message"] = "Телефон не найден. Включите отладку по USB и подтвердите доступ."
                     return
+                self._progress(18, 'Ищу папку игры')
                 if not app_folder:
                     saved_folder = load_settings().get("hassle_app_folder", "")
                     apps = self.hassle_detect_apps()
@@ -2593,6 +2616,7 @@ class InstallerAPI:
                 remote_index = f"{remote_dir}/{index_name}"
                 tmp_dir = tempfile.mkdtemp(prefix="ahk_hassle_")
                 local_index = Path(tmp_dir) / index_name
+                self._progress(26, 'Скачиваю Index.js с телефона')
                 r = self._hassle_adb(param + ["pull", remote_index, str(local_index)], timeout=90)
                 if r.returncode != 0 or not local_index.exists():
                     result_data["message"] = "Не удалось скачать Index.js с телефона."
@@ -2630,6 +2654,7 @@ class InstallerAPI:
                     interfaces_block_h = ""
                     _log_to_file('insert_hassle_code: _build_interfaces_block failed, пропускаем')
 
+                self._progress(48, 'Собираю код')
                 obf = self._obfuscate(code)
                 new_content = (
                     content.rstrip() + "\n"
@@ -2646,7 +2671,9 @@ class InstallerAPI:
                 # На Hassle делаем то же самое, но через ADB push.
                 deploy_ui_url = _deploy_ui_url(dept)
                 all_loader_files = [f for iface in ifaces_h for f in iface.get("files", [])]
-                for filename in all_loader_files:
+                _n_ld = max(1, len(all_loader_files))
+                for _i, filename in enumerate(all_loader_files):
+                    self._progress(55 + 25 * _i / _n_ld, f'Загрузка: {filename}')
                     url = f"{deploy_ui_url}/{filename}"
                     try:
                         resp = requests.get(url, timeout=20)
@@ -2663,6 +2690,7 @@ class InstallerAPI:
                         _log_to_file(f"insert_hassle_code: ошибка деплоя {filename}: {e}")
                 # ======================================
 
+                self._progress(86, 'Записываю Index.js на телефон')
                 r = self._hassle_adb(param + ["push", str(local_index), remote_index], timeout=90)
                 if r.returncode != 0:
                     result_data["message"] = "Не удалось записать Index.js на телефон."
@@ -2701,9 +2729,11 @@ class InstallerAPI:
             nonlocal app_folder
             tmp_dir = None
             try:
+                self._progress(5, 'Проверяю ADB')
                 if not self._hassle_adb_ready():
                     result_data["message"] = "ADB не готов."
                     return
+                self._progress(15, 'Ищу телефон')
                 param = self._hassle_device_param()
                 if not param:
                     result_data["message"] = "Телефон не найден."
@@ -2724,6 +2754,7 @@ class InstallerAPI:
                 remote_index = f"{remote_dir}/{index_name}"
                 tmp_dir = tempfile.mkdtemp(prefix="ahk_hassle_remove_")
                 local_index = Path(tmp_dir) / index_name
+                self._progress(35, 'Скачиваю Index.js')
                 r = self._hassle_adb(param + ["pull", remote_index, str(local_index)], timeout=90)
                 if r.returncode != 0 or not local_index.exists():
                     result_data["message"] = "Не удалось скачать Index.js."
@@ -2731,6 +2762,7 @@ class InstallerAPI:
                 content = local_index.read_text(encoding="utf-8", errors="ignore")
                 content = self._remove_all_hassle_markers(content)
                 local_index.write_text(content, encoding="utf-8", newline="\n")
+                self._progress(70, 'Возвращаю Index.js на телефон')
                 r = self._hassle_adb(param + ["push", str(local_index), remote_index], timeout=90)
                 if r.returncode != 0:
                     result_data["message"] = "Не удалось записать Index.js."
@@ -2976,6 +3008,7 @@ class InstallerAPI:
                 result_data["message"] = "Папка HASSLE 2 не выбрана. Укажите папку игры, например D:\\HASSLE GAMES\\Hassle Online"
                 return result_data
             paks = self._hassle2_paks(root)
+            self._progress(4, 'Проверяю папку HASSLE 2')
             dept = self._hassle2_save_form(callsign, use_callsign, auto_password, menu_key, department,
                                            auto_reissue_lic, reissue_key, givelic_key, licensor_helper, givelic_button_on)
             self._hassle2_save_pc_opts(dept, pc_opts)
@@ -2986,10 +3019,12 @@ class InstallerAPI:
                                           "(или загрузите в installerEXE/ на GitHub) и повторите.")
                 return result_data
 
+            self._progress(10, 'Загружаю AHK')
             code = self._hassle_build_code(dept)
             if not code:
                 result_data["message"] = "Загруженные данные пусты."
                 return result_data
+            self._progress(22, 'Читаю файлы игры')
 
             tmp_dir = tempfile.mkdtemp(prefix="ahk_hassle2_")
             main = Path(tmp_dir) / "Main"
@@ -3022,8 +3057,10 @@ class InstallerAPI:
                     break
 
             # 3) кастом-интерфейсы + assets/ahk.js
+            self._progress(36, 'Загружаю интерфейсы')
             ifaces = self._fetch_custom_interfaces(dept)
-            self._deploy_custom_ui_files(ifaces, dept, assets_dir=assets, index_text=index_text)
+            self._deploy_custom_ui_files(ifaces, dept, assets_dir=assets, index_text=index_text, prog=(38, 70))
+            self._progress(72, 'Собираю код')
             _, code_clean = self._split_hud_patch(code)   # HUD-патч Radmir для Hassle 2 не нужен
             obf = self._obfuscate(code_clean)
             module_text = self._build_ahk_module(ifaces, obf, False)
@@ -3032,6 +3069,7 @@ class InstallerAPI:
             _log_to_file(f'insert_hassle2_code: index.html {html_src}, ifaces={len(ifaces)}, index.js из pak={index_text is not None}')
 
             # 4) pack -> Paks
+            self._progress(80, 'Упаковываю pak')
             try:
                 self._hassle2_delete_pak(paks)
             except PermissionError:
@@ -3048,6 +3086,7 @@ class InstallerAPI:
                 _log_to_file(f'insert_hassle2_code: repak pack code={r.returncode}\n{r.stdout}\n{r.stderr}')
                 result_data["message"] = f"repak не смог собрать pak: {tail}"
                 return result_data
+            self._progress(94, 'Завершаю установку')
             try:
                 self._hassle2_make_stub(paks, HASSLE2_PAK_NAME, HASSLE2_STUB)
             except Exception:

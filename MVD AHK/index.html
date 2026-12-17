@@ -1298,7 +1298,7 @@ function flash(ok){
     setTimeout(function(){t.className='toast';},250);
   },1800);
 }
-function setGlobalStatus(s){if(_barRunning){_pendingFlash=s;}else{flash(s==='ok');}}
+function setGlobalStatus(s){progFinish(_prog,s==='ok');}
 function setTab(id,el){
   document.querySelectorAll('.nav-item').forEach(function(t){t.classList.remove('active');});
   document.querySelectorAll('.page').forEach(function(p){p.classList.remove('active');p.style.display='none';});
@@ -1585,13 +1585,151 @@ document.addEventListener('wheel',function(e){
   });
 })();
 
-function runBar(barId,fillId,dur,cb){var bar=document.getElementById(barId),fill=document.getElementById(fillId);bar.classList.add('show');fill.style.width='0%';_barRunning=true;_pendingFlash=null;var start=Date.now();var iv=setInterval(function(){var pct=Math.min(100,(Date.now()-start)/dur*100);fill.style.width=pct+'%';if(pct>=100){clearInterval(iv);setTimeout(function(){bar.classList.remove('show');fill.style.width='0%';_barRunning=false;if(_pendingFlash!==null){flash(_pendingFlash==='ok');_pendingFlash=null;}if(cb)cb();},200);}},25);}
+/* ═══ Прогресс: полоска привязана к реальной работе ═══
+   Полоска плавно подползает примерно к 92% и ждёт ответа установщика (Python шлёт progSet со стадиями).
+   Когда работа закончилась (успех или ошибка) — полоска доезжает до конца и ТОЛЬКО ПОСЛЕ ЭТОГО
+   показывается «Готово» / «Ошибка». Раньше полоска шла по таймеру (3/4/8 с) и расходилась с реальностью. */
+var _prog=null, _pui={}, READY_TOAST=false;   // READY_TOAST=true вернёт центральный тост «Готово» (в лаунчере его нет)
+/* Разметка как в лаунчере: на месте подсказки появляется блок «СТАТУС 25%» + полоска, по окончании снова подсказка */
+function _ui(kind){
+  if(_pui[kind])return _pui[kind];
+  var bar=document.getElementById('pbar-'+kind),fill=document.getElementById('pbar-'+kind+'-f'),btn=document.getElementById(kind==='insert'?'btn-insert':'btn-remove');
+  if(!bar||!fill||!btn)return null;
+  var row=btn.parentNode;row.classList.add('play-row');
+  var hint=row.querySelector('.ahk-hint');
+  if(!hint){hint=document.createElement('div');hint.className='ahk-hint';hint.innerHTML='<i class="od"></i><span></span>';row.insertBefore(hint,btn.nextSibling);}
+  var wrap=document.createElement('div');wrap.className='ahk-prog';
+  wrap.innerHTML='<div class="ps"><span class="ps-info"><span class="ps-name"></span> <span class="ps-val"></span></span></div>';
+  bar.removeAttribute('style');bar.classList.remove('show');
+  fill.innerHTML='<div class="pshine"></div>';
+  wrap.appendChild(bar);row.insertBefore(wrap,hint.nextSibling);
+  return _pui[kind]={row:row,hint:hint,wrap:wrap,bar:bar,fill:fill,name:wrap.querySelector('.ps-name'),val:wrap.querySelector('.ps-val')};
+}
+function _appear(el,disp){
+  el.style.display=disp;
+  if(el.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches))
+    el.animate([{opacity:0,transform:'translateY(1.5vh)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});
+}
+function progReset(p){
+  if(!p)return;
+  p.done=true;p.complete=true;cancelAnimationFrame(p.raf);clearTimeout(p.dog);
+  var u=p.ui;u.wrap.style.display='none';u.wrap.classList.remove('err');u.fill.style.width='0%';u.fill.style.transition='';u.hint.style.display='';
+  if(_prog===p){_prog=null;_barRunning=false;}
+}
+function progStart(kind,hintMs){
+  if(_prog&&!_prog.complete)progReset(_prog);
+  var u=_ui(kind);if(!u)return null;
+  var p={kind:kind,ui:u,t0:performance.now(),hint:hintMs||5000,real:0,shown:0,lp:-1,txt:kind==='insert'?'Установка…':'Удаление…',done:false,complete:false,cbs:[],raf:0,dog:0};
+  u.wrap.classList.remove('err');u.fill.style.transition='';u.fill.style.width='0%';
+  u.name.textContent=p.txt;u.val.textContent='0%';
+  u.hint.style.display='none';_appear(u.wrap,'flex');
+  _barRunning=true;_pendingFlash=null;_prog=p;
+  (function tick(){
+    if(p.done)return;
+    var t=performance.now()-p.t0;
+    var soft=92*(1-Math.exp(-2.2*t/p.hint));
+    var target=Math.max(soft,Math.min(92,p.real));
+    if(target>p.shown)p.shown=target;
+    u.fill.style.width=p.shown.toFixed(1)+'%';
+    var ip=Math.round(p.shown);
+    if(ip!==p.lp){p.lp=ip;u.val.textContent=ip+'%';u.name.textContent=p.txt;}
+    p.raf=requestAnimationFrame(tick);
+  })();
+  p.dog=setTimeout(function(){progFinish(p,false);},180000);
+  return p;
+}
+/* вызывается из Python: реальный процент и название стадии */
+function progSet(pct,text){
+  var p=_prog;
+  if(!p||p.done)return;
+  if(pct>p.real)p.real=pct;
+  if(text){p.txt=text;p.lp=-1;}
+}
+/* Завершение: полоска доезжает до 100% (или краснеет), затем на её месте снова подсказка —
+   как READY в лаунчере. Повторные вызовы для того же прогона (notify из Python + ответ API) безопасны. */
+function progFinish(p,ok,cb){
+  if(!p){if(cb)cb();flash(ok);return;}
+  if(cb){if(p.complete)cb();else p.cbs.push(cb);}
+  if(p.done)return;
+  p.done=true;cancelAnimationFrame(p.raf);clearTimeout(p.dog);
+  var u=p.ui;
+  if(ok){u.fill.style.transition='width .4s cubic-bezier(.16,1,.3,1)';u.fill.style.width='100%';u.val.textContent='100%';}
+  else{u.wrap.classList.add('err');u.name.textContent='Ошибка';}
+  setTimeout(function(){
+    u.wrap.style.display='none';u.wrap.classList.remove('err');u.fill.style.width='0%';u.fill.style.transition='';
+    p.complete=true;
+    if(_prog===p){_prog=null;_barRunning=false;}
+    _appear(u.hint,'');
+    if(window.paintHint)paintHint(); if(window.paintRemoveHint)paintRemoveHint();
+    if(ok){ if(READY_TOAST)flash(true); else if(window.playSfx)playSfx('play'); }
+    else flash(false);
+    p.cbs.splice(0).forEach(function(f){try{f();}catch(e){}});
+  },ok?650:320);
+}
 
 function doInsert(){_persistProfiles().then(_doInsertNow,_doInsertNow);}
-function _doInsertNow(){var btn=document.getElementById('btn-insert');var cs=callsignOn?document.getElementById('f-callsign').value.trim():'';var pwd=autoPasswordOn?document.getElementById('f-password').value:'';var grab=getGrabSettings();var binds=getMenuBinds();var timerItems=getMenuTimerItems();if(currentDepartment==='gang'){cs='';grab.enabled=false;binds={};timerItems=[];}btn.disabled=true;if(insertTarget==='hassle2'){if(!hassle2Selected){alert('Сначала укажите папку HASSLE 2 (например: D:\\HASSLE GAMES\\Hassle Online).');btn.disabled=false;return;}runBar('pbar-insert','pbar-insert-f',8000);var _api2=window.pywebview&&window.pywebview.api;if(_api2&&_api2.insert_hassle2_code){_api2.insert_hassle2_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'',licensorHelperOn&&currentDepartment==='pravo',licensorHelperOn&&givelicOn&&currentDepartment==='pravo',{auto_grab:grab,swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_binds:binds,menu_timer:timerItems}).then(function(r){btn.disabled=false;if(r&&r.ok){_setHassle2Installed(true);flash(true);}else{flash(false);}});}else{flash(false);btn.disabled=false;}return;}if(insertTarget==='phone'){runBar('pbar-insert','pbar-insert-f',4000);var _api=window.pywebview&&window.pywebview.api;if(_api){/* передаём только поля, нужные для Hassle: callsign, use_callsign, password, menu_key, department, app_folder */
-_api.insert_hassle_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'',licensorHelperOn&&currentDepartment==='pravo',licensorHelperOn&&givelicOn&&currentDepartment==='pravo').then(function(r){btn.disabled=false;if(r&&r.ok){flash(true);}else{flash(false);}});}else{flash(false);btn.disabled=false;}return;}if(!folderSelected){flash(false);setTab('home',null);btn.disabled=false;return;}runBar('pbar-insert','pbar-insert-f',3000);if(api){api.insert_code(cs,callsignOn,pwd,grab,swapEnabled,swapKey,ejectEnabled,ejectKey,curMenuKey(),[],binds,[],timerItems,currentDepartment,licensorHelperOn?autoReissueOn:false,reissueKey,(licensorHelperOn&&givelicOn)?giveLicKey:'').then(function(){btn.disabled=false;});}else{flash(false);btn.disabled=false;}}
+function _doInsertNow(){
+  var btn=document.getElementById('btn-insert');
+  var cs=callsignOn?document.getElementById('f-callsign').value.trim():'';
+  var pwd=autoPasswordOn?document.getElementById('f-password').value:'';
+  var grab=getGrabSettings(),binds=getMenuBinds(),timerItems=getMenuTimerItems();
+  if(currentDepartment==='gang'){cs='';grab.enabled=false;binds={};timerItems=[];}
+  var t=insertTarget,a=window.pywebview&&window.pywebview.api;
+  /* нет пути — открываем выбор папки вместо ложного «Готово/Ошибка» */
+  if(t==='hassle2'&&!hassle2Selected){selectHassle2Folder();return;}
+  if(t==='pc'&&!folderSelected){selectFolder();return;}
+  var lic=licensorHelperOn?autoReissueOn:false,glk=(licensorHelperOn&&givelicOn)?giveLicKey:'',isPravo=currentDepartment==='pravo';
+  var lh=licensorHelperOn&&isPravo,gb=licensorHelperOn&&givelicOn&&isPravo;
+  var call=null,hint=5000;
+  if(a){
+    if(t==='hassle2'&&a.insert_hassle2_code){hint=9000;call=function(){return a.insert_hassle2_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,'',lic,reissueKey,glk,lh,gb,{auto_grab:grab,swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_binds:binds,menu_timer:timerItems});};}
+    else if(t==='phone'&&a.insert_hassle_code){hint=8000;call=function(){return a.insert_hassle_code(cs,callsignOn,pwd,curMenuKey(),currentDepartment,(window._phone&&_phone.folder)||'',lic,reissueKey,glk,lh,gb);};}
+    else if(t==='pc'&&a.insert_code){hint=5000;call=function(){return a.insert_code(cs,callsignOn,pwd,grab,swapEnabled,swapKey,ejectEnabled,ejectKey,curMenuKey(),[],binds,[],timerItems,currentDepartment,lic,reissueKey,glk);};}
+  }
+  btn.disabled=true;
+  var p=progStart('insert',hint);
+  var done=function(r){
+    var ok=!!(r&&r.ok);
+    if(ok&&t==='hassle2')_setHassle2Installed(true);
+    if(ok&&t==='phone'&&window._phone)_phone.ahk=true;
+    if(ok)window._rmDone=false;
+    progFinish(p,ok,function(){btn.disabled=false;});
+  };
+  if(!call){done(null);return;}
+  try{call().then(done,function(){done(null);});}catch(e){done(null);}
+}
 
-function doRemove(){var btn=document.getElementById('btn-remove');btn.disabled=true;if(removeTarget==='hassle2'){_setHassleStatus('hassle2-remove-status','Удаление...','muted');runBar('pbar-remove','pbar-remove-f',1500);var _api3=window.pywebview&&window.pywebview.api;if(_api3&&_api3.remove_hassle2_code){_api3.remove_hassle2_code().then(function(r){btn.disabled=false;if(r&&r.ok){_setHassle2Installed(false);_setHassleStatus('hassle2-remove-status',r.message||'Код удалён','ok');flash(true);}else{_setHassleStatus('hassle2-remove-status',(r&&r.message)||'Ошибка удаления','err');flash(false);}});}else{_setHassleStatus('hassle2-remove-status','pywebview API не готов','err');flash(false);btn.disabled=false;}return;}if(removeTarget==='phone'){_setHassleStatus('hassle-remove-status','Удаление с телефона...','muted');runBar('pbar-remove','pbar-remove-f',2000);var _api=window.pywebview&&window.pywebview.api;if(_api){_api.remove_hassle_code('').then(function(r){btn.disabled=false;if(r&&r.ok){_setHassleStatus('hassle-remove-status',r.message||'Код удалён','ok');flash(true);}else{_setHassleStatus('hassle-remove-status',(r&&r.message)||'Ошибка удаления','err');flash(false);}});}else{_setHassleStatus('hassle-remove-status','pywebview API не готов','err');flash(false);btn.disabled=false;}return;}if(!folderSelected){flash(false);setTab('home',null);btn.disabled=false;return;}runBar('pbar-remove','pbar-remove-f',1500);if(api){api.remove_code().then(function(){document.getElementById('st-code-rm').textContent='Не установлен';document.getElementById('st-code-rm').className='cr-val muted';btn.disabled=false;});}else{flash(false);btn.disabled=false;}}
+function doRemove(){
+  var btn=document.getElementById('btn-remove'),t=removeTarget,a=window.pywebview&&window.pywebview.api;
+  /* удаляем ровно из того, что выбрано (ПК / телефон / HASSLE 2) */
+  if(t==='hassle2'&&!hassle2Selected){selectHassle2Folder();return;}
+  if(t==='pc'&&!folderSelected){selectFolder();return;}
+  var stId=t==='hassle2'?'hassle2-remove-status':(t==='phone'?'hassle-remove-status':null);
+  var call=null,hint=2000;
+  if(a){
+    if(t==='hassle2'&&a.remove_hassle2_code){hint=2500;call=function(){return a.remove_hassle2_code();};}
+    else if(t==='phone'&&a.remove_hassle_code){hint=6000;call=function(){return a.remove_hassle_code((window._phone&&_phone.folder)||'');};}
+    else if(t==='pc'&&a.remove_code){hint=2500;call=function(){return a.remove_code();};}
+  }
+  btn.disabled=true;
+  if(stId)_setHassleStatus(stId,t==='phone'?'Удаление с телефона...':'Удаление...','muted');
+  var p=progStart('remove',hint);
+  var done=function(r){
+    var ok=!!(r&&r.ok);
+    if(t==='hassle2'){
+      if(ok)_setHassle2Installed(false);
+      _setHassleStatus(stId,ok?(r.message||'Код удалён'):((r&&r.message)||'Ошибка удаления'),ok?'ok':'err');
+    }else if(t==='phone'){
+      _setHassleStatus(stId,ok?(r.message||'Код удалён'):((r&&r.message)||'Ошибка удаления'),ok?'ok':'err');
+    }else if(ok){
+      var e=document.getElementById('st-code-rm');if(e){e.textContent='Не установлен';e.className='cr-val muted';}
+    }
+    if(ok){window._rmDone=true;if(t==='phone'&&window._phone)_phone.ahk=false;}
+    progFinish(p,ok,function(){btn.disabled=false;});
+  };
+  if(!call){if(stId)_setHassleStatus(stId,'pywebview API не готов','err');done(null);return;}
+  try{call().then(done,function(){done(null);});}catch(e){done(null);}
+}
 
 function initDlgScroll(listId,thumbId,railId){
   var el=typeof listId==='string'?document.getElementById(listId):listId;
@@ -1762,23 +1900,49 @@ function _setHassleStatus(elId, text, cls){
   q('#rm-folder').closest('.card').style.display='none';
   var chips=['insert','remove'].map(function(n){
     var c=document.createElement('button'); c.type='button'; c.className='folder-chip';
-    c.onclick=function(){ if(q('#path-disp').classList.contains('set'))setTab('settings',q('.nav-item[onclick*="settings"]')); else selectFolder(); };
+    c.onclick=function(){ chipClick(); };
     q('#page-'+n+' .page-header').appendChild(c); return c;
   });
+  function chipClick(){
+    var t=window.insertTarget||'pc', st=q('.nav-item[onclick*="settings"]');
+    if(t==='hassle2'){ if(window.hassle2Selected)setTab('settings',st); else selectHassle2Folder(); }
+    else if(t==='phone'){ if(window._phone&&_phone.state==='ok')setTab('settings',st); else if(window.refreshPhone)refreshPhone(true); }
+    else { if(q('#path-disp').classList.contains('set'))setTab('settings',st); else selectFolder(); }
+  }
+  function lastSeg(p){ return String(p||'').replace(/^✓\s*/,'').split(/[\\/]/).filter(Boolean).pop()||''; }
+  /* чип справа вверху: для каждой цели свой путь — ПК Radmir / HASSLE 2 / телефон Hassle */
   function paint(){
-    var d=q('#path-disp'), st=q('#st-code'), has=d.classList.contains('set');
-    var path=d.textContent.replace(/^✓\s*/,''), name=path.split(/[\\/]/).filter(Boolean).pop();
+    var t=window.insertTarget||'pc', label, title='', ok=false, need=false, extra='';
+    if(t==='hassle2'){
+      var has2=!!window.hassle2Selected, d2=q('#h2-path-disp'), p2=(has2&&d2)?d2.textContent.replace(/^✓\s*/,''):'';
+      label=has2?lastSeg(p2):'Выбрать папку HASSLE 2'; title=p2; need=!has2;
+      var pk=q('#h2-pak'), inst2=!!(pk&&pk.classList.contains('ok'));
+      ok=has2&&inst2; extra=has2?(inst2?'установлен':'не установлен'):'';
+    } else if(t==='phone'){
+      var ph=window._phone||{state:'idle',folder:''};
+      if(ph.state==='ok'){ label=ph.folder; title='/sdcard/Android/data/'+ph.folder; ok=true; }
+      else if(ph.state==='checking'){ label='Проверяю телефон…'; }
+      else if(ph.state==='noadb'){ label='ADB не готов'; need=true; }
+      else if(ph.state==='idle'){ label='Найти телефон'; need=true; }
+      else { label='Телефон не найден'; need=true; }
+    } else {
+      var d=q('#path-disp'), st=q('#st-code'), has=d.classList.contains('set');
+      var path=d.textContent.replace(/^✓\s*/,'');
+      label=has?lastSeg(path):'Выбрать папку RADMIR'; title=has?path:''; need=!has;
+      ok=has&&st.classList.contains('ok'); extra=has?st.textContent.toLowerCase():'';
+    }
     chips.forEach(function(c){
-      c.textContent=has?(c===chips[0]?name:name+', АХК: '+st.textContent.toLowerCase()):'Выбрать папку RADMIR';
-      c.title=has?path:'';
-      c.classList.toggle('need',!has); c.classList.toggle('ok',has&&st.classList.contains('ok'));
+      c.style.display='';
+      c.textContent=(c===chips[1]&&extra)?label+', АХК: '+extra:label;
+      c.title=title; c.classList.toggle('need',need); c.classList.toggle('ok',ok);
     });
   }
-  new MutationObserver(paint).observe(pc,{subtree:true,childList:true,characterData:true,attributes:true}); paint();
+  new MutationObserver(paint).observe(q('#page-settings'),{subtree:true,childList:true,characterData:true,attributes:true}); paint();
+  window.paintChips=paint;
   var oT=window.setInsertTarget;
-  window.setInsertTarget=function(t){oT.apply(this,arguments);chips[0].style.display=t==='pc'?'':'none';};
+  window.setInsertTarget=function(t){oT.apply(this,arguments);paint();};
   var oR=window.setRemoveTarget;
-  window.setRemoveTarget=function(t){oR.apply(this,arguments);chips[1].style.display=t==='pc'?'':'none';};
+  window.setRemoveTarget=function(t){oR.apply(this,arguments);paint();};
   var oS=window.setTab;
   window.setTab=function(id,el){
     if(id==='home'){id='insert';el=null;}
@@ -1824,15 +1988,28 @@ addEventListener('resize',fit);fit();})();
   var hint=document.createElement('div'); hint.className='ahk-hint'; row.insertBefore(hint,btn.nextSibling);
   hint.innerHTML='<i class="od"></i><span></span>'; var hs=hint.lastChild, lastTxt='';
   var h2=false;
+  function state(){
+    var t=insertTarget, txt, good, bad;
+    if(t==='phone'){
+      var ph=window._phone||{state:'idle'};
+      good=ph.state==='ok'; bad=ph.state==='nodev'||ph.state==='noadb'||ph.state==='nofolder';
+      txt=ph.state==='checking'?'Проверяю телефон…':(good?(ph.ahk?'AHK установлен':'Телефон подключён'):(ph.state==='noadb'?'ADB не готов':(ph.state==='idle'?'Телефон не проверен':'Телефон не найден')));
+    }else{
+      var has=t==='hassle2'?hassle2Selected:q('#path-disp').classList.contains('set');
+      var ok=has&&(t==='hassle2'?h2:q('#st-code').classList.contains('ok'));
+      txt=!has?'Сначала выберите папку игры':(ok?'AHK установлен':'AHK не установлен');
+      good=has&&ok; bad=has&&!ok;
+    }
+    return {txt:txt,good:good,bad:bad};
+  }
   function paint(){
     lbl.textContent='Вставить AHK';
-    hint.style.display=insertTarget==='phone'?'none':'';
-    var has=insertTarget==='hassle2'?hassle2Selected:q('#path-disp').classList.contains('set');
-    var ok=has&&(insertTarget==='hassle2'?h2:q('#st-code').classList.contains('ok'));
-    var txt=!has?'Сначала выберите папку игры':(ok?'AHK установлен':'AHK не установлен');
-    if(txt!==lastTxt){hs.textContent=txt;if(lastTxt&&hs.animate)hs.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});lastTxt=txt;}
-    hint.classList.toggle('ok',has&&ok);hint.classList.toggle('bad',has&&!ok);
+    hint.style.display=(window._prog&&!_prog.complete)?'none':'';
+    var s=state();
+    if(s.txt!==lastTxt){hs.textContent=s.txt;if(lastTxt&&hs.animate)hs.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});lastTxt=s.txt;}
+    hint.classList.toggle('ok',s.good);hint.classList.toggle('bad',s.bad);
   }
+  window.hintState=state; window.paintHint=paint;
   var oT=window.setInsertTarget; window.setInsertTarget=function(t){oT.apply(this,arguments);paint();};
   var oH=window._setHassle2Installed; window._setHassle2Installed=function(v){oH.apply(this,arguments);h2=!!v;paint();};
   new MutationObserver(paint).observe(q('#radmir-box'),{subtree:true,childList:true,characterData:true,attributes:true});
@@ -1931,6 +2108,148 @@ addEventListener('resize',fit);fit();})();
     sfx('other');
   },true);
   var f=window.flash; if(typeof f==='function')window.flash=function(ok){sfx(ok?'play':'error');return f.apply(this,arguments);};
+})();
+</script>
+<style id="ahk-targets-css">
+/* ── полоска и статус как в лаунчере (index-*.css: .progress-bar, .update-progress) ── */
+.ahk-prog{display:none;grid-column:2;grid-row:1;flex-direction:column;justify-content:space-between;gap:1.2vh;min-width:0;position:relative;--acc:#1aae39;--trk:rgba(26,174,57,.1)}
+.ahk-prog.err{--acc:#fb2c36;--trk:rgba(251,44,54,.1)}
+.ahk-prog .ps{display:flex;align-items:center;justify-content:space-between;gap:1.3vh;min-width:0;color:#eeeee6;font:italic 700 2vh/1.5vh var(--font-head);letter-spacing:.01vh;text-transform:uppercase;white-space:nowrap}
+.ahk-prog .ps-info{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ahk-prog .ps-name{color:#eeeee699}.ahk-prog .ps-val{color:var(--acc);transition:color .2s}
+.ahk-prog .pbar{display:block!important;width:100%;height:4vh;margin:0!important;padding:.3vh;box-sizing:border-box;border:.2vh solid var(--trk);border-radius:.7vh;background:var(--trk);container-type:inline-size;transition:background .2s cubic-bezier(.5,0,.5,1),border-color .2s cubic-bezier(.5,0,.5,1)}
+.ahk-prog .pbar-fill{position:relative;width:0;height:100%;max-width:100%;overflow:hidden;border-radius:.3vh 0 0 .3vh;background:var(--acc);transition:width .25s ease,background .2s cubic-bezier(.5,0,.5,1)}
+.ahk-prog .pbar-fill::before{content:'';position:absolute;z-index:1;top:0;right:.3vh;bottom:0;left:auto;width:2.2vh;height:auto;background:linear-gradient(90deg,rgba(238,238,230,0),rgba(238,238,230,.36));animation:none}
+.ahk-prog .pbar-fill::after{content:'';position:absolute;z-index:1;top:0;right:0;bottom:0;left:auto;width:.3vh;height:auto;background:#eeeee6;animation:none}
+.ahk-prog .pshine{position:absolute;top:-10%;bottom:-10%;left:-6.5vh;width:5.3vh;background:linear-gradient(90deg,rgba(238,238,230,0),rgba(238,238,230,.4) 50%,rgba(238,238,230,0));animation:pshine 6s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes pshine{from{transform:translateX(0)}to{transform:translateX(calc(100cqw + 6.8vh))}}
+.set-targets{display:flex;flex-direction:column;gap:8px}.set-targets .dept-selector{margin:0!important}
+#h2-box,#phone-box{border-radius:12px;background:#eeeee60d;border:1px solid #eeeee605;overflow:hidden}
+#h2-box .card-row,#phone-box .card-row{padding-top:6px;padding-bottom:6px}
+#h2-box .path-row,#phone-box .path-row{display:flex;gap:0;margin:0!important;height:30px;background:#eeeee61a;border-radius:4px;overflow:hidden;cursor:pointer}
+#h2-box #h2-path-disp,#phone-box #ph-path-disp{flex:1;min-width:0;border:0!important;background:none!important;height:30px;padding:0 12px!important;margin:0;font:600 11px/30px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eeeee6!important}
+#h2-box .path-row button,#phone-box .path-row button{width:30px;min-width:30px;height:30px;padding:0!important;margin:0;border:0!important;border-radius:0!important;background:#eeeee61a!important;box-shadow:none!important;display:grid;place-items:center}
+#h2-box .path-row button img{width:24px;height:24px}
+#h2-box .card,#phone-box .card{margin:0!important;border:0!important;border-radius:0!important;background:#eeeee60d!important;padding:6px 12px!important;box-shadow:none!important}
+</style>
+<script>
+// Одна цель для всего: ПК Radmir / Телефон Hassle / HASSLE 2.
+// Что выбрано — тот путь показывается в чипе и в «Настройках», туда же идёт вставка и оттуда же удаление.
+(function(){
+  var q=function(x){return document.querySelector(x);};
+  var radmir=q('#radmir-box'), gen=radmir.parentNode;
+
+  // ── переключатель цели наверху настроек ──
+  var sel=q('#insert-target-pc').parentNode, sw=sel.cloneNode(true);
+  sw.removeAttribute('style');
+  [].forEach.call(sw.querySelectorAll('button'),function(b){b.id=b.id.replace('insert-target','set-target');});
+  var swWrap=document.createElement('div'); swWrap.className='set-targets';
+  swWrap.innerHTML='<div class="set-label">Куда ставить и откуда удалять AHK:</div>'; swWrap.appendChild(sw);
+  gen.insertBefore(swWrap,gen.firstChild);
+
+  // ── HASSLE 2: путь и статусы переезжают с «Вставить AHK» в «Настройки» ──
+  var h2old=q('#insert-hassle2-box'), h2card=h2old.querySelector('.card'), h2row=h2old.querySelector('.path-row');
+  var h2=document.createElement('div'); h2.id='h2-box'; h2.style.display='none';
+  var h2body=document.createElement('div'); h2body.className='set-path'; h2body.innerHTML='<div class="set-label">Путь установки:</div>';
+  h2row.querySelector('button').innerHTML=q('#radmir-box .path-row button').innerHTML;
+  h2body.appendChild(h2row); h2.appendChild(h2body); h2.appendChild(h2card);
+  gen.insertBefore(h2,radmir.nextSibling); h2old.parentNode.removeChild(h2old);
+  q('#h2-path-disp').onclick=selectHassle2Folder;
+
+  // ── Телефон Hassle: устройство и папка игры по ADB ──
+  var phoneBox=document.createElement('div'); phoneBox.id='phone-box'; phoneBox.style.display='none';
+  phoneBox.innerHTML='<div class="set-path"><div class="set-label">Путь установки:</div>'+
+    '<div class="path-row"><div class="path-disp" id="ph-path-disp">Телефон не проверен…</div>'+
+    '<button type="button" id="ph-refresh" title="Найти телефон"><svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:#eeeee6;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 11-2.1-9.4L23 10"/></svg></button></div></div>'+
+    '<div class="card"><div class="card-row"><span class="cr-lbl">Hassle / Телефон</span><span class="cr-val muted" id="ph-status">Не проверен</span></div>'+
+    '<div class="card-row"><span class="cr-lbl">Папка игры</span><span class="cr-val muted" id="ph-folder">—</span></div></div>';
+  gen.insertBefore(phoneBox,h2.nextSibling);
+
+  var _phone=window._phone={state:'idle',folder:'',folders:[]};
+  var PH_ROOT='/sdcard/Android/data/';
+  function phonePath(){ return _phone.folder?PH_ROOT+_phone.folder+'/files/Assets/webview/assets':''; }
+  function setTxt(id,text,cls){var e=document.getElementById(id); if(!e)return; e.textContent=text; if(cls)e.className='cr-val '+cls;}
+  function paintPhone(){
+    var s=_phone.state, d=document.getElementById('ph-path-disp');
+    var txt={idle:'Телефон не проверен',checking:'Проверяю телефон…',ok:'Подключён',nodev:'Телефон не найден',noadb:'ADB не готов',nofolder:'Папка игры не найдена'}[s]||'';
+    setTxt('ph-status',txt,s==='ok'?'ok':(s==='checking'||s==='idle'?'muted':'err'));
+    setTxt('ph-folder',_phone.folder||'—',_phone.folder?'ok':'muted');
+    if(d){
+      d.textContent=s==='ok'?'✓ '+phonePath():(s==='nodev'?'Включите отладку по USB и подтвердите доступ…':(s==='nofolder'?'На телефоне нет папки com.hassle.online…':(s==='noadb'?'ADB не скачался — проверьте интернет…':(s==='checking'?'Проверяю телефон…':'Нажмите обновить, чтобы найти телефон…'))));
+      d.classList.toggle('set',s==='ok');
+      d.title=(s==='ok'&&_phone.folders.length>1)?'Клик — переключить папку игры':'';
+      d.style.cursor=(s==='ok'&&_phone.folders.length>1)?'pointer':'default';
+    }
+    var rp=q('#remove-hassle-card .card-row:nth-child(2) .cr-val');   // строка «Путь» в карточке удаления
+    if(rp){rp.textContent=_phone.folder?PH_ROOT+_phone.folder+'/…/Index.js':'/sdcard/Android/data/com.hassle.online*/…/Index.js'; rp.className='cr-val '+(_phone.folder?'ok':'muted');}
+    refreshAll(true);
+  }
+  window.refreshPhone=function(force){
+    var a=window.pywebview&&window.pywebview.api;
+    if(!a||!a.get_hassle_status||_phone.state==='checking')return;
+    if(!force&&_phone.state!=='idle')return;
+    _phone.state='checking'; _phone.ahk=undefined; paintPhone();
+    a.get_hassle_status().then(function(s){
+      s=s||{};
+      if(!s.adb){_phone.state='noadb';_phone.folder='';_phone.folders=[];}
+      else if(!s.device){_phone.state='nodev';_phone.folder='';_phone.folders=[];}
+      else{
+        _phone.folders=s.folders||[]; var sv=s.saved_folder||'';
+        _phone.folder=_phone.folders.indexOf(sv)>=0?sv:(_phone.folders[0]||'');
+        _phone.state=_phone.folder?'ok':'nofolder';
+      }
+      paintPhone();
+    },function(){_phone.state='nodev';_phone.folder='';paintPhone();});
+  };
+  q('#ph-refresh').onclick=function(){refreshPhone(true);};
+  q('#ph-path-disp').onclick=function(){
+    if(_phone.state!=='ok'||_phone.folders.length<2)return;
+    _phone.folder=_phone.folders[(_phone.folders.indexOf(_phone.folder)+1)%_phone.folders.length]; paintPhone();
+  };
+
+  // ── что показывать и что писать в предупреждении удаления ──
+  var wb=q('#set-del .warn-body');
+  function warnText(t){
+    if(!wb)return;
+    var tail;
+    if(t==='hassle2'){var d2=q('#h2-path-disp');tail=(window.hassle2Selected&&d2)?'Будет удалён патч-pak в папке <b>'+d2.textContent.replace(/^✓\s*/,'')+'</b>.':'Сначала выберите папку игры <b>HASSLE 2</b>.';}
+    else if(t==='phone'){tail='Код будет удалён из <b>Index.js на телефоне</b>'+(_phone.folder?' (<b>'+_phone.folder+'</b>)':' (Hassle)')+'.';}
+    else{var d=q('#path-disp');tail='Будет очищена папка <b>'+(d.classList.contains('set')?d.textContent.replace(/^✓\s*/,''):'RADMIR CRMP — сначала выберите её')+'</b>.';}
+    wb.innerHTML='Эта операция удалит AHK код из выбранной игры.<br>'+tail;
+  }
+  // ── подсказка рядом с кнопкой «Удалить» (как READY-подсказка в лаунчере) ──
+  var uiR=_ui('remove'), uiI=_ui('insert'), rmHint=uiR.hint, rmSpan=rmHint.lastChild, rmLast='';
+  window._rmDone=false;
+  window.paintRemoveHint=function(){
+    if(window._prog&&!_prog.complete){rmHint.style.display='none';return;}
+    rmHint.style.display='';
+    var s=hintState(), txt=s.txt, good=false;
+    if(window._rmDone){txt='AHK удалён';good=true;}
+    if(txt!==rmLast){rmSpan.textContent=txt;if(rmLast&&rmSpan.animate)rmSpan.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.5,0,.5,1)'});rmLast=txt;}
+    rmHint.classList.toggle('ok',good);rmHint.classList.remove('bad');
+  };
+  function show(el,on){el.style.display=on?'':'none';}
+  function refreshAll(light){
+    var t=window.insertTarget||'pc';
+    show(radmir,t==='pc'); show(h2,t==='hassle2'); show(phoneBox,t==='phone');
+    ['pc','phone','hassle2'].forEach(function(k){var b=q('#set-target-'+k); if(b)b.classList.toggle('active',k===t);});
+    warnText(t);
+    if(window.paintChips)paintChips(); if(window.paintHint)paintHint(); paintRemoveHint();
+    if(!light&&t==='phone')refreshPhone();
+  }
+  window.refreshTargetUI=refreshAll;
+
+  // ── вставка и удаление всегда работают с одной и той же целью ──
+  var oI=window.setInsertTarget, oR=window.setRemoveTarget;
+  window.setInsertTarget=function(t){window._rmDone=false;oI.call(this,t);oR.call(this,t);refreshAll();};
+  window.setRemoveTarget=function(t){window._rmDone=false;oR.call(this,t);oI.call(this,t);refreshAll();};
+  // выбор HASSLE 2 / обновление статусов тоже перерисовывают чип и предупреждение
+  var oH=window._setHassle2Installed; window._setHassle2Installed=function(v){oH.apply(this,arguments);refreshAll(true);};
+  var oA=window.applyHassle2Folder; window.applyHassle2Folder=function(){oA.apply(this,arguments);refreshAll(true);};
+  var oSt=window.setTab;
+  window.setTab=function(id){var r=oSt.apply(this,arguments); if(id==='settings'||id==='remove')refreshAll(true); return r;};
+  // карточки «Телефон/HASSLE 2» на странице удаления уже показываются по removeTarget — ничего не меняем
+  window.setInsertTarget(window.insertTarget||'pc');
 })();
 </script>
 <!-- Видео на фоне: все mp4/webm из «AHK konst/Установщик/Ролики на фоне». Нет роликов или сети — остаётся картинка -->
