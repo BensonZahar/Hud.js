@@ -1480,6 +1480,24 @@ class InstallerAPI:
         except Exception:
             pass
 
+    def _is_installed(self) -> bool:
+        installed = False
+        try:
+            html_p, ahk_p = self._index_html(), self._ahk_js_path()
+            if html_p and ahk_p and ahk_p.exists():
+                installed = self._html_has_block(html_p.read_text(encoding='utf-8'))
+            if not installed:
+                idx = self._index_js()   # старая установка (код в конце Index.js) — тоже «установлен»
+                if idx:
+                    installed = self._has_code(idx.read_text(encoding='utf-8'))
+        except Exception:
+            installed = False
+        return installed
+
+    def check_files(self) -> dict:
+        files = bool(self._check_dirs() and self._index_html())
+        return {"files": files, "installed": bool(files and self._is_installed())}
+
     def get_saved_settings(self) -> dict:
         self._migrate_legacy()
         result = dict(self._saved)
@@ -1492,17 +1510,7 @@ class InstallerAPI:
         except Exception:
             result['hassle2_path'] = ''
             result['hassle2_installed'] = False
-        installed = False
-        try:
-            html_p, ahk_p = self._index_html(), self._ahk_js_path()
-            if html_p and ahk_p and ahk_p.exists():
-                installed = self._html_has_block(html_p.read_text(encoding='utf-8'))
-            if not installed:
-                idx = self._index_js()   # старая установка (код в конце Index.js) — тоже «установлен»
-                if idx:
-                    installed = self._has_code(idx.read_text(encoding='utf-8'))
-        except Exception:
-            installed = False
+        installed = self._is_installed()
         result['code_installed'] = installed
         return result
 
@@ -1931,6 +1939,11 @@ class InstallerAPI:
         current = load_settings()
         current['radmir_path'] = str(self.radmir_path)
         save_settings(current)
+        # сразу показываем, стоит ли AHK в выбранной папке
+        if self._is_installed():
+            self._set_status("st-code", "Установлен", "cr-val ok")
+        else:
+            self._set_status("st-code", "Не установлен", "cr-val muted")
         return {"ok": True, "path": str(self.radmir_path)}
 
     def save_profiles(self, profiles) -> bool:

@@ -74,19 +74,61 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .win-controls .win-btn:hover{background:#ffffff1a}.win-controls .win-close:hover{background:#e25544}
 .win-controls svg{width:2.7vh;height:2.7vh;min-width:16px;min-height:16px;fill:#eeeee6;stroke:none;opacity:.6}
 .win-controls .win-btn:hover svg{opacity:1}
+.folder-chip{margin-left:auto;margin-right:12vh;display:flex;align-items:center;gap:7px;max-width:300px;padding:5px 11px;border-radius:7px;border:1px solid var(--border);background:#eeeee60d;color:#eeeee6b3;font:600 11px var(--font);white-space:nowrap;cursor:pointer;-webkit-app-region:no-drag}
+.folder-chip:hover{background:#eeeee61a;color:#eeeee6}.folder-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:#96918a;flex:none}
+.folder-chip.ok::before{background:#5fd07a}.folder-chip.need{border-color:#fda02f;color:#fda02f}.folder-chip.need::before{background:#fda02f}
+.win-controls img{width:2.7vh;height:2.7vh;min-width:16px;min-height:16px;opacity:.6}.win-controls .win-btn:hover img{opacity:1}
+.sidebar .nav-ico svg.gear{fill:currentColor;stroke:none}.sidebar .nav-item:hover .gear{animation:gspin .4s cubic-bezier(.16,1,.3,1)}@keyframes gspin{to{transform:rotate(90deg)}}
+.folder-chip{margin-right:71px!important}
+#page-settings .content{flex-direction:row!important;gap:24px;align-items:flex-start;padding:20px 24px}
+.set-tabs{width:150px;flex:none}.set-tab{display:flex;align-items:center;gap:6px;height:31px;padding:0 8px;border-radius:4px;background:rgba(255,177,16,.2);border:1px solid rgba(255,177,16,.2);outline:1px solid #ffb110;outline-offset:2px;font:italic 700 14px var(--font-head);text-transform:uppercase;color:#eeeee6}
+.set-tab svg{width:14px;height:14px;fill:#eeeee6}
+.set-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}.set-title{font:italic 700 14px var(--font-head);text-transform:uppercase;color:#eeeee6}
+#radmir-box{border-radius:12px;background:#eeeee60d;border:1px solid #eeeee605;overflow:hidden}
+.set-path{padding:12px;display:flex;flex-direction:column;gap:8px}.set-label{font:600 11px var(--font);color:#eeeee6cc}
+#radmir-box .path-row{display:flex;gap:0;margin:0!important;height:30px;background:#eeeee61a;border-radius:4px;overflow:hidden;cursor:pointer}
+#radmir-box #path-disp{flex:1;min-width:0;border:0!important;background:none!important;height:30px;padding:0 12px!important;margin:0;font:600 11px/30px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eeeee6!important}
+#radmir-box .path-row button{width:30px;min-width:30px;height:30px;padding:0!important;margin:0;border:0!important;border-radius:0!important;background:#eeeee61a!important;box-shadow:none!important;display:grid;place-items:center}
+#radmir-box .path-row button img{width:24px;height:24px}
+#radmir-box .card{margin:0!important;border:0!important;border-radius:0!important;background:#eeeee60d!important;padding:6px 12px!important;box-shadow:none!important}
+.play-row{display:grid!important;grid-template-columns:207px 1fr;gap:6px!important}
+#btn-insert{position:relative;height:42px;padding:0 0 2px!important;border:0!important;border-radius:6px!important;background:linear-gradient(168deg,#ffb110 -73.4%,#fda02f 58.52%,#ff6d00 126.58%)!important;box-shadow:inset 0 -2px 0 #ff6d0066!important;color:#0c0a06!important;font:italic 700 18px var(--font-head)!important;text-transform:uppercase;display:flex;align-items:center;justify-content:center}
+#btn-insert:hover{background:#ffc95e!important}#btn-insert:disabled{opacity:.5}#btn-insert svg{display:none}
+#btn-insert::after{content:'';position:absolute;inset:1px 1px 3px;border:1px solid #0c0a061a;border-radius:3px;pointer-events:none}
+.ahk-hint{height:42px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:4px;background:#eeeee60d;color:#eeeee699;font:700 12px var(--font)}
+.ahk-hint.ok{background:#ffb1100d;color:#1aae39}.ahk-hint::before{content:'–';font-size:14px}.ahk-hint.ok::before{content:'✓'}
+.window.flat{background:#0c0a06!important}
+.chk-row,.chk-row:hover{background:none!important;gap:7px}
+.chk-box{width:13px!important;height:13px!important;border:1px solid #eeeee60d!important;border-radius:4px!important;background:#eeeee60d!important}
+.chk-row:hover .chk-box{background:#eeeee61a!important;border-color:#eeeee633!important}
+.chk-box.on,.chk-row:hover .chk-box.on{background:#ffb110!important;border-color:#eeeee633!important}
+.chk-box svg{width:12px!important;height:12px!important}.chk-box.on svg{stroke:#0c0a06!important;stroke-width:1.6}
+.chk-row .chk-lbl{font-weight:600;font-size:11px;color:#eeeee699}.chk-box.on+.chk-lbl{color:#eeeee6}
+#page-settings .page-header{display:none}
+#page-settings .content{padding:0!important;gap:0!important;align-items:stretch!important;overflow:hidden!important;flex:1}
+.set-tabs{width:260px!important;margin:24px 0 0 4px;padding:10px;display:flex;flex-direction:column;gap:8px;border:1px solid #eeeee60d;border-bottom:0;border-radius:12px 12px 0 0;background:radial-gradient(120% 35% at 0 0,#ffb1101f,transparent 70%),#eeeee605}
+.set-space{flex:1}
+.set-act{position:relative;height:41px;flex:none;border:0;border-radius:6px;background:#eeeee60d;box-shadow:inset 0 -2px 0 #eeeee61a;color:#eeeee6;font:italic 700 14px var(--font-head);text-transform:uppercase;cursor:pointer}
+.set-act::after{content:'';position:absolute;inset:2px 2px 4px;border:1px solid #eeeee60d;border-radius:4px;pointer-events:none}
+.set-act:hover{background:#eeeee61a}.set-act.del{color:#fb2c36}.set-act.del.sel{background:#fb2c361f}
+.set-body{padding:30px 24px 16px;overflow-y:auto}
+#set-del{display:flex;flex-direction:column;gap:12px}#set-del .content{padding:0!important;flex:none!important;overflow:visible!important;display:flex;flex-direction:column!important;align-items:stretch!important}
+#set-del>div:last-child{border:0!important;background:none!important;padding:0!important}
+.set-tab.off{background:none;border-color:transparent;outline:0}
+.cs-wrap>.inp-grp:last-child{margin-bottom:10px}
 </style>
 </head>
 <body>
 <div class="window">
   <div class="win-controls">
     <button class="win-btn win-minimize" onclick="window.pywebview&&pywebview.api&&pywebview.api.minimize_app()" title="Свернуть">
-      <svg viewBox="0 0 16 16"><path d="M4.67 8.67a.67.67 0 0 1 0-1.34h6.66a.67.67 0 0 1 0 1.34z"/></svg>
+      <img alt="" src="data:image/svg+xml,%3csvg%20preserveAspectRatio='none'%20overflow='visible'%20style='display:%20block;'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cg%20id='minimize'%3e%3cpath%20id='Vector'%20d='M4.66667%208.66667C4.29848%208.66667%204%208.36819%204%208C4%207.63181%204.29848%207.33333%204.66667%207.33333H11.3333C11.7015%207.33333%2012%207.63181%2012%208C12%208.36819%2011.7015%208.66667%2011.3333%208.66667H4.66667Z'%20fill='%23EEEEE6'/%3e%3c/g%3e%3c/svg%3e">
     </button>
     <button class="win-btn win-max" onclick="window.pywebview&&pywebview.api&&pywebview.api.toggle_fullscreen_app()" title="Развернуть">
-      <svg viewBox="0 0 16 16"><path d="M9 3.3h3.7v3.7h-1.4V5.65L9.5 7.45l-.95-.95 1.8-1.8H9zM3.3 9h1.4v1.35l1.8-1.8.95.95-1.8 1.8H7v1.4H3.3z"/></svg>
+      <img alt="" src="data:image/svg+xml,%3csvg%20preserveAspectRatio='none'%20overflow='visible'%20style='display:%20block;'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cg%20id='expand'%3e%3cpath%20id='Union'%20d='M12.6667%206.66667C12.6667%207.03486%2012.3682%207.33333%2012%207.33333C11.6318%207.33333%2011.3333%207.03486%2011.3333%206.66667V5.60937L5.60937%2011.3333H6.66667C7.03486%2011.3333%207.33333%2011.6318%207.33333%2012C7.33333%2012.3682%207.03486%2012.6667%206.66667%2012.6667H4.33333C3.78105%2012.6667%203.33333%2012.219%203.33333%2011.6667V9.33333C3.33333%208.96514%203.63181%208.66667%204%208.66667C4.36819%208.66667%204.66667%208.96514%204.66667%209.33333V10.3906L10.3906%204.66667H9.33333C8.96514%204.66667%208.66667%204.36819%208.66667%204C8.66667%203.63181%208.96514%203.33333%209.33333%203.33333H11.6667C12.219%203.33333%2012.6667%203.78105%2012.6667%204.33333V6.66667Z'%20fill='%23EEEEE6'/%3e%3c/g%3e%3c/svg%3e">
     </button>
     <button class="win-btn win-close" onclick="window.pywebview&&pywebview.api?pywebview.api.close_app():window.close()" title="Закрыть">
-      <svg viewBox="0 0 16 16"><path d="M3.8 3.8a.66.66 0 0 1 .93 0L8 7.07l3.27-3.27a.66.66 0 0 1 .93.93L8.93 8l3.27 3.27a.66.66 0 0 1-.93.93L8 8.93 4.73 12.2a.66.66 0 0 1-.93-.93L7.07 8 3.8 4.73a.66.66 0 0 1 0-.93z"/></svg>
+      <img alt="" src="data:image/svg+xml,%3csvg%20preserveAspectRatio='none'%20overflow='visible'%20style='display:%20block;'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cg%20id='close'%3e%3cpath%20id='_shape'%20d='M4.73333%2012.2C4.4756%2012.4577%204.05773%2012.4577%203.8%2012.2C3.54227%2011.9423%203.54227%2011.5244%203.8%2011.2667L7.06667%208L3.8%204.73333C3.54227%204.4756%203.54227%204.05773%203.8%203.8C4.05773%203.54227%204.4756%203.54227%204.73333%203.8L8%207.06667L11.2667%203.8C11.5244%203.54227%2011.9423%203.54227%2012.2%203.8C12.4577%204.05773%2012.4577%204.4756%2012.2%204.73333L8.93333%208L12.2%2011.2667C12.4577%2011.5244%2012.4577%2011.9423%2012.2%2012.2C11.9423%2012.4577%2011.5244%2012.4577%2011.2667%2012.2L8%208.93333L4.73333%2012.2Z'%20fill='%23EEEEE6'/%3e%3c/g%3e%3c/svg%3e">
     </button>
   </div>
 
@@ -1650,16 +1692,37 @@ function _setHassleStatus(elId, text, cls){
   var rows=fac.querySelectorAll('.dept-selector'); rows[0].appendChild(fac.querySelector('#dept-gang')); rows[1].remove(); fac.querySelectorAll('.dept-title')[1].remove();
   ins.parentNode.querySelectorAll('button').forEach(function(b){if(b.textContent.trim()==='Назад')b.style.display='none';});
   var sel=q('#insert-target-pc').parentNode;
-  ins.insertBefore(pc,sel.nextSibling); ins.insertBefore(fac,pc.nextSibling);
+  ins.insertBefore(fac,sel.nextSibling);
+  // папка и статусы переехали в «Настройки», наверху остаётся одна строка
+  var pg=document.createElement('div'); pg.className='page'; pg.id='page-settings'; pg.style.display='none';
+  pg.innerHTML='<div class="page-header"><div class="page-dot"></div><span class="page-title">Настройки</span></div><div class="content"></div>';
+  q('#page-remove').parentNode.appendChild(pg); pg.querySelector('.content').appendChild(pc);
+  var tg=q('.sidebar button');
+  tg.insertAdjacentHTML('beforebegin','<div class="nav-item" onclick="setTab(\'settings\',this)"><div class="nav-ico"><svg class="gear" viewBox="0 0 12 12"><path d="M6.38525 1C6.74272 1.00007 7.05052 1.25249 7.12061 1.60303L7.23926 2.19629C7.43751 2.26084 7.62871 2.34075 7.81201 2.43408L8.31689 2.09814C8.61431 1.89994 9.01041 1.93924 9.26318 2.19189L9.80762 2.73633C10.0605 2.98917 10.0998 3.38563 9.90137 3.68311L9.56494 4.18701C9.65844 4.37049 9.73857 4.56179 9.80322 4.76025L10.397 4.87939C10.7475 4.94956 11 5.25728 11 5.61475V6.38525C10.9999 6.74272 10.7475 7.05054 10.397 7.12061L9.80322 7.23877C9.73857 7.43741 9.65849 7.62887 9.56494 7.8125L9.90137 8.31689C10.0997 8.61427 10.0607 9.01036 9.80811 9.26318L9.26318 9.80811C9.01036 10.0607 8.61427 10.0997 8.31689 9.90137L7.8125 9.56494C7.62887 9.65849 7.43741 9.73857 7.23877 9.80322L7.12061 10.397C7.05054 10.7475 6.74272 10.9999 6.38525 11H5.61475C5.25728 11 4.94956 10.7475 4.87939 10.397L4.76025 9.80322C4.56179 9.73857 4.37049 9.65844 4.18701 9.56494L3.68311 9.90137C3.38563 10.0998 2.98917 10.0605 2.73633 9.80762L2.19189 9.26318C1.93924 9.01041 1.89994 8.61431 2.09814 8.31689L2.43408 7.81201C2.34075 7.62871 2.26084 7.43751 2.19629 7.23926L1.60303 7.12061C1.25249 7.05052 1.00007 6.74272 1 6.38525V5.61475C1 5.25737 1.25216 4.94966 1.60254 4.87939L2.19629 4.76025C2.26088 4.56195 2.34118 4.37084 2.43457 4.1875L2.09814 3.68311C1.8999 3.38572 1.93928 2.98962 2.19189 2.73682L2.73682 2.19189C2.98962 1.93928 3.38572 1.8999 3.68311 2.09814L4.1875 2.43457C4.37084 2.34118 4.56195 2.26088 4.76025 2.19629L4.87939 1.60254C4.94966 1.25216 5.25737 1 5.61475 1H6.38525ZM6 4C4.89543 4 4 4.89543 4 6C4 7.10457 4.89543 8 6 8C7.10457 8 8 7.10457 8 6C8 4.89543 7.10457 4 6 4Z"/></svg></div><span class="nav-lbl">Настройки</span></div>');
+  q('#rm-folder').closest('.card').style.display='none';
+  var chips=['insert','remove'].map(function(n){
+    var c=document.createElement('button'); c.type='button'; c.className='folder-chip';
+    c.onclick=function(){ if(q('#path-disp').classList.contains('set'))setTab('settings',q('.nav-item[onclick*="settings"]')); else selectFolder(); };
+    q('#page-'+n+' .page-header').appendChild(c); return c;
+  });
+  function paint(){
+    var d=q('#path-disp'), st=q('#st-code'), has=d.classList.contains('set');
+    var path=d.textContent.replace(/^✓\s*/,''), name=path.split(/[\\/]/).filter(Boolean).pop();
+    chips.forEach(function(c){
+      c.textContent=has?(c===chips[0]?name:name+', АХК: '+st.textContent.toLowerCase()):'Выбрать папку RADMIR';
+      c.title=has?path:'';
+      c.classList.toggle('need',!has); c.classList.toggle('ok',has&&st.classList.contains('ok'));
+    });
+  }
+  new MutationObserver(paint).observe(pc,{subtree:true,childList:true,characterData:true,attributes:true}); paint();
   var oT=window.setInsertTarget;
-  window.setInsertTarget=function(t){oT.apply(this,arguments);pc.style.display=t==='pc'?'':'none';};
+  window.setInsertTarget=function(t){oT.apply(this,arguments);chips[0].style.display=t==='pc'?'':'none';};
+  var oR=window.setRemoveTarget;
+  window.setRemoveTarget=function(t){oR.apply(this,arguments);chips[1].style.display=t==='pc'?'':'none';};
   var oS=window.setTab;
   window.setTab=function(id,el){
     if(id==='home'){id='insert';el=null;}
     oS.call(this,id,el);
-    // одна и та же строка выбора папки нужна и на «Удалить»
-    var row=q('#path-disp').parentNode;
-    if(id==='remove')rem.insertBefore(row,rem.querySelector('.card')); else if(id==='insert')pc.insertBefore(row,pc.firstChild);
   };
   setTab('insert');
 })();
@@ -1678,6 +1741,76 @@ function _setHassleStatus(elId, text, cls){
 // как в лаунчере: при разворачивании содержимое растёт вместе с окном
 (function(){function fit(){document.querySelector('.main').style.zoom=Math.max(1,Math.min(innerWidth/944,innerHeight/594));}
 addEventListener('resize',fit);fit();})();
+</script>
+<script>
+// «Настройки» как в лаунчере: вкладки слева, карточка пути справа
+(function(){
+  var q=function(x){return document.querySelector(x);};
+  var content=q('#page-settings .content'), box=q('#radmir-box'), row=q('#path-disp').parentNode, card=q('#st-folder').closest('.card');
+  content.innerHTML='<div class="set-tabs"><div class="set-tab"><svg class="gear" viewBox="0 0 12 12"><path d="M6.38525 1C6.74272 1.00007 7.05052 1.25249 7.12061 1.60303L7.23926 2.19629C7.43751 2.26084 7.62871 2.34075 7.81201 2.43408L8.31689 2.09814C8.61431 1.89994 9.01041 1.93924 9.26318 2.19189L9.80762 2.73633C10.0605 2.98917 10.0998 3.38563 9.90137 3.68311L9.56494 4.18701C9.65844 4.37049 9.73857 4.56179 9.80322 4.76025L10.397 4.87939C10.7475 4.94956 11 5.25728 11 5.61475V6.38525C10.9999 6.74272 10.7475 7.05054 10.397 7.12061L9.80322 7.23877C9.73857 7.43741 9.65849 7.62887 9.56494 7.8125L9.90137 8.31689C10.0997 8.61427 10.0607 9.01036 9.80811 9.26318L9.26318 9.80811C9.01036 10.0607 8.61427 10.0997 8.31689 9.90137L7.8125 9.56494C7.62887 9.65849 7.43741 9.73857 7.23877 9.80322L7.12061 10.397C7.05054 10.7475 6.74272 10.9999 6.38525 11H5.61475C5.25728 11 4.94956 10.7475 4.87939 10.397L4.76025 9.80322C4.56179 9.73857 4.37049 9.65844 4.18701 9.56494L3.68311 9.90137C3.38563 10.0998 2.98917 10.0605 2.73633 9.80762L2.19189 9.26318C1.93924 9.01041 1.89994 8.61431 2.09814 8.31689L2.43408 7.81201C2.34075 7.62871 2.26084 7.43751 2.19629 7.23926L1.60303 7.12061C1.25249 7.05052 1.00007 6.74272 1 6.38525V5.61475C1 5.25737 1.25216 4.94966 1.60254 4.87939L2.19629 4.76025C2.26088 4.56195 2.34118 4.37084 2.43457 4.1875L2.09814 3.68311C1.8999 3.38572 1.93928 2.98962 2.19189 2.73682L2.73682 2.19189C2.98962 1.93928 3.38572 1.8999 3.68311 2.09814L4.1875 2.43457C4.37084 2.34118 4.56195 2.26088 4.76025 2.19629L4.87939 1.60254C4.94966 1.25216 5.25737 1 5.61475 1H6.38525ZM6 4C4.89543 4 4 4.89543 4 6C4 7.10457 4.89543 8 6 8C7.10457 8 8 7.10457 8 6C8 4.89543 7.10457 4 6 4Z"/></svg><span>Общее</span></div></div><div class="set-body"><div class="set-title">Общее</div></div>';
+  var body=document.createElement('div'); body.className='set-path';
+  body.innerHTML='<div class="set-label">Путь установки:</div>'; body.appendChild(row);
+  box.appendChild(body); box.appendChild(card); content.querySelector('.set-body').appendChild(box);
+  row.querySelector('button').innerHTML='<img alt="Выбрать папку" src="data:image/svg+xml,%3csvg%20preserveAspectRatio=%27none%27%20overflow=%27visible%27%20style=%27display:%20block;%27%20width=%2728%27%20height=%2728%27%20viewBox=%270%200%2028%2028%27%20fill=%27none%27%20xmlns=%27http://www.w3.org/2000/svg%27%3e%3cg%20id=%27btn-outline%27%3e%3cg%20id=%27icon-bg%27%20filter=%27url(%23filter0_d_0_63)%27%3e%3ccircle%20cx=%2714%27%20cy=%2713%27%20r=%2712%27%20fill=%27%23EEEEE6%27%20fill-opacity=%270.05%27%20shape-rendering=%27crispEdges%27/%3e%3ccircle%20cx=%2714%27%20cy=%2713%27%20r=%2711.5%27%20stroke=%27%23EEEEE6%27%20stroke-opacity=%270.02%27%20shape-rendering=%27crispEdges%27/%3e%3c/g%3e%3cg%20id=%27folder%27%3e%3cpath%20id=%27Vector%27%20d=%27M9.33333%2018.3333C8.22876%2018.3333%207.33333%2017.4379%207.33333%2016.3333V9.66667C7.33333%208.5621%208.22876%207.66667%209.33333%207.66667H11.8382C12.3687%207.66667%2012.8774%207.87738%2013.2525%208.25245L14%209H18.6667C19.7712%209%2020.6667%209.89543%2020.6667%2011V16.3333C20.6667%2017.4379%2019.7712%2018.3333%2018.6667%2018.3333H9.33333Z%27%20fill=%27%23EEEEE6%27/%3e%3c/g%3e%3c/g%3e%3cdefs%3e%3cfilter%20id=%27filter0_d_0_63%27%20x=%270%27%20y=%270%27%20width=%2728%27%20height=%2728%27%20filterUnits=%27userSpaceOnUse%27%20color-interpolation-filters=%27sRGB%27%3e%3cfeFlood%20flood-opacity=%270%27%20result=%27BackgroundImageFix%27/%3e%3cfeColorMatrix%20in=%27SourceAlpha%27%20type=%27matrix%27%20values=%270%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20127%200%27%20result=%27hardAlpha%27/%3e%3cfeOffset%20dy=%271%27/%3e%3cfeGaussianBlur%20stdDeviation=%271%27/%3e%3cfeComposite%20in2=%27hardAlpha%27%20operator=%27out%27/%3e%3cfeColorMatrix%20type=%27matrix%27%20values=%270%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200.32%200%27/%3e%3cfeBlend%20mode=%27normal%27%20in2=%27BackgroundImageFix%27%20result=%27effect1_dropShadow_0_63%27/%3e%3cfeBlend%20mode=%27normal%27%20in=%27SourceGraphic%27%20in2=%27effect1_dropShadow_0_63%27%20result=%27shape%27/%3e%3c/filter%3e%3c/defs%3e%3c/svg%3e">';
+  q('#path-disp').onclick=selectFolder;
+})();
+</script>
+<script>
+// нижняя панель как в лаунчере: кнопка слева, состояние справа
+(function(){
+  var q=function(x){return document.querySelector(x);};
+  var btn=q('#btn-insert'), row=btn.parentNode, lbl=q('#btn-insert-label');
+  row.classList.add('play-row');
+  var hint=document.createElement('div'); hint.className='ahk-hint'; row.insertBefore(hint,btn.nextSibling);
+  var h2=false;
+  function paint(){
+    lbl.textContent='Вставить AHK';
+    hint.style.display=insertTarget==='phone'?'none':'';
+    var has=insertTarget==='hassle2'?hassle2Selected:q('#path-disp').classList.contains('set');
+    var ok=has&&(insertTarget==='hassle2'?h2:q('#st-code').classList.contains('ok'));
+    hint.textContent=!has?'Сначала выберите папку игры':(ok?'AHK установлен':'AHK не установлен');
+    hint.classList.toggle('ok',ok);
+  }
+  var oT=window.setInsertTarget; window.setInsertTarget=function(t){oT.apply(this,arguments);paint();};
+  var oH=window._setHassle2Installed; window._setHassle2Installed=function(v){oH.apply(this,arguments);h2=!!v;paint();};
+  new MutationObserver(paint).observe(q('#radmir-box'),{subtree:true,childList:true,characterData:true,attributes:true});
+  paint();
+})();
+</script>
+<script>
+// настройки как в лаунчере: слева панель с кнопками, удаление и проверка внутри
+(function(){
+  var q=function(x){return document.querySelector(x);};
+  document.querySelectorAll('.chk-box').forEach(function(b){b.innerHTML='<svg viewBox="0 0 12 12"><path d="M3 6L5 8L9 4" stroke-linecap="round" stroke-linejoin="round"/></svg>';});
+  var tabs=q('.set-tabs'), body=q('.set-body'), tab=q('.set-tab');
+  var gen=document.createElement('div'); gen.style.cssText='display:flex;flex-direction:column;gap:12px';
+  while(body.firstChild)gen.appendChild(body.firstChild);
+  var del=document.createElement('div'); del.id='set-del'; del.innerHTML='<div class="set-title">Удаление AHK</div>';
+  var rem=q('#page-remove'); [].slice.call(rem.children,1).forEach(function(e){del.appendChild(e);});
+  del.querySelectorAll('button').forEach(function(b){if(b.textContent.trim()==='Назад')b.style.display='none';});
+  body.appendChild(gen); body.appendChild(del);
+  function mk(cls,text){var b=document.createElement('button');b.type='button';b.className='set-act '+cls;b.textContent=text;return b;}
+  var sp=document.createElement('div'); sp.className='set-space'; tabs.appendChild(sp);
+  var chk=mk('chk','Проверка файлов'), dl=mk('del','Удалить AHK'); tabs.appendChild(chk); tabs.appendChild(dl);
+  function view(d){gen.style.display=d?'none':'flex';del.style.display=d?'flex':'none';dl.classList.toggle('sel',d);tab.classList.toggle('off',d);}
+  tab.style.cursor='pointer'; tab.onclick=function(){view(false);}; dl.onclick=function(){view(true);}; view(false);
+  function st(id,ok,yes,no){var e=q(id);e.textContent=ok?yes:no;e.className='cr-val '+(ok?'ok':'muted');}
+  chk.onclick=function(){
+    if(!q('#path-disp').classList.contains('set')){selectFolder();return;}
+    if(!api||!api.check_files)return;
+    view(false); chk.disabled=true; chk.textContent='Проверяю…';
+    api.check_files().then(function(r){
+      st('#st-index',r.files,'Проверены','Не найдены'); st('#st-code',r.installed,'Установлен','Не установлен');
+      chk.textContent=r.files?'Файлы на месте':'Файлы не найдены';
+    },function(){chk.textContent='Ошибка проверки';}).then(function(){
+      setTimeout(function(){chk.disabled=false;chk.textContent='Проверка файлов';},2500);
+    });
+  };
+  var gear=q('.nav-item[onclick*="settings"]'), old=q('.nav-item[onclick*="remove"]');
+  old.parentNode.insertBefore(gear,old); old.style.display='none';
+  var oS=window.setTab;
+  window.setTab=function(id,el){oS.call(this,id,el);q('.window').classList.toggle('flat',id==='settings');if(id==='settings')view(false);};
+})();
 </script>
 </body>
 </html>
