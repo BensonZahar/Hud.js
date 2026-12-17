@@ -4038,10 +4038,86 @@ var PRAVO_SMS_HOVER_INVERT = true; // при наведении: белый фо
     document.head.appendChild(s);
 })();
 
+// ── Новый чат Хасла: кнопки - SVG-иконки в .chat-message__actions ─────────────
+// Иконки с номером 4 там нет и текста у кнопки нет, поэтому наша кнопка получалась пустой (невидимой).
+// Берём родную иконку «сообщение» (тип 1), а фон и подпись дорисовываем стилями.
+// Ширину текста чат считает заранее (по 2.23vh на кнопку) и про подпись не знает, поэтому добавляем
+// запасные кнопки-пустышки и прячем их: чат резервирует под нашу кнопку нужное место.
+var PRAVO_SMS_NEW_ICON = 1;          // 1 = «Написать сообщение» (ACTION_ICONS нового чата)
+var PRAVO_SMS_NEW_COLOR = '#1AAE39'; // зелёный, как у родной кнопки сообщения
+var _pravoSmsNewSlots = {};          // номер телефона -> сколько кнопок добавили в сообщение
+
+function _pravoSmsChat() {
+    try { var h = window.getInterface('Hud'); return (h && h.$refs && h.$refs.chat) || null; } catch (e) { return null; }
+}
+function _pravoSmsIsNewChat(chat) { return !!chat && typeof chat.parseMessage === 'function'; }
+function _pravoSmsFontVh(chat) {
+    return (chat && (+chat.MESSAGE_FONT_SIZE_VH || +chat.DEFAULT_FONT_SIZE * (+chat.fontSize || 1))) || 2;
+}
+function _pravoSmsTags(number) {
+    var chat = _pravoSmsChat(), icon = PRAVO_SMS_ICON, n = 1, out = '';
+    if (_pravoSmsIsNewChat(chat)) {
+        icon = PRAVO_SMS_NEW_ICON;
+        n = Math.max(2, Math.min(8, Math.ceil(_pravoSmsFontVh(chat) * 5.9 / 2.23)));
+        _pravoSmsNewSlots[number] = n;
+    }
+    for (var i = 0; i < n; i++) out += '{btn:' + icon + ':' + PRAVO_SMS_ACTION + ':' + number + '}';
+    return out;
+}
+// Наши кнопки всегда последние в сообщении: первую показываем как «Ответ», остальные прячем
+function _pravoMarkNewSmsBtns(scope) {
+    try {
+        var rows = [].slice.call(scope.querySelectorAll('.chat-message'));
+        var own = scope.closest ? scope.closest('.chat-message') : null;
+        if (own) rows.push(own);
+        rows.forEach(function (row) {
+            var acts = row.querySelectorAll('.chat-message__action');
+            if (!acts.length) return;
+            var m = String(row.textContent || '').replace(/\s+/g, '').match(/SMS:.*Отправитель:.*\[т\.(\d+)\]/);
+            if (!m) return;
+            var n = _pravoSmsNewSlots[m[1]];
+            if (!n || acts.length < n) return;
+            var first = acts.length - n;
+            row.classList.add('pravo-sms-msg');
+            acts[first].classList.add('pravo-sms-btn');
+            acts[first].classList.add('pravo-sms-new');
+            for (var i = first + 1; i < acts.length; i++) acts[i].classList.add('pravo-sms-slot');
+        });
+    } catch (e) {}
+}
+(function _pravoSmsNewStyle() {
+    var id = 'pravo-sms-new-css';
+    if (document.getElementById(id)) return;
+    var btn = '.chat-message .chat-message__action.pravo-sms-new';
+    var opt = '.pravo-sms-menu.pravo-sms-menu--new .pravo-sms-opt';
+    var chip = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;cursor:pointer;white-space:nowrap;' +
+        'background:rgba(12,10,6,.65);color:#eeeee6;border-radius:.4em!important;padding:.15em .55em!important;line-height:1.35!important;' +
+        'font-family:"Open Sans",var(--fallback-font),sans-serif;font-weight:700;user-select:none;-webkit-user-select:none;';
+    var on = 'background:' + PRAVO_SMS_NEW_COLOR + '!important;color:#fff!important;';
+    var s = document.createElement('style');
+    s.id = id;
+    s.textContent =
+        '.chat-message.pravo-sms-msg{flex-wrap:wrap;}' +
+        '.chat-message .chat-message__action.pravo-sms-slot{display:none!important;}' +
+        btn + '{' + chip + 'flex-direction:row;opacity:1;margin:0 0 0 .4em;font-size:.8em;}' +
+        btn + ' .chat-action__icon{width:1.1em!important;height:1.1em!important;margin-right:.35em;color:' + PRAVO_SMS_NEW_COLOR + '!important;}' +
+        btn + '::after{content:"' + PRAVO_SMS_LABEL + '";}' +
+        btn + '.pravo-sms-btn--open::after{content:"' + PRAVO_SMS_LABEL_CLOSE + '";}' +
+        btn + ':hover,' + btn + '.pravo-sms-btn--open{' + on + '}' +
+        btn + ':hover .chat-action__icon,' + btn + '.pravo-sms-btn--open .chat-action__icon{color:#fff!important;}' +
+        '.pravo-sms-menu.pravo-sms-menu--new{padding:.25em 0 .35em;}' +
+        opt + '{' + chip + 'height:auto!important;min-width:0!important;font-size:1em!important;margin:0 .45em 0 0;text-shadow:0 .09vh .19vh #0d0d17;}' +
+        opt + ':hover{' + on + '}' +
+        '.chat-message.pravo-sms-row--new-active{background:rgba(238,238,230,.1);border-radius:.6vh;}';
+    document.head.appendChild(s);
+    
+})();
+
 // Помечаем кнопки SMS в чате: у них нет иконки (id PRAVO_SMS_ICON не существует) и рядом текст «SMS:»
 function _pravoMarkSmsBtns(root) {
     try {
         var scope = (root && root.querySelectorAll) ? root : document;
+        _pravoMarkNewSmsBtns(scope);
         var imgs = scope.querySelectorAll('.chat-message-content__action-image');
         var mobile = !!(window.App && window.App.isMobile);
         for (var i = 0; i < imgs.length; i++) {
@@ -4086,6 +4162,7 @@ function _pravoSmsCollapse(menu) {
         if (menu._pravoRow && menu._pravoRow.classList) {
             var r = menu._pravoRow;
             r.classList.remove('pravo-sms-row--active');
+            r.classList.remove('pravo-sms-row--new-active');
             r.classList.remove('pravo-sms-row--nowrap');
             r.style.width = r.style.boxSizing = r.style.paddingLeft = r.style.paddingRight = '';
             r.style.flexGrow = r.style.flexShrink = r.style.alignSelf = '';
@@ -4186,6 +4263,11 @@ function _pravoSmsExpand(btn, number) {
         var menu = document.createElement('div');
         menu.className = 'pravo-sms-menu';
         menu._pravoBtn = btn;
+        var isNew = btn.classList.contains('pravo-sms-new');
+        if (isNew) {
+            menu.classList.add('pravo-sms-menu--new');
+            menu.style.fontSize = (_pravoSmsFontVh(_pravoSmsChat()) * 0.8).toFixed(2) + 'vh';
+        }
         var opts = [
             { label: PRAVO_SMS_LABEL_PLACE, text: function () { return PRAVO_SMS_TEXT; } },
             { label: PRAVO_SMS_LABEL_PRICE, text: _pravoSmsPriceText }
@@ -4207,10 +4289,18 @@ function _pravoSmsExpand(btn, number) {
         var row = _pravoSmsRow(btn);
         if (row && row.parentNode) {
             row.parentNode.insertBefore(menu, row.nextSibling); // отдельной строкой под сообщением
-            row.classList.add('pravo-sms-row--active');        // контур вокруг «своего» сообщения + строки кнопок
-            menu.classList.add('pravo-sms-menu--attached');
             menu._pravoRow = row;
-            _pravoSmsFit(row, menu, btn);
+            if (isNew) {
+                row.classList.add('pravo-sms-row--new-active');
+                var ch = _pravoSmsChat();   // меню под последним сообщением уходит за край - докручиваем чат
+                if (!menu.parentNode.nextElementSibling && ch && ch.$refs && ch.$refs.scrolling) {
+                    setTimeout(function () { try { ch.$refs.scrolling.scrollToBottom(); } catch (_) {} }, 50);
+                }
+            } else {
+                row.classList.add('pravo-sms-row--active');        // контур вокруг «своего» сообщения + строки кнопок
+                menu.classList.add('pravo-sms-menu--attached');
+                _pravoSmsFit(row, menu, btn);
+            }
         } else btn.parentNode.appendChild(menu);
         btn._pravoMenu = menu;
         if (PRAVO_SMS_MENU_TIMEOUT > 0) menu._pravoTimer = setTimeout(function () { _pravoSmsCollapse(menu); }, PRAVO_SMS_MENU_TIMEOUT);
@@ -4235,10 +4325,10 @@ function _pravoAddSmsButton(message) {
     try {
         if (!PRAVO_SMS_BTN_ENABLED || typeof message !== 'string') return message;
         if (!_isLicensorRank()) return message;
-        if (message.indexOf('{btn:') !== -1) return message; // уже есть кнопка
+        if (message.indexOf(':' + PRAVO_SMS_ACTION + ':') !== -1) return message; // наша кнопка уже есть (чужие не мешают)
         var m = message.match(PRAVO_SMS_RE);
         if (!m) return message;
-        return message + ' {btn:' + PRAVO_SMS_ICON + ':' + PRAVO_SMS_ACTION + ':' + m[1] + '}';
+        return message + ' ' + _pravoSmsTags(m[1]);
     } catch (e) { return message; }
 }
 
