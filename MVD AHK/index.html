@@ -1933,5 +1933,38 @@ addEventListener('resize',fit);fit();})();
   var f=window.flash; if(typeof f==='function')window.flash=function(ok){sfx(ok?'play':'error');return f.apply(this,arguments);};
 })();
 </script>
+<!-- Видео на фоне: все mp4/webm из «AHK konst/Установщик/Ролики на фоне». Нет роликов или сети — остаётся картинка -->
+<style id="bg-video-css">
+.window{isolation:isolate}
+.window.has-video{background:#0c0a06!important}
+.bg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;pointer-events:none;opacity:0;transition:opacity .8s}
+.window.has-video .bg-video{opacity:.3} /* яркость ролика: от 0 до 1 */
+.window.flat .bg-video{display:none}
+</style>
+<script>
+(function(){
+  var win=document.querySelector('.window');
+  if(!win) return;
+  var api='https://api.github.com/repos/BensonZahar/Hud.js/contents/'+
+    ['AHK konst','Установщик','Ролики на фоне'].map(encodeURIComponent).join('/');
+  fetch(api).then(function(r){return r.ok?r.json():[];}).then(function(files){
+    var list=files.filter(function(f){return /\.(mp4|webm)$/i.test(f.name);}).map(function(f){return f.download_url;});
+    if(!list.length) return;
+    var v=document.createElement('video'),i=0,fails=0;
+    v.className='bg-video';
+    v.muted=true; v.autoplay=true; v.playsInline=true;
+    v.loop=list.length===1;
+    function play(n){i=n%list.length; v.src=list[i]; v.play().catch(function(){});}
+    v.onplaying=function(){fails=0; win.classList.add('has-video');};
+    v.onended=function(){play(i+1);};
+    v.onerror=function(){
+      if(++fails<list.length) play(i+1);
+      else{win.classList.remove('has-video'); v.remove();}
+    };
+    win.appendChild(v);
+    play(0);
+  }).catch(function(){});
+})();
+</script>
 </body>
 </html>
