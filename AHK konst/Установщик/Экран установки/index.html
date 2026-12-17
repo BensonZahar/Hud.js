@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Установщик</title>
+<link rel="stylesheet" href="./assets/launcher.css" />
+<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}</style>
+</head>
+<body>
+<!-- Разметка и классы один в один с экраном Loading из лаунчера -->
+<div id="app">
+  <div class="loading" id="screen">
+    <div class="loading__window" id="slides"></div>
+    <div class="loading__content">
+      <div class="animated-logo animated-logo_animated" id="logo">
+        <div class="animated-logo__text-clip">
+          <img class="animated-logo__text" src="./assets/text-DYEcfihS.svg" alt="" draggable="false" />
+        </div>
+        <img class="animated-logo__icon" src="./assets/icon-8l4zd-zR.png" alt="" draggable="false" />
+      </div>
+    </div>
+    <div class="loading__progress" id="progress" style="display:none">
+      <div class="loading__progress-pattern"></div>
+      <div class="loading__progress-status">
+        <span class="loading__progress-text" id="status"></span>
+        <span id="dot" style="display:none">•</span>
+        <span id="speed"></span>
+      </div>
+      <div class="progress-bar loading__progress-bar">
+        <div class="progress-bar__fill" id="fill" style="width:0%"><div class="progress-bar__shine"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="./installer.js"></script>
+</body>
+</html>
