@@ -731,7 +731,28 @@ function _gangMenuItems() {
     if (_isMobileClient()) {
         items.push({ id: 'autovin', name: 'Авто перебив VIN | ' + _gangState(autoVin.enabled) });
     }
+    // Тест машины по ID — только ПК (UE4SS-мод TestCar)
+    if (!_isMobileClient()) {
+        items.push({ id: 'testcar', name: 'Тест машина рядом | ' + (_testCarId === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _testCarId) });
+    }
     return items;
+}
+
+var _testCarId = null;
+var GANG_CAR_ID = 678;
+
+function _gangAskCar() {
+    _gangMenuOpen = true;
+    window.addDialogInQueue('[' + GANG_CAR_ID + ',1,"Тест машина рядом","","Показать","Отмена",0,0]',
+        'Введите серверный ID машины (не модель).<n>0 — убрать полоску.', 0);
+}
+
+function _gangSetCar(text) {
+    var s = String(text || '').trim();
+    if (!/^\d+$/.test(s)) { _gangNote('~r~Нужен ID числом'); return; }
+    var id = parseInt(s, 10);
+    _testCarId = id === 0 ? null : id;
+    window.sendChatInput('/tcar ' + (id === 0 ? 'off' : id));
 }
 
 function _gangShowPage(page) {
@@ -758,6 +779,7 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autof') setAutoF(!autoF.enabled);
     else if (it.id === 'autoffast') setAutoFFast(!autoFFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
+    else if (it.id === 'testcar') { setTimeout(_gangAskCar, 50); return; }
 
     var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : _gangPage;
     setTimeout(function () { _gangShowPage(next); }, 50);
@@ -766,7 +788,14 @@ function _gangMenuSelect(index) {
 // Перехват ответа диалога — серверу он не нужен (диалог наш)
 function _gangDialogIntercept(args) {
     if (!args || args[0] !== 'OnDialogResponse') return false;
-    if (!_gangMenuOpen || parseInt(args[1], 10) !== GANG_MENU_ID) return false;
+    if (!_gangMenuOpen) return false;
+    if (parseInt(args[1], 10) === GANG_CAR_ID) {
+        _gangMenuOpen = false;
+        if (parseInt(args[2], 10) === 1) _gangSetCar(args[4]);
+        else setTimeout(showGangMenu, 50);
+        return true;
+    }
+    if (parseInt(args[1], 10) !== GANG_MENU_ID) return false;
     _gangMenuOpen = false;
     var button = parseInt(args[2], 10);
     if (button === 1) _gangMenuSelect(parseInt(args[3], 10));
