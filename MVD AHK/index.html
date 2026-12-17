@@ -1947,8 +1947,12 @@ addEventListener('resize',fit);fit();})();
   if(!win) return;
   var api='https://api.github.com/repos/BensonZahar/Hud.js/contents/'+
     ['AHK konst','Установщик','Ролики на фоне'].map(encodeURIComponent).join('/');
-  fetch(api).then(function(r){return r.ok?r.json():[];}).then(function(files){
-    var list=files.filter(function(f){return /\.(mp4|webm)$/i.test(f.name);}).map(function(f){return f.download_url;});
+  // Запасной ролик: если GitHub API не отвечает (лимит 60 запросов в час с одного IP), берём его напрямую
+  var spare='https://raw.githubusercontent.com/BensonZahar/Hud.js/main/'+
+    ['AHK konst','Установщик','Ролики на фоне','winter_bg.mp4'].map(encodeURIComponent).join('/');
+  fetch(api).then(function(r){if(!r.ok) throw new Error(r.status); return r.json();}).then(function(files){
+    return files.filter(function(f){return /\.(mp4|webm)$/i.test(f.name);}).map(function(f){return f.download_url;});
+  }).catch(function(){return [spare];}).then(function(list){
     if(!list.length) return;
     var v=document.createElement('video'),i=0,fails=0;
     v.className='bg-video';
@@ -1963,7 +1967,7 @@ addEventListener('resize',fit);fit();})();
     };
     win.appendChild(v);
     play(0);
-  }).catch(function(){});
+  });
 })();
 </script>
 </body>
