@@ -3096,6 +3096,9 @@ class InstallerAPI:
     def minimize_app(self):
         if self._window: self._window.minimize()
 
+    def toggle_fullscreen_app(self):
+        if self._window: self._window.toggle_fullscreen()
+
     def open_url(self, url):
         import webbrowser
         webbrowser.open(url)
@@ -3123,9 +3126,17 @@ def main():
     html_tmp = fetch_html()
     url = f"file:///{html_tmp.replace(os.sep, '/')}"
     api = InstallerAPI()
+    # размер окна по формуле Hassle Launcher: 944x594, на больших экранах крупнее
+    k = 1.0
+    try:
+        scr = webview.screens[0]
+        k = min(max(1.0, (scr.width + scr.height) / 3000), (scr.width - 32) / 944, (scr.height - 80) / 594)
+    except Exception:
+        pass
+    win_w, win_h = int(944 * k), int(594 * k)
     w = webview.create_window(
         title="AHK Installer", url=url, js_api=api,
-        width=860, height=640, resizable=False,
+        width=win_w, height=win_h, resizable=False,
         frameless=True, easy_drag=True,
         background_color="#111114", confirm_close=False,
     )

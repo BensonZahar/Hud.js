@@ -69,16 +69,24 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .sidebar button svg{width:2.3vh;height:2.3vh;background:none}.sidebar button svg path{fill:#eeeee699;transition:fill .4s}.sidebar button:hover svg path{fill:#eeeee6}
 .sidebar [data-tip]::after{left:calc(100% - .6vh);background:#2b2925;padding:1vh;border-radius:.5vh;font-size:max(11px,1.4vh)}
 .sb-sep{width:2vh;margin:1.2vh auto}
+.win-controls{top:2vh!important;right:2vh!important;gap:1.3vh!important}
+.win-controls .win-btn{width:3.4vh;height:3.4vh;min-width:20px;min-height:20px;padding:0;border:0;border-radius:.7vh;background:transparent;display:grid;place-items:center;opacity:1}
+.win-controls .win-btn:hover{background:#ffffff1a}.win-controls .win-close:hover{background:#e25544}
+.win-controls svg{width:2.7vh;height:2.7vh;min-width:16px;min-height:16px;fill:#eeeee6;stroke:none;opacity:.6}
+.win-controls .win-btn:hover svg{opacity:1}
 </style>
 </head>
 <body>
 <div class="window">
   <div class="win-controls">
-    <button class="win-btn win-minimize" onclick="(window.pywebview&&pywebview.api&&pywebview.api.minimize_app)?pywebview.api.minimize_app():null" title="Свернуть">
-      <svg viewBox="0 0 10 10"><line x1="1.5" y1="5" x2="8.5" y2="5"/></svg>
+    <button class="win-btn win-minimize" onclick="window.pywebview&&pywebview.api&&pywebview.api.minimize_app()" title="Свернуть">
+      <svg viewBox="0 0 16 16"><path d="M4.67 8.67a.67.67 0 0 1 0-1.34h6.66a.67.67 0 0 1 0 1.34z"/></svg>
+    </button>
+    <button class="win-btn win-max" onclick="window.pywebview&&pywebview.api&&pywebview.api.toggle_fullscreen_app()" title="Развернуть">
+      <svg viewBox="0 0 16 16"><path d="M9 3.3h3.7v3.7h-1.4V5.65L9.5 7.45l-.95-.95 1.8-1.8H9zM3.3 9h1.4v1.35l1.8-1.8.95.95-1.8 1.8H7v1.4H3.3z"/></svg>
     </button>
     <button class="win-btn win-close" onclick="window.pywebview&&pywebview.api?pywebview.api.close_app():window.close()" title="Закрыть">
-      <svg viewBox="0 0 10 10"><line x1="2" y1="2" x2="8" y2="8"/><line x1="8" y1="2" x2="2" y2="8"/></svg>
+      <svg viewBox="0 0 16 16"><path d="M3.8 3.8a.66.66 0 0 1 .93 0L8 7.07l3.27-3.27a.66.66 0 0 1 .93.93L8.93 8l3.27 3.27a.66.66 0 0 1-.93.93L8 8.93 4.73 12.2a.66.66 0 0 1-.93-.93L7.07 8 3.8 4.73a.66.66 0 0 1 0-.93z"/></svg>
     </button>
   </div>
 
@@ -1666,5 +1674,10 @@ function _setHassleStatus(elId, text, cls){
 })();
 </script>
 <script>document.querySelector('.sidebar button svg').outerHTML='<svg viewBox="0 0 12 12"><path d="M0.824675 5.37445C4.04482 4.10433 6.19211 3.26698 7.26647 2.86245C10.3341 1.70737 10.9715 1.50671 11.387 1.50007C11.4783 1.49862 11.6826 1.51913 11.815 1.61636C12.0113 1.76058 12.0124 2.07362 11.9906 2.28081C11.8244 3.86206 11.1051 7.69929 10.7392 9.47031C10.5843 10.2197 10.2794 10.471 9.98427 10.4955C9.34282 10.549 8.85572 10.1118 8.23442 9.74308C7.26224 9.16613 6.713 8.80698 5.7693 8.24402C4.67871 7.59339 5.3857 7.23581 6.00722 6.6514C6.16989 6.49847 8.99617 4.17116 9.05088 3.96003C9.05774 3.93362 9.06409 3.83519 8.99949 3.78323C8.9349 3.73128 8.83958 3.74902 8.7708 3.76316C8.67329 3.78319 7.12019 4.71253 4.11152 6.55112C3.67067 6.82519 3.27138 6.9587 2.91363 6.95171C2.51921 6.94402 1.76057 6.74984 1.19657 6.58386C0.504814 6.3803 -0.0449865 6.27265 0.00290848 5.92694C0.0278484 5.74683 0.301756 5.56269 0.824675 5.37445Z"/></svg>';</script>
+<script>
+// как в лаунчере: при разворачивании содержимое растёт вместе с окном
+(function(){function fit(){document.querySelector('.main').style.zoom=Math.max(1,Math.min(innerWidth/944,innerHeight/594));}
+addEventListener('resize',fit);fit();})();
+</script>
 </body>
 </html>
