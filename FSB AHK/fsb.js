@@ -5549,12 +5549,13 @@ function _injectStyles() {
         '  animation:none !important;',
         '}',
 
-        '.modal__title{',
+        '.dialog-surface.window .dialog__header{',
+        '  align-self:stretch;',
         '  user-select:none !important;',
         '  cursor:grab;',
         '}',
 
-        '.modal__title:active{',
+        '.dialog-surface.window .dialog__header:active{',
         '  cursor:grabbing;',
         '}'
     ].join('\n');
@@ -5698,7 +5699,7 @@ function showCursor() {
 // ── DOM-хелперы ───────────────────────────────────────────────────────────
 function _getRoots() {
     var roots = [];
-    var wrappers = document.querySelectorAll('.modal-container-wrapper');
+    var wrappers = document.querySelectorAll('.dialog-surface.window');
 
     Array.prototype.forEach.call(wrappers, function (w) {
         if (!w.isConnected) return;
@@ -5713,7 +5714,7 @@ function _getRoots() {
 }
 
 function _getActiveWrapper() {
-    var all = Array.prototype.slice.call(document.querySelectorAll('.modal-container-wrapper'));
+    var all = Array.prototype.slice.call(document.querySelectorAll('.dialog-surface.window'));
     var i, w;
 
     // Сначала ищем живой wrapper, который не находится в leave-анимации
@@ -5721,8 +5722,8 @@ function _getActiveWrapper() {
         w = all[i];
         if (!w.isConnected) continue;
         if (!w.closest || !w.closest('.window')) continue;
-        if (String(w.className || '').indexOf('leave-active') !== -1) continue;
-        if (w.querySelector('.modal__title')) return w;
+        if (w.closest('.dialog-window-leave-active')) continue;
+        if (w.querySelector('.dialog__header')) return w;
     }
 
     // Fallback: любой живой Window-wrapper
@@ -5730,7 +5731,7 @@ function _getActiveWrapper() {
         w = all[i];
         if (!w.isConnected) continue;
         if (!w.closest || !w.closest('.window')) continue;
-        if (w.querySelector('.modal__title')) return w;
+        if (w.querySelector('.dialog__header')) return w;
     }
 
     return null;
@@ -5850,15 +5851,15 @@ function _onMouseDown(e) {
     var target = e.target;
     if (!target || !target.closest) return;
 
-    var title = target.closest('.modal__title');
+    var title = target.closest('.dialog__header');
     if (!title) return;
 
-    var wrapper = title.closest('.modal-container-wrapper');
+    var wrapper = title.closest('.dialog-surface.window');
     if (!wrapper || !wrapper.isConnected) return;
     if (!wrapper.closest('.window')) return;
 
     // Не трогаем старый диалог, который уходит через transition
-    if (String(wrapper.className || '').indexOf('leave-active') !== -1) return;
+    if (wrapper.closest('.dialog-window-leave-active')) return;
 
     _ensureAbsolute(wrapper);
 

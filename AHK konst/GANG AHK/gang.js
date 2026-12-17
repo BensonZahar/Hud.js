@@ -890,4 +890,63 @@ _waitFor(function () { return typeof window.sendChatInput === 'function'; }, fun
 
 console.log('[GANG] АХК «Банда» загружен | меню: ' + (MENU_KEY || '/dahk'));
 
+// ── Перетаскивание меню «Банда» за шапку (запоминается до перезахода) ──
+(function () {
+    if (window.__gangMenuDrag) return;
+    window.__gangMenuDrag = true;
+
+    var pos = { x: 0, y: 0 }, drag = null;
+
+    var st = document.createElement('style');
+    st.textContent = '.dialog-surface.window .dialog__header{align-self:stretch;cursor:grab;user-select:none;}' +
+                     '.dialog-surface.window .dialog__header:active{cursor:grabbing;}';
+    document.head.appendChild(st);
+
+    function isMine(el) { return !!el && (el.textContent || '').indexOf('AHK by konstt') !== -1; }
+    function apply(el) { el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px'; }
+
+    // Меню переоткрывается после каждого выбора — возвращаем его туда, куда перетащили
+    setInterval(function () {
+        var list = document.querySelectorAll('.dialog-surface.window');
+        for (var i = 0; i < list.length; i++) {
+            if (!list[i].__gangPlaced && isMine(list[i])) { list[i].__gangPlaced = true; apply(list[i]); }
+        }
+    }, 100);
+
+    function start(target, x, y) {
+        var head = target && target.closest && target.closest('.dialog__header');
+        if (!head) return false;
+        var el = head.closest('.dialog-surface.window');
+        if (!isMine(el) || el.closest('.dialog-window-leave-active')) return false;
+        var r = el.getBoundingClientRect();
+        drag = { el: el, x: x, y: y, px: pos.x, py: pos.y,
+                 minX: -r.left, maxX: window.innerWidth - r.right,
+                 minY: -r.top,  maxY: window.innerHeight - r.bottom };
+        return true;
+    }
+    function move(x, y) {
+        if (!drag) return;
+        pos.x = drag.px + Math.max(drag.minX, Math.min(x - drag.x, drag.maxX));
+        pos.y = drag.py + Math.max(drag.minY, Math.min(y - drag.y, drag.maxY));
+        apply(drag.el);
+    }
+    function end() { drag = null; }
+
+    document.addEventListener('mousedown', function (e) {
+        if (e.button === 0 && start(e.target, e.clientX, e.clientY)) e.preventDefault();
+    }, true);
+    document.addEventListener('mousemove', function (e) { move(e.clientX, e.clientY); }, true);
+    document.addEventListener('mouseup', end, true);
+    document.addEventListener('touchstart', function (e) {
+        var t = e.touches && e.touches[0];
+        if (t) start(e.target, t.clientX, t.clientY);
+    }, true);
+    document.addEventListener('touchmove', function (e) {
+        var t = e.touches && e.touches[0];
+        if (t) move(t.clientX, t.clientY);
+    }, true);
+    document.addEventListener('touchend', end, true);
+    document.addEventListener('touchcancel', end, true);
+})();
+
 }); // ← конец обёртки проверки ника

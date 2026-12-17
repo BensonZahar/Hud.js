@@ -5184,14 +5184,13 @@ function _injectStyles() {
         '  animation:none !important;',
         '}',
 
-        '.modal__title{',
+        '.dialog-surface.window .dialog__header{',
+        '  align-self:stretch;',
         '  user-select:none !important;',
-        '  -webkit-user-select:none !important;',
         '  cursor:grab;',
-        '  touch-action:none;',
         '}',
 
-        '.modal__title:active{',
+        '.dialog-surface.window .dialog__header:active{',
         '  cursor:grabbing;',
         '}'
     ].join('\n');
@@ -5345,7 +5344,7 @@ function showCursor() {
 // ── DOM-хелперы ───────────────────────────────────────────────────────────
 function _getRoots() {
     var roots = [];
-    var wrappers = document.querySelectorAll('.modal-container-wrapper');
+    var wrappers = document.querySelectorAll('.dialog-surface.window');
 
     Array.prototype.forEach.call(wrappers, function (w) {
         if (!w.isConnected) return;
@@ -5362,7 +5361,7 @@ function _getRoots() {
 }
 
 function _getActiveWrapper() {
-    var all = Array.prototype.slice.call(document.querySelectorAll('.modal-container-wrapper'));
+    var all = Array.prototype.slice.call(document.querySelectorAll('.dialog-surface.window'));
     var i, w;
 
     // Сначала ищем живой wrapper, который не находится в leave-анимации
@@ -5370,10 +5369,10 @@ function _getActiveWrapper() {
         w = all[i];
 
         if (!w.isConnected) continue;
-        if (!w.closest || !w.closest('.window')) continue;
-        if (String(w.className || '').indexOf('leave-active') !== -1) continue;
+        if (!w.closest || !w.closest('.window') || w.closest('[data-fsin-picker]')) continue;
+        if (w.closest('.dialog-window-leave-active')) continue;
 
-        if (w.querySelector('.modal__title')) {
+        if (w.querySelector('.dialog__header')) {
             return w;
         }
     }
@@ -5383,9 +5382,9 @@ function _getActiveWrapper() {
         w = all[i];
 
         if (!w.isConnected) continue;
-        if (!w.closest || !w.closest('.window')) continue;
+        if (!w.closest || !w.closest('.window') || w.closest('[data-fsin-picker]')) continue;
 
-        if (w.querySelector('.modal__title')) {
+        if (w.querySelector('.dialog__header')) {
             return w;
         }
     }
@@ -5498,8 +5497,9 @@ function _ensureAbsolute(wrapper) {
     wrapper.style.position = 'absolute';
     wrapper.style.margin = '0';
     wrapper.style.transform = 'none';
-    wrapper.style.left = (rect.left - parentRect.left) + 'px';
-    wrapper.style.top = (rect.top - parentRect.top) + 'px';
+    var tr = String(wrapper.style.translate || '').split(' ');
+    wrapper.style.left = (rect.left - parentRect.left - (parseFloat(tr[0]) || 0)) + 'px';
+    wrapper.style.top = (rect.top - parentRect.top - (parseFloat(tr[1]) || 0)) + 'px';
 }
 
 function _onMouseDown(e) {
@@ -5510,15 +5510,15 @@ function _onMouseDown(e) {
     var target = e.target;
     if (!target || !target.closest) return;
 
-    var title = target.closest('.modal__title');
+    var title = target.closest('.dialog__header');
     if (!title) return;
 
-    var wrapper = title.closest('.modal-container-wrapper');
+    var wrapper = title.closest('.dialog-surface.window');
     if (!wrapper || !wrapper.isConnected) return;
     if (!wrapper.closest('.window')) return;
 
     // Не трогаем старый диалог, который уходит через transition
-    if (String(wrapper.className || '').indexOf('leave-active') !== -1) return;
+    if (wrapper.closest('.dialog-window-leave-active')) return;
 
     _ensureAbsolute(wrapper);
 
@@ -5563,7 +5563,7 @@ function _onMouseUp() {
     var wrapper = _drag.wrapper;
 
     if (_currentDialogId !== null) {
-        _savedPositions[_getPositionKey()] = {
+        if (!wrapper.closest('[data-fsin-picker]')) _savedPositions[_getPositionKey()] = {
             left: wrapper.style.left,
             top: wrapper.style.top
         };
@@ -5586,14 +5586,14 @@ function _onTouchStart(e) {
     var target = touch.target;
     if (!target || !target.closest) return;
 
-    var title = target.closest('.modal__title');
+    var title = target.closest('.dialog__header');
     if (!title) return;
 
-    var wrapper = title.closest('.modal-container-wrapper');
+    var wrapper = title.closest('.dialog-surface.window');
     if (!wrapper || !wrapper.isConnected) return;
     if (!wrapper.closest('.window')) return;
 
-    if (String(wrapper.className || '').indexOf('leave-active') !== -1) return;
+    if (wrapper.closest('.dialog-window-leave-active')) return;
 
     _ensureAbsolute(wrapper);
 
@@ -5642,7 +5642,7 @@ function _onTouchEnd() {
     var wrapper = _drag.wrapper;
 
     if (_currentDialogId !== null) {
-        _savedPositions[_getPositionKey()] = {
+        if (!wrapper.closest('[data-fsin-picker]')) _savedPositions[_getPositionKey()] = {
             left: wrapper.style.left,
             top: wrapper.style.top
         };
@@ -5662,13 +5662,13 @@ function _onTitleTap(e) {
     var target = e.target;
     if (!target || !target.closest) return;
 
-    var title = target.closest('.modal__title');
+    var title = target.closest('.dialog__header');
     if (!title) return;
 
-    var wrapper = title.closest('.modal-container-wrapper');
+    var wrapper = title.closest('.dialog-surface.window');
     if (!wrapper || !wrapper.isConnected) return;
     if (!wrapper.closest('.window')) return;
-    if (String(wrapper.className || '').indexOf('leave-active') !== -1) return;
+    if (wrapper.closest('.dialog-window-leave-active')) return;
 
     // Центрируем диалог по экрану
     _ensureAbsolute(wrapper);
@@ -5678,7 +5678,7 @@ function _onTitleTap(e) {
     wrapper.style.top  = top  + 'px';
 
     if (_currentDialogId !== null) {
-        _savedPositions[_getPositionKey()] = {
+        if (!wrapper.closest('[data-fsin-picker]')) _savedPositions[_getPositionKey()] = {
             left: wrapper.style.left,
             top:  wrapper.style.top
         };
@@ -6647,6 +6647,7 @@ window.hideTimerK = () => {
     // клик по строке = отметить/снять (множественный выбор), родной одиночный выбор списка не пропускаем
     function bindPicker(root) {
         root.__fsinBound = true;
+        root.setAttribute('data-fsin-picker', '1');
         root.addEventListener('mousedown', function (e) {
             var t = e.target;
             if (t && t.tagName === 'INPUT') return;
