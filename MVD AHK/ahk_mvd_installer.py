@@ -30,7 +30,7 @@ requests.get = _counting_get
 # и функций для разработчиков игры.
 #
 # Доступ ограничен: установщик проверяет HWID по списку авторизованных
-# ключей (см. is_authorized/HWID_URL → installerEXE/hwid.json) — без HWID в этом списке
+# ключей (см. is_authorized/HWID_URL → AHK konst/Dostup v ustanovshik/hwid.json) — без HWID в этом списке
 # программа не пустит дальше. Если вы обычный игрок и не участвуете
 # в тестировании — вам этот установщик не нужен, ключа у вас всё равно
 # не будет.
@@ -54,8 +54,8 @@ GAME_UI_RAW   = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%2
 GAME_UI_FILES = ("Modal.css", "Window.css", "DialogTitle.css", "Button.css", "Button2.css", "ScrollableContainer.css")
 # Узор диалога (url(./...) в DialogTitle.css) и шрифты игры (@font-face в index.html). Необязательные: без них — без узора и с системным шрифтом.
 GAME_UI_ASSETS = ("dialog-pattern.png", "HassleOpenSans-SemiBold.ttf", "HassleOpenSans_Condensed-BoldItalic.ttf")
-# Список разрешённых HWID лежит на GitHub в папке installerEXE (рядом с adb.zip / repak.exe)
-HWID_URL      = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/installerEXE/hwid.json"
+# Список разрешённых HWID лежит на GitHub: AHK konst/Dostup v ustanovshik/hwid.json
+HWID_URL      = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/Dostup%20v%20ustanovshik/hwid.json"
 AHK_URL       = f"{GITHUB_RAW}/LoadAhk.js"
 
 FSB_RAW       = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/FSB%20AHK"
@@ -566,7 +566,7 @@ def _extract_hwids(data) -> set:
 
 
 def is_authorized(hwid: str) -> bool:
-    """Скачивает installerEXE/hwid.json и проверяет, есть ли в нём HWID этого ПК.
+    """Скачивает AHK konst/Dostup v ustanovshik/hwid.json и проверяет, есть ли в нём HWID этого ПК.
     True/False — результат проверки. Любая ошибка (сеть, HTTP, битый JSON) пробрасывается
     наверх: run_auth_with_ui повторит попытку, а после всех попыток покажет «Нет подключения»
     — то есть при сбое доступ НЕ выдаётся."""
