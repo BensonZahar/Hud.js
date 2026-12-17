@@ -663,27 +663,115 @@
 })();
 // ═══════════ КОНЕЦ AhkNotify ═══════════
 
+// ═══════════ AHK-ACCESS:BEGIN — единый список доступа (файл Dostup.txt) ═══════════
+// Ники живут в ОДНОМ месте — «AHK konst/Dostup v igre/Dostup.txt» (формат описан в шапке файла).
+// Этот блок одинаков во всех AHK (mvdF, fsin, pravo, fsb, gang, fkonst): первый запущенный
+// скрипт скачивает файл, остальные берут готовый window.AhkAccess и повторно не качают.
+// Не удалось скачать список (нет сети / GitHub лёг) → доступ закрыт, в игре покажется уведомление.
+if (!window.AhkAccess) {
+    (function () {
+        var REPO   = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/';
+        var FOLDER = 'AHK konst/Dostup v igre', FILE = 'Dostup.txt';
+        // Как и в Load*.js: Radmir CRMP (CEF) хочет одно кодирование пути (%20), Unreal-клиент (Gameface) —
+        // двойное (%2520). Пробуем по очереди, рабочий вариант запоминается в общем window.__ghEncVariant.
+        function urlFor(idx) {
+            var e = function (s) { return idx ? encodeURIComponent(encodeURIComponent(s)) : encodeURIComponent(s); };
+            return REPO + e(FOLDER) + '/' + e(FILE) + '?_=' + Date.now();
+        }
+        var ALL   = ['mvd', 'fsin', 'pravo', 'fsb', 'gang', 'fkonst']; // что значит «*» (int сюда НЕ входит)
+        var KNOWN = ALL.concat(['int']);
+        var table = null, failed = false, waiters = [];
+
+        // Текст списка → { ник: { mvd: true, fsin: true, ... } }
+        function parse(text) {
+            var t = Object.create(null), nicks = 0;
+            String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (raw, i) {
+                var line = raw.replace(/(#|\/\/).*$/, '').trim();
+                if (!line) return;
+                var m = line.match(/^([^\s:=,;]+)\s*[:=\s]\s*(.+)$/);
+                if (!m) {
+                    console.warn('[AhkAccess] строка ' + (i + 1) + ' не разобрана (нужно «Ник : где»): ' + raw);
+                    return;
+                }
+                var nick = m[1], set = Object.create(null), ok = 0;
+                m[2].toLowerCase().split(/[\s,;+]+/).filter(Boolean).forEach(function (s) {
+                    if (s === '*' || s === 'all' || s === 'все') {
+                        ALL.forEach(function (a) { set[a] = true; });
+                        ok++;
+                    } else if (KNOWN.indexOf(s) !== -1) {
+                        set[s] = true;
+                        ok++;
+                    } else {
+                        console.warn('[AhkAccess] строка ' + (i + 1) + ': неизвестный AHK «' + s +
+                                     '» (ник ' + nick + '). Допустимо: * ' + KNOWN.join(' '));
+                    }
+                });
+                if (!ok) return;
+                var prev = t[nick];                       // один ник в нескольких строках — доступы складываются
+                if (prev) { for (var k in set) prev[k] = true; } else { t[nick] = set; nicks++; }
+            });
+            return { table: t, nicks: nicks };
+        }
+
+        function flush() {
+            var w = waiters; waiters = [];
+            w.forEach(function (cb) { try { cb(failed); } catch (e) { console.error('[AhkAccess]', e); } });
+        }
+
+        function load(left, tried) {
+            var idx = (((window.__ghEncVariant | 0) + tried) % 2);
+            function retry(why) {
+                console.warn('[AhkAccess] не удалось скачать список (' + why + '), осталось попыток: ' + left);
+                if (left > 0) { setTimeout(function () { load(left - 1, tried + 1); }, 2000); return; }
+                console.error('[AhkAccess] список доступа недоступен — доступ закрыт.');
+                failed = true; table = Object.create(null); flush();
+            }
+            var x;
+            try {
+                x = new XMLHttpRequest();
+                x.open('GET', urlFor(idx), true);
+                x.timeout = 10000;
+            } catch (e) { retry('XHR: ' + e.message); return; }
+            x.onload = function () {
+                if (x.status < 200 || x.status >= 300) { retry('HTTP ' + x.status); return; }
+                window.__ghEncVariant = idx;
+                var r = parse(x.responseText);
+                table = r.table; failed = false;
+                console.log('[AhkAccess] список доступа загружен, ников: ' + r.nicks);
+                flush();
+            };
+            x.onerror   = function () { retry('сеть'); };
+            x.ontimeout = function () { retry('таймаут'); };
+            try { x.send(); } catch (e) { retry('XHR: ' + e.message); }
+        }
+
+        window.AhkAccess = {
+            // cb(failed) — вызовется, когда список скачан (или стало ясно, что не скачать)
+            whenReady: function (cb) { if (table) cb(failed); else waiters.push(cb); },
+            // есть ли у ника доступ к scope (mvd | fsin | pravo | fsb | gang | fkonst | int)
+            has: function (scope, nick) { return !!(table && nick && table[nick] && table[nick][scope]); }
+        };
+        load(5, 0);
+    })();
+}
+// ═══════════ AHK-ACCESS:END ═══════════
+
 const NICK_CHECK_ENABLED = true; // ← поменяй на true чтобы включить проверку
 
-const _ALLOWED_NICKS = [
-    "Deni_Unreal",
-    "Denis_Galievskiy",
-	"Fura_Morales",
-    "Sergey_Gaben",
-	"Steel_Soprano",
-	"Kiramo_Vultures",
-	"Sonya_Paradoxsi",
-	"Extreme_Emergency",
-	"Migera_Millionaire",
-	"Kostya_Winstone",
-	"Sergei_Burgers"
-];
+// Кто допущен — решает единый список «Dostup.txt» (папка «AHK konst/Dostup v igre»), а не этот файл.
+// Ключ этого AHK в списке:
+const AHK_SCOPE = 'pravo';
+function _accessCheck(nick, cb) {
+    window.AhkAccess.whenReady(function (failed) {
+        cb(window.AhkAccess.has(AHK_SCOPE, nick), failed);
+    });
+}
 
 // Показ уведомления о запрете доступа.
 // Приоритет: QuestsProgressInfo (HUD) → ZkmScreenNotification → чат.
-function _showAccessDenied(nick) {
+function _showAccessDenied(nick, loadFailed) {
     var title = "AHK — Доступ запрещён";
-    var text  = "Ник «" + nick + "» не в списке AHK. Обратитесь к создателю.";
+    var text  = loadFailed ? "Не удалось загрузить список доступа AHK. Проверьте интернет и перезайдите в игру." : "Ник «" + nick + "» не в списке AHK. Обратитесь к создателю.";
     var shown = false;
 
     function tryShow() {
@@ -775,11 +863,7 @@ function _showAccessDenied(nick) {
 
     var nick = getNick();
     if (nick) {
-        if (_ALLOWED_NICKS.indexOf(nick) !== -1) {
-            callback();
-        } else {
-            _showAccessDenied(nick);
-        }
+        _accessCheck(nick, function (ok, failed) { if (ok) callback(); else _showAccessDenied(nick, failed); });
         return;
     }
 
@@ -797,11 +881,7 @@ function _showAccessDenied(nick) {
         try { if (_unwatch) _unwatch(); } catch (e) {}
         _unwatch = null;
         if (_slow) { clearTimeout(_slow); _slow = null; }
-        if (_ALLOWED_NICKS.indexOf(n) !== -1) {
-            callback();
-        } else {
-            _showAccessDenied(n);
-        }
+        _accessCheck(n, function (ok, failed) { if (ok) callback(); else _showAccessDenied(n, failed); });
         return true;
     }
     (function _arm() {
@@ -6394,8 +6474,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   const STEP_DEBOUNCE_MS = 120;
 
   // Просмотрщик интерфейсов — дев-инструмент, доступ к нему выдан только одному конкретному аккаунту.
-  // Ники, которым разрешён /int. Добавь сюда свой игровой ник, если /int молчит.
-  const ALLOWED_NICKS = ["Deni_Unreal", "Zahar_Damidov", "Zahar_Loidov"];
+  // Кто допущен к /int — запись «int» в едином списке «Dostup.txt» (в «*» не входит).
 
   function getOwnNick() {
     try {
@@ -6406,7 +6485,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
   }
 
   function isAllowed() {
-    return ALLOWED_NICKS.indexOf(getOwnNick()) !== -1;
+    return !!(window.AhkAccess && window.AhkAccess.has('int', getOwnNick()));
   }
 
   let active = false;
@@ -6821,7 +6900,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
     // /int, и toggle(), и прямой вызов window.zkInterfaceViewer.start()
     // из консоли — на чужом аккаунте просмотрщик просто не запустится.
     if (!isAllowed()) {
-      console.log('[ZK-VIEW] Доступ запрещён: /int доступен только на аккаунте "' + ALLOWED_NICK + '" (текущий ник: ' + getOwnNick() + ').');
+      console.log('[ZK-VIEW] Доступ запрещён: нет записи «int» в Dostup.txt (текущий ник: ' + getOwnNick() + ').');
       try {
         var _sn = window.AhkNotify;
         if (_sn && typeof _sn.add === "function") {

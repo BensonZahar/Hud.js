@@ -1,0 +1,77 @@
+# ══════════════════════════════════════════════════════════════════════════
+#  ЕДИНЫЙ СПИСОК ДОСТУПА К AHK   (AHK konst/Dostup v igre/Dostup.txt)
+# ══════════════════════════════════════════════════════════════════════════
+#  Один ник — одна строка:        Ник_Игрока : где
+#
+#  «где» — одно или несколько значений через запятую или пробел:
+#
+#     *       все AHK (mvd, fsin, pravo, fsb, gang) + общий хелпер fkonst
+#     mvd     AHK МВД     (MVD AHK/mvdF.js)
+#     fsin    AHK ФСИН    (FSIN AHK/fsin.js)
+#     pravo   AHK ПРАВО   (PRAVO AHK/pravo.js)
+#     fsb     AHK ФСБ     (FSB AHK/fsb.js)
+#     gang    AHK Банда   (AHK konst/GANG AHK/gang.js)
+#     fkonst  только общий хелпер fkonst.js (/are, /are_s, стиль одежды и т.д.) —
+#             он нужен всем AHK, но выдаётся отдельно; «*» его включает
+#     int     команда /int (просмотрщик интерфейсов, дев-инструмент).
+#             В «*» НЕ входит — выдаётся только явной записью
+#
+#  Примеры:
+#     Ivan_Ivanov   : *                  # доступ ко всем AHK
+#     Petr_Petrov   : mvd                # только МВД
+#     Oleg_Olegov   : fsin, pravo        # ФСИН и ПРАВО
+#     Dev_Account   : *, int             # все AHK + /int
+#
+#  Правила:
+#   • всё после  #  — комментарий; пустые строки игнорируются
+#   • убрать доступ — удалить строку или поставить в начале  #
+#   • один ник можно писать в нескольких строках — доступы складываются
+#   • ник — ровно как в игре (регистр важен): Имя_Фамилия
+#   • опечатка в названии AHK или битая строка — такая запись игнорируется
+#     (доступа не даёт) и пишется в консоль игры: [AhkAccess] ...
+#   • изменения подхватываются при следующем запуске игры (GitHub кеширует
+#     файл до ~5 минут)
+#
+#  Включена ли проверка ников вообще — решает флаг NICK_CHECK_ENABLED в самом AHK.
+#  ⚠ В fsb.js сейчас NICK_CHECK_ENABLED = false: ФСБ доступен ВСЕМ, пока не
+#     поставить true. Тогда он начнёт слушаться этого списка (запись fsb / «*»).
+# ══════════════════════════════════════════════════════════════════════════
+
+# ── Все AHK ──────────────────────────────────────────────────────────────
+Deni_Unreal        : *, int
+Denis_Galievskiy   : *
+Fura_Morales       : *
+Sergey_Gaben       : *
+
+# ── Выборочный доступ ────────────────────────────────────────────────────
+Casper_Paradise    : mvd, fkonst
+Kenzo_Morales      : mvd, gang, fkonst
+Nikita_Sahar       : mvd, fsin, fkonst
+Nikita_Scaled      : mvd, gang, fkonst
+Danya_Legenda      : mvd, fkonst      # умка
+Andrey_Pulya       : mvd, fsin
+Twizzy_Nelson      : mvd, gang
+Steel_Soprano      : fsin, pravo
+Brus_Waen          : fsin, fkonst
+Aekas_Blesses      : fsin
+Kiramo_Vultures    : pravo, fkonst
+Sonya_Paradoxsi    : pravo, fkonst
+Extreme_Emergency  : pravo, fsb
+Migera_Millionaire : pravo
+Kostya_Winstone    : pravo
+Sergei_Burgers     : pravo, fkonst
+Extrim_Neverdie    : gang, fkonst
+Denis_Xmuriy       : gang, fkonst
+Night_Xmuriy       : gang      # кирилл
+Maxim_Vortex       : fkonst
+Sonya_Sqwrtick     : fkonst
+Danya_Legend       : fkonst
+Hardy_Blesses      : fkonst
+Zahar_Damidov      : fsb, int
+Fura_Loidov        : fsb
+Zahar_Loidov       : int
+
+# ── Отключены (были закомментированы в старых списках) ───────────────────
+# Angel_Stalin   : mvd, fkonst
+# Lonown_Legrand : mvd
+# Brus_Waen      : mvd
