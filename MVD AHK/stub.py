@@ -1,5 +1,6 @@
 # stub.py — компилируется в EXE, никогда не меняется
-import sys, os, time, base64
+import sys, os, time, base64, ctypes
+from ctypes import wintypes
 import requests
 
 # URL собран из частей + base64, чтобы не светиться прямой строкой в strings/дампе exe.
@@ -75,7 +76,60 @@ def _fatal(msg: str) -> None:
     sys.exit(1)
 
 
+# ── Один экземпляр: защита работает с самого запуска exe, ещё ДО загрузки кода ──
+# Тот же мьютекс и те же заголовки окон, что в ahk_mvd_installer.py (имя должно совпадать).
+_SINGLE_MUTEX_NAME = "Local\\AHK_KONST_Installer_SingleInstance"
+_single_mutex = None          # держим дескриптор до конца процесса
+
+
+def _acquire_single_instance() -> bool:
+    """True — мы первые (или проверку сделать не удалось); False — установщик уже запущен."""
+    global _single_mutex
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.CreateMutexW.restype = wintypes.HANDLE
+        handle = k32.CreateMutexW(None, False, _SINGLE_MUTEX_NAME)
+        if not handle:
+            return True
+        _single_mutex = handle
+        return ctypes.get_last_error() != 183     # 183 = ERROR_ALREADY_EXISTS
+    except Exception:
+        return True
+
+
+def _focus_existing_window() -> None:
+    """Разворачивает окно уже запущенного установщика, если оно уже на экране."""
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        titles = ("AHK Installer", "AHK Installer \u2014 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430")
+        found = []
+        proc_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, _lp):
+            if user32.IsWindowVisible(hwnd):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n:
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    if buf.value in titles:
+                        found.append(hwnd)
+            return True
+
+        user32.EnumWindows(proc_t(_cb), 0)
+        for hwnd in found:
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, 9)    # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
 def main():
+    if not _acquire_single_instance():
+        _focus_existing_window()
+        return
+
     # Этап 1: загрузка кода. Никогда не показываем str(e) пользователю —
     # исключения requests часто содержат сам URL в тексте.
     try:
@@ -100,6 +154,7 @@ def main():
             "__name__": "__main__",
             "__file__": "ahk_mvd_installer.py",
             "_ICON_PATH": icon_path,
+            "_SINGLE_INSTANCE_HELD": True,     # мьютекс уже взят этим процессом — установщик не проверяет второй раз
         }
         exec(compile(code, "ahk_mvd_installer.py", "exec"), namespace)
     except Exception:

@@ -3276,7 +3276,61 @@ def _boot(splash, hwid, state):
             splash.destroy()
 
 
+# ── Один экземпляр: как requestSingleInstanceLock у Hassle Launcher ──
+# Второй запуск тихо закрывается, а окно первого разворачивается и выходит на передний план.
+_SINGLE_MUTEX_NAME = 'Local\\AHK_KONST_Installer_SingleInstance'
+_single_mutex = None            # держим дескриптор до конца процесса — ОС освободит мьютекс сама
+
+
+def _acquire_single_instance() -> bool:
+    """True — мы первые (или проверку сделать не удалось); False — установщик уже запущен."""
+    global _single_mutex
+    if globals().get('_SINGLE_INSTANCE_HELD'):
+        return True                           # новый stub.exe уже взял мьютекс в этом же процессе
+    try:
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.CreateMutexW.restype = wintypes.HANDLE
+        handle = k32.CreateMutexW(None, False, _SINGLE_MUTEX_NAME)
+        if not handle:
+            return True                       # не получилось создать мьютекс — не мешаем запуску
+        _single_mutex = handle
+        return ctypes.get_last_error() != 183     # 183 = ERROR_ALREADY_EXISTS
+    except Exception:
+        return True
+
+
+def _focus_existing_window():
+    """Разворачивает окно уже запущенного установщика (карточка загрузки / «Нет доступа» / основное)."""
+    try:
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
+        titles = ('AHK Installer', _SPLASH_TITLE)
+        found = []
+        proc_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, _lp):
+            if user32.IsWindowVisible(hwnd):
+                n = user32.GetWindowTextLengthW(hwnd)
+                if n:
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    user32.GetWindowTextW(hwnd, buf, n + 1)
+                    if buf.value in titles:
+                        found.append(hwnd)
+            return True
+
+        user32.EnumWindows(proc_t(_cb), 0)
+        for hwnd in found:
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, 9)    # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
 def main():
+    if not _acquire_single_instance():
+        _focus_existing_window()
+        return
     hwid = get_hwid()
     state = {'handoff': False, 'closed': False, 'tmp_ui': None, 'error': None}
     splash_path = _write_temp_html(_splash_html())
