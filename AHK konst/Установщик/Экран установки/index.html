@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Установщик</title>
 <link rel="stylesheet" href="./assets/launcher.css" />
-<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}</style>
+<style>.ahk-logo{width:11vh;height:11vh;object-fit:contain;pointer-events:none;animation:ahk-logo-in .4s cubic-bezier(.16,1,.3,1) .05s both}@keyframes ahk-logo-in{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}</style>
 </head>
 <body>
 <!-- Разметка и классы один в один с экраном Loading из лаунчера -->
@@ -13,12 +13,8 @@
   <div class="loading" id="screen">
     <div class="loading__window" id="slides"></div>
     <div class="loading__content">
-      <div class="animated-logo animated-logo_animated" id="logo">
-        <div class="animated-logo__text-clip">
-          <img class="animated-logo__text" src="./assets/text-DYEcfihS.svg" alt="" draggable="false" />
-        </div>
-        <img class="animated-logo__icon" src="./assets/icon-8l4zd-zR.png" alt="" draggable="false" />
-      </div>
+      <!-- Только значок H, без надписи HASSLE II: установщик AHK не только под HASSLE 2 -->
+      <img class="ahk-logo" src="./assets/icon-8l4zd-zR.png" alt="" draggable="false" />
     </div>
     <div class="loading__progress" id="progress" style="display:none">
       <div class="loading__progress-pattern"></div>
