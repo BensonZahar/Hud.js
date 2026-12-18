@@ -48,7 +48,7 @@ Casper_Paradise    : mvd, fkonst
 Kenzo_Morales      : mvd, gang, fkonst
 Nikita_Sahar       : mvd, fsin, fkonst
 Nikita_Scaled      : mvd, gang, fkonst
-Danya_Legenda      : mvd, fkonst      # умка
+# Danya_Legenda      : mvd, fkonst      # умка
 Andrey_Pulya       : mvd, fsin
 Twizzy_Nelson      : mvd, gang
 Steel_Soprano      : fsin, pravo
