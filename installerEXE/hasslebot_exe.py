@@ -232,6 +232,7 @@ class MEmuHudManager:
         self._prog = 0.0
         self._run_errors = False
         self._minimized = False
+        self._was_minimized = False
 
         W, H = 1000, 620
         self.SIDE_W = 232
@@ -239,7 +240,7 @@ class MEmuHudManager:
         self.root.withdraw()  # окно скрыто, пока интерфейс не построен: иначе оно «собирается» на глазах
         self.root.title("HassleBot")
         self.root.resizable(False, False)
-        self.root.configure(fg_color=self.C["border"])
+        self.root.configure(fg_color=self.C["bg"])
         self.root.update_idletasks()
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
@@ -586,6 +587,14 @@ class MEmuHudManager:
         if self._minimized:                      # запасной путь сворачивания (не Windows)
             self._minimized = False
             self.root.after(20, self._restore_borderless)
+        if self._was_minimized:
+            # окно развернули: пока Tk перерисовывает виджеты — держим его прозрачным, потом плавно показываем
+            self._was_minimized = False
+            try:
+                self.root.attributes("-alpha", 0.0)
+            except Exception:
+                pass
+            self.root.after(90, self._fade_root)
         # после разворачивания окна возвращаем открытые диалоги
         self.root.after(30, self._restore_dialogs)
 
@@ -653,16 +662,25 @@ class MEmuHudManager:
         r.deiconify()
         r.update_idletasks()
 
-        def _fade(a=0.0):
-            a = min(a + 0.16, 1.0)
-            try:
-                r.attributes("-alpha", a)
-            except Exception:
-                return
-            if a < 1.0:
-                r.after(10, lambda: _fade(a))
+        # CTk сверяет DPI-масштаб окна уже после показа — делаем это сейчас, пока окно невидимо,
+        # иначе размер «подпрыгивает» при первом перетаскивании
+        try:
+            from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+            ScalingTracker.check_dpi_scaling()
+            r.update_idletasks()
+        except Exception:
+            pass
 
-        self._fix_taskbar(then=_fade)
+        self._fix_taskbar(then=self._fade_root)
+
+    def _fade_root(self, a=0.0):
+        a = min(a + 0.16, 1.0)
+        try:
+            self.root.attributes("-alpha", a)
+        except Exception:
+            return
+        if a < 1.0:
+            self.root.after(10, lambda: self._fade_root(a))
 
     def _minimize(self):
         # Windows: сворачиваем напрямую через ShowWindow — окно остаётся без рамки и нормально
@@ -670,10 +688,11 @@ class MEmuHudManager:
         if platform.system() == "Windows":
             try:
                 import ctypes
+                self._was_minimized = True
                 ctypes.windll.user32.ShowWindow(self._hwnd(), 6)  # SW_MINIMIZE
                 return
             except Exception:
-                pass
+                self._was_minimized = False
         try:
             self._minimized = True
             self.root.overrideredirect(False)
@@ -687,7 +706,8 @@ class MEmuHudManager:
             self._dx = e.x_root - target.winfo_x()
             self._dy = e.y_root - target.winfo_y()
         def _move(e):
-            target.geometry(f"+{e.x_root - self._dx}+{e.y_root - self._dy}")
+            import tkinter as _tk
+            _tk.Wm.geometry(target, f"+{e.x_root - self._dx}+{e.y_root - self._dy}")
         widget.bind("<ButtonPress-1>", _start, add="+")
         widget.bind("<B1-Motion>", _move, add="+")
 
@@ -759,8 +779,9 @@ class MEmuHudManager:
     # ── Каркас окна ────────────────────────────────────────────────────────────
     def _build_shell(self, W, H):
         C = self.C
-        self.window = ctk.CTkFrame(self.root, fg_color=C["bg"], corner_radius=0)
-        self.window.pack(fill="both", expand=True, padx=1, pady=1)
+        self.window = ctk.CTkFrame(self.root, fg_color=C["bg"], corner_radius=0,
+                                   border_width=1, border_color=C["border"])
+        self.window.pack(fill="both", expand=True)
         self.main_frame = self.window
         self.window.grid_columnconfigure(0, weight=1)
         self.window.grid_rowconfigure(1, weight=1)
@@ -871,9 +892,6 @@ class MEmuHudManager:
         self.bottom_bar.grid(row=3, column=0, sticky="ew")
         self.bottom_bar.grid_propagate(False)
 
-        # Всплывающие уведомления — поверх контента, справа снизу
-        self._notif_strip = ctk.CTkFrame(self.main, fg_color="transparent", width=380, height=1)
-        self._notif_strip.place(relx=1.0, rely=1.0, x=-20, y=-100, anchor="se")
 
     def _show_loading(self):
         C = self.C
@@ -1131,7 +1149,7 @@ class MEmuHudManager:
         dlg.withdraw()
         dlg.title(title or "HassleBot")
         dlg.resizable(False, False)
-        dlg.configure(fg_color=C["border2"])
+        dlg.configure(fg_color=C["bg"])
         try:
             dlg.overrideredirect(True)
         except Exception:
@@ -1155,8 +1173,9 @@ class MEmuHudManager:
                 pass
         dlg.bind("<Destroy>", _forget, add="+")
 
-        body = ctk.CTkFrame(dlg, fg_color=C["bg"], corner_radius=0)
-        body.pack(fill="both", expand=True, padx=1, pady=1)
+        body = ctk.CTkFrame(dlg, fg_color=C["bg"], corner_radius=0,
+                            border_width=1, border_color=C["border2"])
+        body.pack(fill="both", expand=True)
 
         hdr = ctk.CTkFrame(body, fg_color=C["panel"], corner_radius=0, height=42)
         hdr.pack(fill="x")
@@ -2984,79 +3003,30 @@ class MEmuHudManager:
             self.log(f"[X] Ошибка: {e}")
 
     # ──────────────────────────────────────────────────────────────────────────
-    # Уведомления (toast)
+    # Лог
     # ──────────────────────────────────────────────────────────────────────────
     def log(self, message):
         """Потокобезопасный лог: вывод в консоль сразу, GUI — только через main-thread."""
         print(f"{datetime.now().strftime('%H:%M:%S')}: {message}")
-        if not hasattr(self, '_notif_strip'):
+        if not hasattr(self, 'bottom_bar'):
             return
         # Никогда не трогаем tkinter-виджеты напрямую из фонового потока —
         # только через root.after(), иначе рушится весь widget-tree.
         self.root.after(0, lambda msg=message: self._log_gui(msg))
 
     def _log_gui(self, message):
-        # Исполняется только на главном потоке (через root.after)
-        try:
-            if not self._notif_strip.winfo_exists():
-                return
-        except Exception:
-            return
-
-        C = self.C
+        # Исполняется только на главном потоке (через root.after). Всплывающих уведомлений нет —
+        # сообщение показывается только в строке состояния нижней панели.
         if message.startswith('[√]'):
-            bar, level, clean = C["green"], "ok", message[4:].strip()
+            level, clean = "ok", message[4:].strip()
         elif message.startswith('[X]'):
-            bar, level, clean = C["red"], "err", message[4:].strip()
+            level, clean = "err", message[4:].strip()
             self._run_errors = True
         elif message.startswith('[!]'):
-            bar, level, clean = C["accent"], "warn", message[4:].strip()
+            level, clean = "warn", message[4:].strip()
         else:
-            bar, level, clean = C["muted"], "info", message.strip()
-
-        # Статус в нижней панели (как строка состояния в лаунчере)
+            level, clean = "info", message.strip()
         self._set_status(clean, level)
-
-        # Не больше 4 уведомлений одновременно
-        try:
-            kids = self._notif_strip.winfo_children()
-            while len(kids) >= 4:
-                kids[0].destroy()
-                kids = self._notif_strip.winfo_children()
-        except Exception:
-            pass
-
-        shown = clean if len(clean) <= 54 else clean[:53] + "…"
-        card = ctk.CTkFrame(
-            self._notif_strip, fg_color=C["card2"], corner_radius=8,
-            border_width=1, border_color=C["border2"], height=34,
-        )
-        card.pack(fill="x", pady=(0, 4))
-        card.pack_propagate(False)
-
-        ctk.CTkFrame(card, width=3, corner_radius=2, fg_color=bar).pack(
-            side="left", fill="y", padx=(7, 0), pady=7)
-        ctk.CTkLabel(
-            card, text=datetime.now().strftime('%H:%M:%S'),
-            font=self.F("mono", 9), text_color=C["muted"], width=54, anchor="w",
-        ).pack(side="left", padx=(8, 0))
-        ctk.CTkLabel(
-            card, text=shown, font=self.F("body", 10),
-            text_color=C["text"] if level != "info" else C["subtext"], anchor="w",
-        ).pack(side="left", fill="x", expand=True, padx=(4, 10))
-
-        try:
-            self._notif_strip.lift()
-        except Exception:
-            pass
-
-        def _dismiss():
-            try:
-                if card.winfo_exists():
-                    card.destroy()
-            except Exception:
-                pass
-        self.root.after(3500, _dismiss)
 
     # ──────────────────────────────────────────────────────────────────────────
     # Завершение
