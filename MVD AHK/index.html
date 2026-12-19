@@ -194,6 +194,11 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 #page-insert .chk-row{box-sizing:border-box;min-height:48px;margin:0 0 8px;padding:10px 14px;border:1px solid #eeeee605;border-radius:12px;background:#eeeee60d;transition:background .25s ease}
 #page-insert .chk-row:hover{background:#eeeee61a}
 #page-insert .hk-box{margin-bottom:8px}
+/* Фокус-кольцо — только если человек сам пользуется клавишей Tab (как в лаунчере Hassle):
+   при запуске окно ставит фокус на первую кнопку («Свернуть»), и она обводилась белой рамкой */
+html:not(.kbd) :focus-visible{outline:none!important}
+html.kbd .win-controls .win-btn:focus-visible{background:#ffffff1a}
+html.kbd .win-controls .win-close:focus-visible{background:#e25544}
 #chk-box-grab{cursor:pointer}
 #chk-box-grab::after{content:'';position:absolute;inset:-7px -9px}
 </style>
@@ -385,7 +390,7 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 
         <div id="section-callsign">
         <div class="chk-row" onclick="toggleCallsign()">
-          <div class="chk-text"><span class="chk-lbl" id="callsign-lbl">Позывной ОМОН</span></div>
+          <div class="chk-text"><span class="chk-lbl" id="callsign-lbl">Позывной СОБР</span></div>
           <div class="chk-box" id="chk-box" role="switch"><div class="chk-knob"></div></div>
         </div>
         <div class="cs-wrap" id="cs-wrap">
@@ -417,31 +422,6 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
         </div>
         </div><!-- /section-grab -->
 
-        <div id="section-swap">
-        <!-- Auto-taser toggle -->
-        <div class="chk-row" onclick="toggleSwap()">
-          <div class="chk-text"><span class="chk-lbl">Авто-тазер</span><span class="chk-desc">Свап тазер ↔ дигл</span></div>
-          <div class="chk-box" id="chk-box-swap" role="switch"><div class="chk-knob"></div></div>
-        </div>
-        <!-- Кнопка авто-тазера — показывается ТОЛЬКО когда включён -->
-        <div id="swap-wrap">
-          <div class="hk-box">
-            <div class="hk-head">
-              <svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;flex-shrink:0"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>Авто-тазер активен</span>
-            </div>
-            <div class="inp-grp hk-row">
-              <div style="flex:1">
-                <label class="inp-lbl">Кнопка свапа (тазер ↔ дигл)</label>
-                <input class="inp inp-hotkey" id="f-swap-key" placeholder="Нажмите кнопку..." readonly
-                  onfocus="startListeningSwapKey()" onblur="stopListeningSwapKey()">
-              </div>
-              <button class="hk-clear" type="button" title="Очистить" onclick="clearSwapKey()"></button>
-            </div>
-          </div>
-        </div>
-        </div><!-- /section-swap -->
-
         <div id="section-eject">
         <!-- Auto-eject toggle -->
         <div class="chk-row" onclick="toggleEject()">
@@ -466,6 +446,31 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
           </div>
         </div>
         </div><!-- /section-eject -->
+
+        <div id="section-swap">
+        <!-- Auto-taser toggle -->
+        <div class="chk-row" onclick="toggleSwap()">
+          <div class="chk-text"><span class="chk-lbl">Авто-тазер</span><span class="chk-desc">Свап тазер ↔ дигл</span></div>
+          <div class="chk-box" id="chk-box-swap" role="switch"><div class="chk-knob"></div></div>
+        </div>
+        <!-- Кнопка авто-тазера — показывается ТОЛЬКО когда включён -->
+        <div id="swap-wrap">
+          <div class="hk-box">
+            <div class="hk-head">
+              <svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;flex-shrink:0"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Авто-тазер активен</span>
+            </div>
+            <div class="inp-grp hk-row">
+              <div style="flex:1">
+                <label class="inp-lbl">Кнопка свапа (тазер ↔ дигл)</label>
+                <input class="inp inp-hotkey" id="f-swap-key" placeholder="Нажмите кнопку..." readonly
+                  onfocus="startListeningSwapKey()" onblur="stopListeningSwapKey()">
+              </div>
+              <button class="hk-clear" type="button" title="Очистить" onclick="clearSwapKey()"></button>
+            </div>
+          </div>
+        </div>
+        </div><!-- /section-swap -->
 
         <!-- Помощник для лицензёров — только для Правительства -->
         <div id="section-licensor" style="display:none">
@@ -783,7 +788,7 @@ function applyDepartment(dept){
   var grabBadge=document.getElementById('grab-badge-pravo');
   if(grabBadge)grabBadge.style.display=isPravo?'':'none';
   var lbl=document.getElementById('callsign-lbl');
-  if(lbl)lbl.textContent=isMvd?'Позывной ОМОН':'Позывной';
+  if(lbl)lbl.textContent=isMvd?'Позывной СОБР':'Позывной';
   renderGrabItems(dept);
   loadMenuItems(dept);
   // Обновляем подсказку на главной
@@ -2519,6 +2524,24 @@ addEventListener('resize',fit);fit();})();
       .catch(function(){clearTimeout(timer); load(i+1);});
   }
   load(0);
+})();
+</script>
+<script>
+/* Убираем стартовый фокус с кнопок окна: пока человек не нажал мышь/клавишу, фокус не держим */
+(function(){
+  var used=false,root=document.documentElement;
+  function stray(){
+    if(used)return;
+    var a=document.activeElement;
+    if(a&&a!==document.body&&a.blur&&a.matches&&a.matches('button,[role="button"],a')){a.blur();}
+  }
+  document.addEventListener('mousedown',function(){used=true;root.classList.remove('kbd');},true);
+  document.addEventListener('keydown',function(e){used=true;if(e.key==='Tab')root.classList.add('kbd');},true);
+  window.addEventListener('focus',stray);
+  document.addEventListener('DOMContentLoaded',stray);
+  window.addEventListener('load',stray);
+  window.addEventListener('pywebviewready',stray);
+  [150,500,1200,2500].forEach(function(ms){setTimeout(stray,ms);});
 })();
 </script>
 </body>
