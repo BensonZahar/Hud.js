@@ -189,10 +189,6 @@ class MEmuHudManager:
         self.full_logging = False
         self.debug_allowed = False
         self.launch_allowed = False
-        self.bot_token = os.getenv("BOT_TOKEN", "8512909288:AAEoTnIgdkvmrZ6DIVEgVFnG97tOzQQK3KU")
-        self.chat_id = os.getenv("CHAT_ID", "1046461621")
-        self.telegram_message_id = None
-        self.waiting_message_id = None
         self.adb_zip_path = Path(tempfile.gettempdir()) / "adb.zip"
         self.cache_file = self.script_dir / "code_files_cache.json"
         self.cache_time = 0
@@ -240,6 +236,7 @@ class MEmuHudManager:
         W, H = 1000, 620
         self.SIDE_W = 232
         self.root = ctk.CTk()
+        self.root.withdraw()  # окно скрыто, пока интерфейс не построен: иначе оно «собирается» на глазах
         self.root.title("HassleBot")
         self.root.resizable(False, False)
         self.root.configure(fg_color=self.C["border"])
@@ -255,15 +252,21 @@ class MEmuHudManager:
             pass
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
+        self._open_dialogs = []      # открытые диалоги (возвращаем их после разворачивания окна)
+        self._dialog_by_key = {}
+        self._closing = False
+
         ensure_assets()
         self._init_fonts()
         self._chrome_borderless()
         self._build_shell(W, H)
         self._show_loading()
+        # при скрытом окне update() только считает раскладку (и помечает окно CTk как «существующее»)
         self.root.update()
-        self._fix_taskbar()
+        self._reveal_window()
 
-        self.activate_launch_permission()
+        # проверка доступа — в фоне и уже при работающем mainloop, чтобы окно не «зависало»
+        self.root.after(30, self.activate_launch_permission)
 
     # ──────────────────────────────────────────────────────────────────────────
     # Вспомогательные утилиты
@@ -578,38 +581,99 @@ class MEmuHudManager:
         self.root.bind("<Map>", self._on_map, add="+")
 
     def _on_map(self, e):
-        if e.widget is self.root and self._minimized:
+        if e.widget is not self.root:
+            return
+        if self._minimized:                      # запасной путь сворачивания (не Windows)
             self._minimized = False
             self.root.after(20, self._restore_borderless)
+        # после разворачивания окна возвращаем открытые диалоги
+        self.root.after(30, self._restore_dialogs)
 
     def _restore_borderless(self):
         try:
             self.root.overrideredirect(True)
-            self._fix_taskbar()
         except Exception:
             pass
 
-    def _fix_taskbar(self):
-        # Без рамки окно пропадает с панели задач — возвращаем; заодно скругление на Windows 11
-        if platform.system() != "Windows":
-            return
-        try:
-            import ctypes
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
-            style = (style & ~0x00000080) | 0x00040000
-            ctypes.windll.user32.SetWindowLongW(hwnd, -20, style)
+    def _restore_dialogs(self):
+        for d in list(self._open_dialogs):
             try:
-                pref = ctypes.c_int(2)
-                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+                if d.winfo_exists():
+                    d.deiconify()
+                    d.lift()
+                else:
+                    self._open_dialogs.remove(d)
             except Exception:
                 pass
-            self.root.withdraw()
-            self.root.after(20, self.root.deiconify)
+
+    def _hwnd(self):
+        import ctypes
+        return ctypes.windll.user32.GetParent(self.root.winfo_id())
+
+    def _fix_taskbar(self, then=None):
+        # Без рамки окно пропадает с панели задач — возвращаем (WS_EX_APPWINDOW); заодно скругление на Windows 11.
+        # Стиль вступает в силу после скрытия/показа окна. Это делается, пока окно полностью прозрачное
+        # (alpha=0), поэтому никакого мигания нет. После показа вызывается then().
+        if platform.system() == "Windows":
+            try:
+                import ctypes
+                hwnd = self._hwnd()
+                style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+                style = (style & ~0x00000080) | 0x00040000
+                ctypes.windll.user32.SetWindowLongW(hwnd, -20, style)
+                try:
+                    pref = ctypes.c_int(2)
+                    ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+                except Exception:
+                    pass
+
+                def _back():
+                    try:
+                        self.root.deiconify()
+                    except Exception:
+                        pass
+                    if then:
+                        then()
+
+                self.root.withdraw()
+                self.root.after(20, _back)
+                return
+            except Exception:
+                pass
+        if then:
+            then()
+
+    def _reveal_window(self):
+        # Единственное появление окна: готовый интерфейс + плавное проявление
+        r = self.root
+        try:
+            r.attributes("-alpha", 0.0)
         except Exception:
             pass
+        r.deiconify()
+        r.update_idletasks()
+
+        def _fade(a=0.0):
+            a = min(a + 0.16, 1.0)
+            try:
+                r.attributes("-alpha", a)
+            except Exception:
+                return
+            if a < 1.0:
+                r.after(10, lambda: _fade(a))
+
+        self._fix_taskbar(then=_fade)
 
     def _minimize(self):
+        # Windows: сворачиваем напрямую через ShowWindow — окно остаётся без рамки и нормально
+        # разворачивается из панели задач (старый способ с overrideredirect(False)+iconify терял окна)
+        if platform.system() == "Windows":
+            try:
+                import ctypes
+                ctypes.windll.user32.ShowWindow(self._hwnd(), 6)  # SW_MINIMIZE
+                return
+            except Exception:
+                pass
         try:
             self._minimized = True
             self.root.overrideredirect(False)
@@ -1053,8 +1117,16 @@ class MEmuHudManager:
         return w
 
     # ── Диалоги в стиле лаунчера ───────────────────────────────────────────────
-    def _dialog(self, title, w, h, sub=None):
+    def _dialog(self, title, w, h, sub=None, key=None):
         C = self.C
+        # повторное открытие того же окна — заменяем старое, а не плодим копии
+        if key:
+            old = self._dialog_by_key.get(key)
+            try:
+                if old is not None and old.winfo_exists():
+                    old.destroy()
+            except Exception:
+                pass
         dlg = ctk.CTkToplevel(self.root)
         dlg.withdraw()
         dlg.title(title or "HassleBot")
@@ -1069,6 +1141,19 @@ class MEmuHudManager:
         rx = self.root.winfo_rootx() + (self.root.winfo_width() - w) // 2
         ry = self.root.winfo_rooty() + (self.root.winfo_height() - h) // 2
         dlg.geometry(f"{w}x{h}+{max(rx, 0)}+{max(ry, 0)}")
+
+        self._open_dialogs.append(dlg)
+        if key:
+            self._dialog_by_key[key] = dlg
+
+        def _forget(e=None):
+            if e is not None and e.widget is not dlg:
+                return
+            try:
+                self._open_dialogs.remove(dlg)
+            except ValueError:
+                pass
+        dlg.bind("<Destroy>", _forget, add="+")
 
         body = ctk.CTkFrame(dlg, fg_color=C["bg"], corner_radius=0)
         body.pack(fill="both", expand=True, padx=1, pady=1)
@@ -1088,17 +1173,39 @@ class MEmuHudManager:
             fg_color="transparent", hover_color=C["red"], text_color=C["subtext"],
             command=dlg.destroy,
         ).pack(side="right")
+        ctk.CTkButton(
+            hdr, text="—", width=42, height=42, corner_radius=0, font=self.F("body", 12),
+            fg_color="transparent", hover_color=C["hover"], text_color=C["subtext"],
+            command=self._minimize,
+        ).pack(side="right")
         self._bind_drag(hdr, dlg)
         self._bind_drag(tl, dlg)
 
-        dlg.deiconify()
-        dlg.lift()
+        # Окно показываем невидимым, а проявляем после того, как вызывающий код наполнил его содержимым
         try:
-            dlg.wait_visibility()
-            dlg.grab_set()
-            dlg.focus_force()
+            dlg.attributes("-alpha", 0.0)
         except Exception:
             pass
+        dlg.deiconify()
+        dlg.lift()
+
+        def _fade(a=0.0):
+            try:
+                if not dlg.winfo_exists():
+                    return
+                if a == 0.0:
+                    dlg.update_idletasks()
+                    try:
+                        dlg.focus_force()
+                    except Exception:
+                        pass
+                a = min(a + 0.2, 1.0)
+                dlg.attributes("-alpha", a)
+                if a < 1.0:
+                    dlg.after(10, lambda: _fade(a))
+            except Exception:
+                pass
+        dlg.after(25, _fade)
         return dlg, body
 
     def _msgbox(self, kind, title, text):
@@ -1127,7 +1234,7 @@ class MEmuHudManager:
             return
 
         C = self.C
-        dialog, body = self._dialog("Пароли входа", 640, 640, sub=f"игрок: {user}")
+        dialog, body = self._dialog("Пароли входа", 640, 640, sub=f"игрок: {user}", key="passwords")
 
         # ── Общий пароль ───────────────────────────────────────
         ctk.CTkLabel(
@@ -1240,7 +1347,7 @@ class MEmuHudManager:
             return
 
         C = self.C
-        dialog, body = self._dialog("Локальные токены", 640, 590, sub=f"игрок: {user}")
+        dialog, body = self._dialog("Локальные токены", 640, 590, sub=f"игрок: {user}", key="tokens")
 
         list_frame = ctk.CTkScrollableFrame(
             body, fg_color=C["card"], corner_radius=10,
@@ -1686,359 +1793,47 @@ class MEmuHudManager:
         )
         self.install_btn.grid(row=0, column=1, padx=(0, 28), pady=16)
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # Telegram
-    # ──────────────────────────────────────────────────────────────────────────
-    def send_telegram_message(self, stage="launch", message_id=None, verdict=None):
-        current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        device_name = platform.node()
-        hwid_str = self.hwid or "UNKNOWN"
-        if stage == "launch":
-            message_text = (
-                f"[{current_time}] Запрос на запуск HASSLE BOT by konst "
-                f"с устройства {device_name} (HWID: {hwid_str}) 🎮🔧"
-            )
-            buttons = [
-                {"text": "Разрешить ✅", "callback_data": "allow_launch"},
-                {"text": "Запретить 🚫", "callback_data": "deny_launch"},
-            ]
-        elif stage == "unknown_hwid":
-            message_text = (
-                f"[{current_time}] ⚠️ НЕИЗВЕСТНЫЙ HWID!\n"
-                f"Устройство: {device_name}\n"
-                f"HWID: {hwid_str}\n"
-                f"Этот HWID отсутствует в keys.json. Добавьте его для выдачи доступа."
-            )
-            buttons = []
-        elif stage == "debug_choice":
-            message_text = (
-                f"[{current_time}] Выберите режим отладки для HASSLE BOT "
-                f"с устройства {device_name} (IP: {device_ip}) 🎮🔧"
-            )
-            buttons = [
-                {"text": "С отладкой 🛠️", "callback_data": "with_debug"},
-                {"text": "Без отладки 🚫", "callback_data": "without_debug"},
-            ]
-        elif stage == "final":
-            message_text = (
-                f"[{current_time}] HASSLE BOT запущен {verdict} "
-                f"с устройства {device_name} (HWID: {hwid_str}) 🎮🔧"
-            )
-            buttons = []
-        url = f"https://api.telegram.org/bot{self.bot_token}/" + (
-            "editMessageText" if message_id else "sendMessage"
-        )
-        payload = {"chat_id": self.chat_id, "text": message_text}
-        if message_id:
-            payload["message_id"] = message_id
-        if buttons:
-            payload["reply_markup"] = {"inline_keyboard": [buttons]}
-        try:
-            response = requests.post(url, json=payload, timeout=10)
-            response.raise_for_status()
-            new_message_id = (
-                response.json().get("result", {}).get("message_id") or message_id
-            )
-            self.log("[√] Сообщение отправлено/обновлено в Telegram")
-            self.telegram_message_id = new_message_id
-            return new_message_id
-        except Exception:
-            self.log("[X] Ошибка: Не удалось отправить сообщение в Telegram")
-            return None
-
-    def send_code_choice_message(self, message_id):
-        if not self.code_files:
-            self.log("[X] Ошибка: Конфигурации не загружены")
-            return None
-        message_text = "Выберите пользователя для HASSLE BOT:"
-        buttons = []
-        for i, f in enumerate(self.code_files):
-            user_name = f.get('user', f['name'].replace('.js', ''))
-            buttons.append({"text": f"{i+1} - {user_name}", "callback_data": f"code_{i}"})
-        keyboard = [buttons[i:i+3] for i in range(0, len(buttons), 3)]
-        url = f"https://api.telegram.org/bot{self.bot_token}/editMessageText"
-        payload = {
-            "chat_id": self.chat_id,
-            "message_id": message_id,
-            "text": message_text,
-            "reply_markup": {"inline_keyboard": keyboard},
-        }
-        try:
-            response = requests.post(url, json=payload, timeout=10)
-            response.raise_for_status()
-            self.log("[√] Сообщение с выбором пользователя отправлено в Telegram")
-            return message_id
-        except Exception:
-            self.log("[X] Ошибка: Не удалось отправить сообщение с выбором пользователя")
-            return None
-
-    def send_account_choice_message(self, message_id):
-        message_text = (
-            f"Выберите номер аккаунта для пользователя {self.selected_code_name}:\n"
-            f"(каждый аккаунт = отдельный Telegram-бот)"
-        )
-        acc_nums = self.get_local_account_numbers(self.selected_code_name)
-        buttons = [{"text": f"#{n}", "callback_data": f"account_{n}"} for n in acc_nums]
-        keyboard = [buttons[i:i + 4] for i in range(0, len(buttons), 4)] or [[]]
-        url = f"https://api.telegram.org/bot{self.bot_token}/editMessageText"
-        payload = {
-            "chat_id": self.chat_id,
-            "message_id": message_id,
-            "text": message_text,
-            "reply_markup": {"inline_keyboard": keyboard},
-        }
-        try:
-            response = requests.post(url, json=payload, timeout=10)
-            response.raise_for_status()
-            self.log("[√] Сообщение с выбором аккаунта отправлено в Telegram")
-        except Exception:
-            self.log("[X] Ошибка: Не удалось отправить сообщение с выбором аккаунта")
-
-    def wait_for_account_choice(self):
-        url = f"https://api.telegram.org/bot{self.bot_token}/getUpdates"
-        timeout = 60
-        start_time = time.time()
-        last_offset = self._get_fresh_offset()
-        while time.time() - start_time < timeout:
-            try:
-                params = {"offset": last_offset, "timeout": 5}
-                response = requests.get(url, params=params, timeout=8)
-                response.raise_for_status()
-                updates = response.json().get("result", [])
-                for update in updates:
-                    last_offset = update.get("update_id", last_offset) + 1
-                    callback_query = update.get("callback_query")
-                    if not callback_query:
-                        continue
-                    if callback_query.get("message", {}).get("message_id") != self.telegram_message_id:
-                        continue
-                    callback_data = callback_query.get("data", "")
-                    self.answer_callback_query(callback_query["id"])
-                    if callback_data and callback_data.startswith("account_"):
-                        acc_num = callback_data.split("_")[1]
-                        self.selected_account_number = acc_num
-                        if not self.full_logging:
-                            self.root.after(0, lambda n=acc_num: self.update_waiting_message(
-                                f"Аккаунт #{n} выбран. Ожидание выбора режима отладки..."))
-                        else:
-                            self.root.after(0, lambda n=acc_num: self.update_waiting_message(
-                                f"Выбран аккаунт #{n}. Ожидание выбора режима отладки..."))
-                        self.send_telegram_message(stage="debug_choice", message_id=self.telegram_message_id)
-                        threading.Thread(target=self.wait_for_debug_choice, daemon=True).start()
-                        return
-            except Exception:
-                self.root.after(0, lambda: self.log("[X] Ошибка: Не удалось получить ответ от Telegram"))
-        self.root.after(0, lambda: self.update_waiting_message("Таймаут выбора аккаунта. Запрещено 🚫"))
-        self.root.after(0, self.delete_telegram_message)
-        self.root.after(2000, self.on_close)
-
-    def delete_telegram_message(self):
-        if self.telegram_message_id:
-            url = f"https://api.telegram.org/bot{self.bot_token}/deleteMessage"
-            payload = {"chat_id": self.chat_id, "message_id": self.telegram_message_id}
-            try:
-                response = requests.post(url, json=payload, timeout=10)
-                response.raise_for_status()
-                self.log("[√] Сообщение в Telegram удалено")
-            except Exception:
-                self.log("[X] Ошибка: Не удалось удалить сообщение в Telegram")
-            self.telegram_message_id = None
-
-    def update_waiting_message(self, text):
-        self.root.after(0, lambda: self.log(text))
-
-    def answer_callback_query(self, callback_query_id):
-        try:
-            url = f"https://api.telegram.org/bot{self.bot_token}/answerCallbackQuery"
-            payload = {"callback_query_id": callback_query_id}
-            response = requests.post(url, json=payload, timeout=10)
-            response.raise_for_status()
-            self.log("[√] Callback подтвержден")
-        except Exception as e:
-            self.log(f"[X] Ошибка подтверждения callback: {e}")
-
-    def _get_fresh_offset(self):
-        try:
-            url = f"https://api.telegram.org/bot{self.bot_token}/getUpdates"
-            r = requests.get(url, params={"offset": -1, "timeout": 0}, timeout=5)
-            updates = r.json().get("result", [])
-            if updates:
-                return updates[-1]["update_id"] + 1
-        except Exception:
-            pass
-        return 0
-
-    def wait_for_telegram_response(self):
-        url = f"https://api.telegram.org/bot{self.bot_token}/getUpdates"
-        timeout = 30
-        start_time = time.time()
-        last_offset = self._get_fresh_offset()
-        while time.time() - start_time < timeout:
-            try:
-                params = {"offset": last_offset, "timeout": 5}
-                response = requests.get(url, params=params, timeout=8)
-                response.raise_for_status()
-                updates = response.json().get("result", [])
-                for update in updates:
-                    last_offset = update.get("update_id", last_offset) + 1
-                    callback_query = update.get("callback_query")
-                    if not callback_query:
-                        continue
-                    if callback_query.get("message", {}).get("message_id") != self.telegram_message_id:
-                        continue
-                    callback_data = callback_query.get("data")
-                    self.answer_callback_query(callback_query["id"])
-                    if callback_data == "allow_launch":
-                        self.launch_allowed = True
-                        self.root.after(0, lambda: self.update_waiting_message(
-                            "Разрешение получено. Загрузка файлов кода..."))
-                        if self.fetch_code_files():
-                            self.root.after(0, lambda: self.send_code_choice_message(
-                                self.telegram_message_id))
-                            threading.Thread(target=self.wait_for_code_choice, daemon=True).start()
-                        else:
-                            self.root.after(0, lambda: self.update_waiting_message(
-                                "Ошибка загрузки файлов. Запрещено 🚫"))
-                            self.root.after(0, self.delete_telegram_message)
-                            self.root.after(2000, self.on_close)
-                        return
-                    elif callback_data == "deny_launch":
-                        self.root.after(0, lambda: self.update_waiting_message("Запрещено 🚫"))
-                        self.root.after(0, self.delete_telegram_message)
-                        self.root.after(2000, self.on_close)
-                        return
-            except Exception:
-                pass
-        self.root.after(0, lambda: self.update_waiting_message("Запрещено 🚫"))
-        self.root.after(0, self.delete_telegram_message)
-        self.root.after(2000, self.on_close)
-
-    def wait_for_code_choice(self):
-        url = f"https://api.telegram.org/bot{self.bot_token}/getUpdates"
-        timeout = 60
-        start_time = time.time()
-        last_offset = self._get_fresh_offset()
-        while time.time() - start_time < timeout:
-            try:
-                params = {"offset": last_offset, "timeout": 5}
-                response = requests.get(url, params=params, timeout=8)
-                response.raise_for_status()
-                updates = response.json().get("result", [])
-                for update in updates:
-                    last_offset = update.get("update_id", last_offset) + 1
-                    callback_query = update.get("callback_query")
-                    if not callback_query:
-                        continue
-                    if callback_query.get("message", {}).get("message_id") != self.telegram_message_id:
-                        continue
-                    callback_data = callback_query.get("data", "")
-                    self.answer_callback_query(callback_query["id"])
-                    if callback_data.startswith("code_"):
-                        try:
-                            index = int(callback_data.split("_")[1])
-                            if 0 <= index < len(self.code_files):
-                                selected_file = self.code_files[index]
-                                selected_user = selected_file.get(
-                                    'user', selected_file['name'].replace('.js', ''))
-                                self.selected_code_name = selected_user
-                                self.selected_code_url = None
-                                if self.full_logging:
-                                    self.log(f"[DEBUG] Выбран индекс: {index}, пользователь: {selected_user}")
-                                self.last_commit_info = self.fetch_last_commit("Load.js", "HassleB")
-                                msg = f"Пользователь {selected_user} выбран. Ожидание выбора режима отладки..."
-                                self.root.after(0, lambda m=msg: self.update_waiting_message(m))
-                                self.send_telegram_message(stage="debug_choice", message_id=self.telegram_message_id)
-                                threading.Thread(target=self.wait_for_debug_choice, daemon=True).start()
-                                return
-                            else:
-                                self.log("[X] Ошибка: Неверный выбор пользователя")
-                        except ValueError as e:
-                            self.log(f"[X] Ошибка обработки выбора пользователя: {e}")
-            except Exception:
-                pass
-        self.root.after(0, lambda: self.update_waiting_message(
-            "Таймаут выбора пользователя. Запрещено 🚫"))
-        self.root.after(0, self.delete_telegram_message)
-        self.root.after(2000, self.on_close)
-
-    def wait_for_debug_choice(self):
-        url = f"https://api.telegram.org/bot{self.bot_token}/getUpdates"
-        timeout = 30
-        start_time = time.time()
-        last_offset = self._get_fresh_offset()
-        while time.time() - start_time < timeout:
-            try:
-                params = {"offset": last_offset, "timeout": 5}
-                response = requests.get(url, params=params, timeout=8)
-                response.raise_for_status()
-                updates = response.json().get("result", [])
-                for update in updates:
-                    last_offset = update.get("update_id", last_offset) + 1
-                    callback_query = update.get("callback_query")
-                    if not callback_query:
-                        continue
-                    if callback_query.get("message", {}).get("message_id") != self.telegram_message_id:
-                        continue
-                    callback_data = callback_query.get("data", "")
-                    self.answer_callback_query(callback_query["id"])
-                    if callback_data == "with_debug":
-                        self.full_logging = True
-                        self.debug_allowed = True
-                        self.root.after(0, lambda: self.update_waiting_message("Разрешено с отладкой 🛠️"))
-                        self.root.after(0, lambda: self.log("Режим отладки включен"))
-                        self.send_telegram_message(stage="final",
-                                                   message_id=self.telegram_message_id,
-                                                   verdict="с отладкой 🛠️")
-                        self.root.after(2000, self.finalize_launch)
-                        return
-                    elif callback_data == "without_debug":
-                        self.debug_allowed = False
-                        self.root.after(0, lambda: self.update_waiting_message("Разрешено без отладки 🚫"))
-                        self.root.after(0, lambda: self.log("Запуск без отладки"))
-                        self.send_telegram_message(stage="final",
-                                                   message_id=self.telegram_message_id,
-                                                   verdict="без отладки 🚫")
-                        self.root.after(2000, self.finalize_launch)
-                        return
-            except Exception:
-                pass
-        self.root.after(0, lambda: self.update_waiting_message("Запрещено 🚫"))
-        self.root.after(0, self.delete_telegram_message)
-        self.root.after(2000, self.on_close)
-
     def finalize_launch(self):
-        if self.full_logging:
-            self.load_commit_info = self.fetch_last_commit("Load.js", "HassleB")
-            self.script_commit_info = self.fetch_last_commit("hasslebot_exe.py", "installerEXE")
-        else:
-            self.load_commit_info = ""
-            self.script_commit_info = ""
-        self.root.after(0, self.setup_gui)
-        self.root.after(0, self.initialize_checks)
+        # Сетевые запросы — в фоне, интерфейс не замирает
+        def _worker():
+            if self.full_logging:
+                self.load_commit_info = self.fetch_last_commit("Load.js", "HassleB")
+                self.script_commit_info = self.fetch_last_commit("hasslebot_exe.py", "installerEXE")
+            else:
+                self.load_commit_info = ""
+                self.script_commit_info = ""
+            self.root.after(0, self.setup_gui)
+            self.root.after(0, self.initialize_checks)
+        threading.Thread(target=_worker, daemon=True).start()
 
     def initialize_checks(self):
-        memu_found = self.check_memu_installation()
-        nox_found = self.check_nox_installation()
-        if memu_found or nox_found:
-            if not self.download_and_extract_adb():
-                self._msgbox("error", "Ошибка", "ADB не готов. Перезапустите программу.")
-                return
+        # Скачивание/запуск ADB — в фоне; диалоги ошибок показываем уже в главном потоке
+        threading.Thread(target=self._init_checks_worker, daemon=True).start()
+
+    def _init_checks_worker(self):
+        err = None
+        self.check_memu_installation()
+        self.check_nox_installation()
+        if not self.download_and_extract_adb():
+            err = "ADB не готов. Перезапустите программу."
+        elif not self.check_adb_exists():
+            err = "ADB не найден. Перезапустите программу."
         else:
-            if not self.download_and_extract_adb():
-                self._msgbox("error", "Ошибка", "ADB не готов. Перезапустите программу.")
-                return
-        if not self.check_adb_exists():
-            self._msgbox("error", "Ошибка", "ADB не найден. Перезапустите программу.")
+            try:
+                subprocess.run(
+                    [str(self.local_adb), "start-server"],
+                    capture_output=True, timeout=10,
+                    creationflags=subprocess.CREATE_NO_WINDOW
+                    if platform.system() == "Windows" else 0,
+                )
+            except Exception:
+                pass
+        self.root.after(0, lambda: self._init_checks_done(err))
+
+    def _init_checks_done(self, err):
+        if err:
+            self._msgbox("error", "Ошибка", err)
             return
-        try:
-            subprocess.run(
-                [str(self.local_adb), "start-server"],
-                capture_output=True, timeout=10,
-                creationflags=subprocess.CREATE_NO_WINDOW
-                if platform.system() == "Windows" else 0,
-            )
-        except Exception:
-            pass
         self.log("[√] Система готова")
         self._set_ready()
         # Авто-определение папок при запуске
@@ -2182,6 +1977,11 @@ class MEmuHudManager:
         self._nav_item(self.side_bottom, "Выход", self.on_close, danger=True)
 
     def activate_launch_permission(self):
+        # HWID (wmic) и запросы к GitHub выполняются в фоне: окно остаётся живым —
+        # кнопки, перетаскивание, сворачивание работают с первой секунды
+        threading.Thread(target=self._access_worker, daemon=True).start()
+
+    def _access_worker(self):
         self.hwid = self.get_hwid()
         self.log(f"HWID: {self.hwid}")
         self.log("Проверка доступа в List.js...")
@@ -2195,10 +1995,6 @@ class MEmuHudManager:
 
         if name is None:
             self.log("[!] HWID не найден — доступ запрещён")
-            threading.Thread(
-                target=lambda: self.send_telegram_message(stage="unknown_hwid"),
-                daemon=True,
-            ).start()
             self.root.after(0, self.show_no_access_screen)
             return
 
@@ -2234,7 +2030,8 @@ class MEmuHudManager:
         DW, DH = 420, 268 + 48 * (acc_rows - 1)
         dialog, body = self._dialog(
             "Выбор аккаунта", DW, DH,
-            sub=f"игрок: {self.selected_code_name or '—'} · {app_folder}"
+            sub=f"игрок: {self.selected_code_name or '—'} · {app_folder}",
+            key="pick_account",
         )
 
         ctk.CTkLabel(
@@ -2329,7 +2126,7 @@ class MEmuHudManager:
 
         C = self.C
         import tkinter as tk
-        dialog, body = self._dialog("Скачать .js файлы", 480, 560)
+        dialog, body = self._dialog("Скачать .js файлы", 480, 560, key="js_dl")
 
         # Поиск
         search_var = tk.StringVar()
@@ -3265,8 +3062,20 @@ class MEmuHudManager:
     # Завершение
     # ──────────────────────────────────────────────────────────────────────────
     def on_close(self):
-        self.delete_telegram_message()
-        self.root.destroy()
+        if self._closing:
+            return
+        self._closing = True
+        try:
+            self.root.withdraw()      # окно исчезает мгновенно
+        except Exception:
+            pass
+        self._finish_close()
+
+    def _finish_close(self):
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
         if not self.launch_allowed:
             try:
                 exe_path = sys.executable
