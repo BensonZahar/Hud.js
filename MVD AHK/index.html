@@ -800,7 +800,13 @@ ALL_MENU_ITEMS.forEach(function(it){menuItemTimers[it.action]=false;});
 // ── Вкладка «Бинды»: окно собрано из оригинальных CSS игры (Modal/Window/DialogTitle/Button/Button2/ScrollableContainer; Shadow DOM, разметка как в новом Window.js: dialog-surface + list-window) ──
 // Как в игре (mvdF.js): диалог «Повседневная» (667) — одна страница со всеми пунктами и скроллом, без листания по N штук.
 // «Страницы» здесь — только группы меню: «Главное меню» (677) и «Повседневная» (667).
-var GW_ZOOM=1.4;   // общий масштаб окна (размеры в игре заданы в vh, а окно установщика ниже экрана игры)
+// Размеры окон в игре заданы в vh. Установщик ниже по высоте, чем экран игры, поэтому масштабируем окно так,
+// чтобы 1vh давал столько же пикселей, сколько в игре на экране 1080p (10.8px) — окно получается один в один по размеру.
+var GW_GAME_H=1080;
+var GW_HOSTS=[];
+function _gwZoom(){var h=window.innerHeight||GW_GAME_H;return GW_GAME_H/h;}
+function _gwApplyZoom(){var z=_gwZoom();GW_HOSTS.forEach(function(el){el.style.zoom=z;});}
+window.addEventListener('resize',_gwApplyZoom);
 var BINDS_DEPT_TITLES={mvd:'МВД',fsb:'ФСБ',fsin:'ФСИН',pravo:'ПРАВИТЕЛЬСТВО',gang:'БАНДА'};
 var GW_EXTRA_CSS="\n*,*::before,*::after{box-sizing:border-box}\n:host{display:block;font-family:'Hassle Open Sans','Open Sans',sans-serif;--fallback-font:'Open Sans',sans-serif;color:#eeeee6;-webkit-user-select:none;user-select:none}\np{margin:0}\n/* окно встроено в страницу (в игре его центрирует Modal) — ширина по содержимому, как containerWidth в Window.js */\n.dialog-surface{width:max-content;max-width:100%}\n.window-list__container[data-v-266b9017]{position:relative;width:max-content}\n.scrollable-container__container{scrollbar-width:none}\n.scrollable-container__container::-webkit-scrollbar{display:none}\n.window-table__item{user-select:none}\n.window-table__col{white-space:nowrap;flex:1 1 auto}\n/* @media (platform:pc/mobile) в браузере не срабатывают — hover из Window.css задаём явно (значения те же, что в игре) */\n.window-table__item:hover{background-color:#eeeee633;border-color:#0000}\n.window-table__item_selected:hover{background-color:#544120;border-color:#ffb110}\n.window-table__item .bd-right{align-items:center;display:flex;flex-shrink:0;gap:0.74vh;padding-right:0.37vh}\n.bd-ico{align-items:center;background:#eeeee60d;border:0.09vh solid #0000;border-radius:0.56vh;color:#eeeee6;cursor:pointer;display:flex;height:2.59vh;justify-content:center;padding:0;transition:all .15s;width:2.59vh}\n.bd-ico svg{fill:none;height:1.3vh;stroke:#eeeee699;stroke-linecap:round;stroke-linejoin:round;stroke-width:2;width:1.3vh}\n.bd-ico:hover{background:#ffb11033}\n.bd-ico:hover svg,.bd-ico.on svg{stroke:#ffb110}\n.bd-ico.on{background:#ffb1103d;border-color:#ffb11080}\n.bd-ico_clear:hover{background:#e2554433}\n.bd-ico_clear:hover svg{stroke:#e25544}\n.bd-badge{background:#ffb11026;border:0.09vh solid #ffb11066;border-radius:0.56vh;color:#ffb110;cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:1.3vh;font-weight:500;padding:0.37vh 0.93vh;white-space:nowrap}\n.bd-badge:hover{background:#ffb11048}\n/* авто-снаряжение: строки с подписью (патроны) */\n.gw-item_sub{height:6.3vh}\n.gw-item_sub .window-table__col{align-items:flex-start;flex-direction:column;gap:0.2vh;justify-content:center}\n.gw-sub{color:#eeeee659;font-size:1.2vh;font-weight:600}\n.window-table__item_selected .gw-sub{color:#eeeee699}\n/* кнопки-подсказки без действия (авто-снаряжение) не реагируют на курсор */\n.dialog-actions__button_static{pointer-events:none}\n";
 var _bindsPage=0,_bindsOpener=null,_bindsSel=null,_bindsPages=[],_bindsRoot=null;
@@ -852,7 +858,7 @@ function _gwShell(p,head,maxH){
     '</div>';
 }
 function _gwMount(host,p,head,maxH){
-  host.style.zoom=GW_ZOOM;
+  GW_HOSTS.push(host);host.style.zoom=_gwZoom();
   var root=host.attachShadow({mode:'open'});
   root.innerHTML=_gwShell(p,head,maxH);
   if(typeof initDlgScroll==='function')initDlgScroll(root.querySelector('#'+p+'-scroll'),root.querySelector('#'+p+'-thumb'),root.querySelector('#'+p+'-rail'));
@@ -863,7 +869,7 @@ function _bindsInit(){
   var host=document.getElementById('binds-host');
   if(!host||!host.attachShadow)return false;
   // как у серверного диалога «list_title»: «AHK by konstt» — серая шапка таблицы (window-table__head), а не subtitle
-  _bindsRoot=_gwMount(host,'bd','AHK by konstt',41);
+  _bindsRoot=_gwMount(host,'bd','AHK by konstt',65);
   return true;
 }
 function _bindsBuildPages(){
@@ -1096,7 +1102,7 @@ function loadMenuItems(dept){
 // Порядок в массиве = порядок пунктов в реальном игровом меню шкафчика (важно для индексов AHK).
 var GRAB_ITEM_DEFS={
   mvd:[
-    {id:'painkiller', label:'Обезболивающее'},
+    {id:'painkiller', label:'Обезбол'},
     {id:'medkit',     label:'Аптечка'},
     {id:'baton',      label:'Дубинка'},
     {id:'baton2',     label:'Жезл'},
@@ -1108,14 +1114,14 @@ var GRAB_ITEM_DEFS={
     {id:'akm',        label:'АКМ',           weapon:true, ammo:'ammo762'},
     {id:'aks74u',     label:'АКС-74У',       weapon:true, ammo:'ammo545'},
     {id:'remington',  label:'Remington 870', weapon:true, ammo:'ammo12x70'},
-    {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
-    {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
-    {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'},
-    {id:'ammo12x70',  label:'Патроны (12x70)',      sub:'для Remington 870'},
+    {id:'magnum',     label:'Патроны (.44 Magnum)'},
+    {id:'ammo762',    label:'Патроны (7.62x39)'},
+    {id:'ammo545',    label:'Патроны (5.45x39)'},
+    {id:'ammo12x70',  label:'Патроны (12x70)'},
     {id:'repairkit',  label:'Ремонтный комплект'}
   ],
   fsb:[
-    {id:'painkiller', label:'Обезболивающее'},
+    {id:'painkiller', label:'Обезбол'},
     {id:'medkit',     label:'Аптечка'},
     {id:'baton',      label:'Дубинка'},
     {id:'bat',        label:'Бита'},
@@ -1126,31 +1132,31 @@ var GRAB_ITEM_DEFS={
     {id:'hk416',      label:'HK416',         weapon:true, ammo:'ammo556'},
     {id:'aks74u',     label:'АКС-74У',       weapon:true, ammo:'ammo545'},
     {id:'remington',  label:'Remington 870', weapon:true, ammo:'ammo12x70'},
-    {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
-    {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
-    {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'},
-    {id:'ammo556',    label:'Патроны (5.56x45)',    sub:'для HK416'},
-    {id:'ammo12x70',  label:'Патроны (12x70)',      sub:'для Remington 870'},
+    {id:'magnum',     label:'Патроны (.44 Magnum)'},
+    {id:'ammo762',    label:'Патроны (7.62x39)'},
+    {id:'ammo545',    label:'Патроны (5.45x39)'},
+    {id:'ammo556',    label:'Патроны (5.56x45)'},
+    {id:'ammo12x70',  label:'Патроны (12x70)'},
     {id:'flashbang',  label:'Светошумовая граната'},
     {id:'mask',       label:'Маска'},
     {id:'repairkit',  label:'Ремонтный комплект'}
   ],
   fsin:[
-    {id:'painkiller', label:'Обезболивающее'},
+    {id:'painkiller', label:'Обезбол'},
     {id:'medkit',     label:'Аптечка'},
     {id:'baton',      label:'Дубинка'},
     {id:'vest',       label:'Бронежилет'},
     {id:'deagle',     label:'Desert Eagle',  weapon:true, ammo:'magnum'},
     {id:'akm',        label:'АКМ',           weapon:true, ammo:'ammo762'},
     {id:'aks74u',     label:'АКС-74У',       weapon:true, ammo:'ammo545'},
-    {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
-    {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
-    {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'},
+    {id:'magnum',     label:'Патроны (.44 Magnum)'},
+    {id:'ammo762',    label:'Патроны (7.62x39)'},
+    {id:'ammo545',    label:'Патроны (5.45x39)'},
     {id:'taser',      label:'Тазер'},
     {id:'repairkit',  label:'Ремонтный комплект'}
   ],
   pravo:[
-    {id:'painkiller', label:'Обезболивающее'},
+    {id:'painkiller', label:'Обезбол'},
     {id:'medkit',     label:'Аптечка'},
     {id:'baton',      label:'Дубинка'},
     {id:'shield',     label:'Щит'},
@@ -1158,9 +1164,9 @@ var GRAB_ITEM_DEFS={
     {id:'deagle',     label:'Desert Eagle',  weapon:true, ammo:'magnum'},
     {id:'akm',        label:'АКМ',           weapon:true, ammo:'ammo762'},
     {id:'aks74u',     label:'АКС-74У',       weapon:true, ammo:'ammo545'},
-    {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
-    {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
-    {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'}
+    {id:'magnum',     label:'Патроны (.44 Magnum)'},
+    {id:'ammo762',    label:'Патроны (7.62x39)'},
+    {id:'ammo545',    label:'Патроны (5.45x39)'}
   ]
 };
 var GRAB_TITLES={mvd:'ПОЛИЦЕЙСКАЯ СЛУЖБА', fsb:'ФСБ', fsin:'ФСИН', pravo:'СЛУЖБА БЕЗОПАСНОСТИ'};
@@ -1174,7 +1180,7 @@ function _grInit(){
   if(_grRoot)return true;
   var host=document.getElementById('grab-host');
   if(!host||!host.attachShadow)return false;
-  _grRoot=_gwMount(host,'gr','',34);
+  _grRoot=_gwMount(host,'gr','',65);
   // (в новом Window.css min-height у списка нет — подгонять высоту не нужно)
   var btns=_gq('#gr-btns');   // кнопки-подсказки, как в игре (действий у них нет)
   btns.appendChild(_gwBtn('enter','Enter','Взять',false,null));
@@ -1189,16 +1195,14 @@ function renderGrabItems(dept){
   if(titleEl)titleEl.textContent=GRAB_TITLES[dept]||GRAB_TITLES.mvd;
   var wrap=_gq('#gr-items');
   wrap.innerHTML='';
-  defs.forEach(function(d){
+  defs.forEach(function(d,i){
     var row=document.createElement('div');
-    row.className='window-table__item'+(d.sub?' gw-item_sub':'')+(grabItems[d.id]?' window-table__item_selected':'');
+    row.className='window-table__item'+(grabItems[d.id]?' window-table__item_selected':'');
     row.setAttribute(_V,'');row.setAttribute('data-id',d.id);
     row.onclick=function(){if(d.weapon)toggleGrabWeapon(d.id,d.ammo);else toggleGrabItem(d.id);};
+    // как в игре: пункты серверного диалога пронумерованы («1. Обезбол», «2. Аптечка» …), номер = позиция пункта в меню
     var col=document.createElement('div');col.className='window-table__col';col.setAttribute(_V,'');
-    if(d.sub){
-      var p=document.createElement('p');p.textContent=d.label;col.appendChild(p);
-      var sp=document.createElement('span');sp.className='gw-sub';sp.textContent=d.sub;col.appendChild(sp);
-    }else col.textContent=d.label;
+    col.textContent=(i+1)+'. '+d.label;
     row.appendChild(col);wrap.appendChild(row);
   });
 }
