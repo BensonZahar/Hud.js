@@ -18,6 +18,96 @@ import re
 from tkinter import messagebox, filedialog
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Буфер обмена в любой раскладке.
+# Tk привязывает Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A к ЛАТИНСКИМ клавишам (keysym), поэтому при русской
+# раскладке (Ctrl+м, Ctrl+с, Ctrl+ч, Ctrl+ф) вставка и копирование молча не работают.
+# Здесь добавляем обработку по физической клавише (виртуальный код Windows) + контекстное меню по ПКМ,
+# и принудительно отдаём окну фокус клавиатуры при клике в поле (окна без рамки иначе его не получают).
+# ──────────────────────────────────────────────────────────────────────────────
+_CLIP_CLASSES = ("Entry", "Text", "TEntry", "TCombobox", "Spinbox")
+_CLIP_VK = {86: "paste", 67: "copy", 88: "cut", 65: "all"}     # V, C, X, A
+
+
+def _clip_do(widget, action):
+    try:
+        if action == "paste":
+            widget.event_generate("<<Paste>>")
+        elif action == "copy":
+            widget.event_generate("<<Copy>>")
+        elif action == "cut":
+            widget.event_generate("<<Cut>>")
+        elif action == "all":
+            if widget.winfo_class() == "Text":
+                widget.tag_add("sel", "1.0", "end-1c")
+                widget.mark_set("insert", "end-1c")
+            else:
+                widget.select_range(0, "end")
+                widget.icursor("end")
+    except Exception:
+        pass
+
+
+def install_clipboard_hotkeys(root):
+    """Вызывать один раз после создания главного окна: работает во всех окнах и диалогах приложения."""
+    import tkinter as _tk
+
+    def _on_ctrl_key(event):
+        try:
+            if event.widget.winfo_class() not in _CLIP_CLASSES:
+                return None
+        except Exception:
+            return None
+        # Латиница: Tk уже обработал сам, повторять нельзя (будет двойная вставка)
+        if str(event.keysym).lower() in ("v", "c", "x", "a"):
+            return None
+        if event.state & 0x20000:            # Alt / AltGr — это не копирование
+            return None
+        action = _CLIP_VK.get(event.keycode)
+        if not action:
+            return None
+        _clip_do(event.widget, action)
+        return "break"
+
+    def _on_click(event):
+        # Окно без рамки (overrideredirect) не получает фокус клавиатуры само — забираем его при клике в поле
+        try:
+            w = event.widget
+            if w.winfo_class() not in _CLIP_CLASSES:
+                return
+            if w.focus_displayof() is None:
+                w.winfo_toplevel().focus_force()
+            w.after(1, w.focus_set)
+        except Exception:
+            pass
+
+    def _on_right_click(event):
+        w = event.widget
+        try:
+            if w.winfo_class() not in _CLIP_CLASSES:
+                return None
+            w.focus_set()
+            menu = _tk.Menu(
+                w, tearoff=0, bg="#1a1a1a", fg="#e5e5e5", activebackground="#3a3a3a",
+                activeforeground="#ffffff", bd=0, relief="flat",
+            )
+            menu.add_command(label="Вырезать", command=lambda: _clip_do(w, "cut"))
+            menu.add_command(label="Копировать", command=lambda: _clip_do(w, "copy"))
+            menu.add_command(label="Вставить", command=lambda: _clip_do(w, "paste"))
+            menu.add_separator()
+            menu.add_command(label="Выделить всё", command=lambda: _clip_do(w, "all"))
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+        except Exception:
+            pass
+        return "break"
+
+    root.bind_all("<Control-KeyPress>", _on_ctrl_key, add="+")
+    root.bind_all("<Button-1>", _on_click, add="+")
+    root.bind_all("<Button-3>", _on_right_click, add="+")
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Один экземпляр: как в AHK-установщике и в Hassle Launcher (requestSingleInstanceLock).
 # Сколько раз ни запускай, работает одна копия: лишние запуски тихо закрываются,
 # а окно уже запущенной разворачивается и выходит на передний план.
@@ -1683,6 +1773,7 @@ class MEmuHudManager:
         W, H = 1000, 620
         self.SIDE_W = 232
         self.root = ctk.CTk()
+        install_clipboard_hotkeys(self.root)  # Ctrl+C/V/X/A в любой раскладке + меню ПКМ
         self.root.withdraw()  # окно скрыто, пока интерфейс не построен: иначе оно «собирается» на глазах
         self.root.title("HassleBot")
         self.root.resizable(False, False)
@@ -2910,7 +3001,8 @@ class MEmuHudManager:
 
         def add_account():
             acc = acc_entry.get().strip()
-            token = token_entry.get().strip()
+            # убираем пробелы, переносы строк и невидимые символы, которые тянутся при копировании из Telegram
+            token = re.sub(r"[\s\u200b\u200c\u200d\ufeff\u00a0]+", "", token_entry.get())
             note = note_entry.get().strip()
             if not re.match(r"^\d{1,3}$", acc):
                 self._msgbox("error", "Ошибка", "Номер аккаунта должен быть числом, например 9")
@@ -3712,7 +3804,7 @@ class MEmuHudManager:
                 ])
                 dialog.after(0, lambda: populate(files))
             except Exception as e:
-                dialog.after(0, lambda: status_lbl.configure(text=f"ОШИБКА: {e}"))
+                dialog.after(0, lambda err=e: status_lbl.configure(text=f"ОШИБКА: {err}"))
 
         def do_download():
             selected = [fname for fname, var in check_vars.items() if var.get()]
