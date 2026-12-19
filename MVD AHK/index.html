@@ -177,6 +177,21 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .set-tab.off{background:none;border-color:transparent;outline:0}
 .cs-wrap>.inp-grp:last-child{margin-bottom:10px}
 </style>
+<style id="grab-modal-css">
+/* Окно выбора снаряжения — повторяет .modal из лаунчера Hassle: затемнение rgba(12,10,6,.9) на всё окно,
+   диалог по центру, появление через opacity + scale(.95), кривая .4s cubic-bezier(.16,1,.3,1) */
+.grab-modal{position:fixed;inset:0;z-index:9000;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  border:1px solid #292524;border-radius:14px;background:rgba(12,10,6,.9);overflow:hidden;
+  opacity:0;visibility:hidden;pointer-events:none;-webkit-app-region:no-drag;
+  transition:opacity .4s cubic-bezier(.16,1,.3,1),visibility 0s linear .4s}
+.grab-modal.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .4s cubic-bezier(.16,1,.3,1),visibility 0s}
+.grab-modal__container{display:flex;flex-direction:column;align-items:center;opacity:0;transform:scale(.95);
+  transition:opacity .4s cubic-bezier(.16,1,.3,1),transform .4s cubic-bezier(.16,1,.3,1);will-change:transform,opacity}
+.grab-modal.show .grab-modal__container{opacity:1;transform:scale(1)}
+.grab-modal .game-dialog-wrap{margin-bottom:0}
+#chk-box-grab{cursor:pointer}
+#chk-box-grab::after{content:'';position:absolute;inset:-7px -9px}
+</style>
 </head>
 <body>
 <div class="window">
@@ -390,21 +405,10 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
         </div><!-- /section-pwd -->
 
         <div id="section-grab">
-        <div class="chk-row" onclick="toggleAutoGrab()">
-          <div class="chk-text"><span class="chk-lbl">Авто-снаряжение</span></div>
+        <div class="chk-row" onclick="openGrabModal()">
+          <div class="chk-text"><span class="chk-lbl">Авто-снаряжение</span><span class="chk-desc">Нажмите, чтобы выбрать оружие</span></div>
           <span id="grab-badge-pravo" style="display:none;margin-left:auto;font-size:9.5px;color:var(--accent);background:rgba(253,160,47,.08);border:1px solid rgba(253,160,47,.25);border-radius:4px;padding:2px 7px;white-space:nowrap;pointer-events:none;flex-shrink:0;">Только Охранник[2] · Нач. Охраны[3]</span>
-          <div class="chk-box" id="chk-box-grab" role="switch"><div class="chk-knob"></div></div>
-        </div>
-
-        <!-- Grab UI: окно строится в Shadow DOM из оригинальных CSS игры (см. _gwMount) -->
-        <div class="grab-wrap" id="grab-wrap">
-          <div class="game-dialog-wrap">
-            <div class="game-dialog-header">
-              <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-              <span>Нажмите на предмет — вкл/выкл снаряжение</span>
-            </div>
-            <div id="grab-host" style="display:flex;justify-content:center"></div>
-          </div>
+          <div class="chk-box" id="chk-box-grab" role="switch" aria-checked="false" onclick="event.stopPropagation();toggleAutoGrab()"><div class="chk-knob"></div></div>
         </div>
         </div><!-- /section-grab -->
 
@@ -652,6 +656,19 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
   </div>
 </div>
 
+<!-- Окно выбора снаряжения: оформлено как модалка лаунчера (затемнение на всё окно + диалог по центру) -->
+<div class="grab-modal" id="grab-modal" aria-hidden="true">
+  <div class="grab-modal__container" id="grab-modal-container">
+    <div class="game-dialog-wrap">
+      <div class="game-dialog-header">
+        <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        <span>Нажмите на предмет — вкл/выкл снаряжение</span>
+      </div>
+      <div id="grab-host" style="display:flex;justify-content:center"></div>
+    </div>
+  </div>
+</div>
+
 <!-- Key-capture overlay -->
 <div class="key-overlay" id="key-overlay">
   <div class="key-overlay-box">
@@ -702,8 +719,9 @@ function _readProfile(){
 function _applyProfile(p,dept){
   p=_copy(p||{});
   callsignOn=!!p.use_callsign;document.getElementById('f-callsign').value=p.callsign||'';_setChk('chk-box','cs-wrap',callsignOn);
-  savedAutoGrab=p.auto_grab||null;autoGrabOn=!!(savedAutoGrab&&savedAutoGrab.enabled);_setChk('chk-box-grab','grab-wrap',autoGrabOn);
+  savedAutoGrab=p.auto_grab||null;autoGrabOn=!!(savedAutoGrab&&savedAutoGrab.enabled);
   Object.keys(grabItems).forEach(function(k){grabItems[k]=!!(savedAutoGrab&&savedAutoGrab.items&&savedAutoGrab.items[k]);});
+  _grabRefresh();
   swapEnabled=!!p.swap_enabled&&dept!=='pravo';swapKey=p.swap_key||(swapEnabled?'':'Alt+Q');_setChk('chk-box-swap','swap-wrap',swapEnabled);
   ejectEnabled=!!p.eject_enabled&&_hasEject(dept);ejectKey=p.eject_key||(ejectEnabled?'':'Alt+U');_setChk('chk-box-eject','eject-wrap',ejectEnabled);
   menuKey=p.menu_key===undefined?'Alt+0':p.menu_key;
@@ -1183,8 +1201,8 @@ function _grInit(){
   _grRoot=_gwMount(host,'gr','',65);
   // (в новом Window.css min-height у списка нет — подгонять высоту не нужно)
   var btns=_gq('#gr-btns');   // кнопки-подсказки, как в игре (действий у них нет)
-  btns.appendChild(_gwBtn('enter','Enter','Взять',false,null));
-  btns.appendChild(_gwBtn('esc','Esc','Закрыть',false,null));
+  btns.appendChild(_gwBtn('enter','Enter','Готово',false,closeGrabModal));
+  btns.appendChild(_gwBtn('esc','Esc','Закрыть',false,closeGrabModal));
   return true;
 }
 function _grSync(id){var r=_gq('[data-id="'+id+'"]');if(r)r.classList.toggle('window-table__item_selected',!!grabItems[id]);}
@@ -1208,13 +1226,66 @@ function renderGrabItems(dept){
 }
 var api=null;
 
-function toggleAutoGrab(){autoGrabOn=!autoGrabOn;document.getElementById('chk-box-grab').classList.toggle('on',autoGrabOn);document.getElementById('grab-wrap').classList.toggle('show',autoGrabOn);}
+// ── Авто-снаряжение: переключатель + окно выбора предметов ──
+// Переключатель показывает «вкл» только если есть хотя бы один выбранный предмет.
+// Выключение переключателем НЕ стирает выбор — предметы сохраняются и в следующий раз будут на месте.
+function _grabCount(){var n=0;Object.keys(grabItems).forEach(function(k){if(grabItems[k])n++;});return n;}
+function _grabRefresh(){
+  var on=!!autoGrabOn&&_grabCount()>0;
+  var box=document.getElementById('chk-box-grab');
+  if(box){box.classList.toggle('on',on);box.setAttribute('aria-checked',on?'true':'false');}
+}
+// Выбор изменился: есть хоть один предмет — включено, пусто — выключено
+function _grabOnItemsChanged(){autoGrabOn=_grabCount()>0;_grabRefresh();}
+function toggleAutoGrab(){
+  var on=!!autoGrabOn&&_grabCount()>0;
+  if(on){autoGrabOn=false;_grabRefresh();return;}      // выключили — выбор остаётся
+  if(_grabCount()===0){openGrabModal();return;}         // включать нечего — сначала выбрать
+  autoGrabOn=true;_grabRefresh();
+}
+var _grabModalOpen=false;
+// Подгоняем высоту списка под окно (диалог рассчитан на экран 1080p и без этого не влезает в установщик)
+function _grabFit(){
+  var sc=_gq('#gr-scroll'),box=document.getElementById('grab-modal-container');
+  if(!sc||!box)return;
+  var target=(window.innerHeight||600)-40,vh=65,i=0;
+  sc.style.maxHeight=vh+'vh';
+  while(box.offsetHeight>target&&vh>14&&i<40){
+    vh=Math.max(14,vh-Math.max(1,(box.offsetHeight-target)/10.8));
+    sc.style.maxHeight=vh+'vh';i++;
+  }
+}
+function openGrabModal(){
+  var m=document.getElementById('grab-modal');
+  if(!m||!_grInit())return;
+  _grabModalOpen=true;
+  m.classList.add('show');m.setAttribute('aria-hidden','false');
+  _grabFit();
+}
+function closeGrabModal(){
+  var m=document.getElementById('grab-modal');
+  if(!m)return;
+  _grabModalOpen=false;
+  m.classList.remove('show');m.setAttribute('aria-hidden','true');
+}
+(function(){
+  var m=document.getElementById('grab-modal');
+  // клик по затемнению (мимо диалога) — закрыть
+  if(m)m.addEventListener('mousedown',function(e){if(e.target===m)closeGrabModal();});
+  // Esc / Enter закрывают окно (перехватываем раньше остальных обработчиков клавиш)
+  window.addEventListener('keydown',function(e){
+    if(!_grabModalOpen)return;
+    if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();e.stopPropagation();closeGrabModal();}
+  },true);
+  window.addEventListener('resize',function(){if(_grabModalOpen)_grabFit();});
+})();
 function toggleLicensorHelper(){licensorHelperOn=!licensorHelperOn;document.getElementById('chk-box-licensor').classList.toggle('on',licensorHelperOn);document.getElementById('licensor-wrap').classList.toggle('show',licensorHelperOn);}
 function toggleAutoReissue(){autoReissueOn=!autoReissueOn;document.getElementById('chk-box-reissue').classList.toggle('on',autoReissueOn);document.getElementById('reissue-wrap').classList.toggle('show',autoReissueOn);}
 function toggleGivelic(){givelicOn=!givelicOn;document.getElementById('chk-box-givelic').classList.toggle('on',givelicOn);document.getElementById('givelic-wrap').classList.toggle('show',givelicOn);}
-function toggleGrabItem(item){grabItems[item]=!grabItems[item];_grSync(item);}
+function toggleGrabItem(item){grabItems[item]=!grabItems[item];_grSync(item);_grabOnItemsChanged();}
 var weaponAmmoMap={deagle:'magnum',akm:'ammo762',aks74u:'ammo545',remington:'ammo12x70',hk416:'ammo556'};
-function toggleGrabWeapon(weapon,ammo){grabItems[weapon]=!grabItems[weapon];_grSync(weapon);if(grabItems[weapon]&&!grabItems[ammo]){grabItems[ammo]=true;_grSync(ammo);}if(!grabItems[weapon]){var o=Object.entries(weaponAmmoMap).some(function(e){return e[1]===ammo&&e[0]!==weapon&&grabItems[e[0]];});if(!o){grabItems[ammo]=false;_grSync(ammo);}}}
+function toggleGrabWeapon(weapon,ammo){_toggleGrabWeaponRaw(weapon,ammo);_grabOnItemsChanged();}
+function _toggleGrabWeaponRaw(weapon,ammo){grabItems[weapon]=!grabItems[weapon];_grSync(weapon);if(grabItems[weapon]&&!grabItems[ammo]){grabItems[ammo]=true;_grSync(ammo);}if(!grabItems[weapon]){var o=Object.entries(weaponAmmoMap).some(function(e){return e[1]===ammo&&e[0]!==weapon&&grabItems[e[0]];});if(!o){grabItems[ammo]=false;_grSync(ammo);}}}
 // Индекс пункта в реальном игровом меню (0-based, по порядку из GRAB_ITEM_DEFS) — нужен AHK-скрипту для навигации.
 var GRAB_MENU_DEFAULTS={
   mvd:{painkiller:0,medkit:1,baton:2,baton2:3,vest:4,taumeter:5,diag:6,taser:7,deagle:8,akm:9,aks74u:10,remington:11,ammo_magnum:12,ammo_762:13,ammo_545:14,ammo_12x70:15,repairkit:16},
@@ -1230,7 +1301,7 @@ window.addEventListener('pywebviewready',function(){
     if(!s)return;
     if(s.callsign){document.getElementById('f-callsign').value=s.callsign;if(s.use_callsign){callsignOn=true;document.getElementById('chk-box').classList.add('on');document.getElementById('cs-wrap').classList.add('show');}}
     if(s.auto_password){document.getElementById('f-password').value=s.auto_password;if(s.use_auto_password){autoPasswordOn=true;document.getElementById('chk-box-pwd').classList.add('on');document.getElementById('pwd-wrap').classList.add('show');}}
-    if(s.auto_grab&&typeof s.auto_grab==='object'){savedAutoGrab=s.auto_grab;if(s.auto_grab.enabled){autoGrabOn=true;document.getElementById('chk-box-grab').classList.add('on');document.getElementById('grab-wrap').classList.add('show');}if(s.auto_grab.items){grabItems=Object.assign(grabItems,s.auto_grab.items);renderGrabItems(currentDepartment);}}
+    if(s.auto_grab&&typeof s.auto_grab==='object'){savedAutoGrab=s.auto_grab;if(s.auto_grab.enabled){autoGrabOn=true;}if(s.auto_grab.items){grabItems=Object.assign(grabItems,s.auto_grab.items);renderGrabItems(currentDepartment);}_grabRefresh();}
     if(typeof s.swap_enabled!=='undefined'){swapEnabled=!!s.swap_enabled;document.getElementById('chk-box-swap').classList.toggle('on',swapEnabled);document.getElementById('swap-wrap').classList.toggle('show',swapEnabled);}
     if(s.swap_key!==undefined){swapKey=s.swap_key||'Alt+Q';}document.getElementById('f-swap-key').value=_keyDisplayRu(swapKey);
     if(typeof s.eject_enabled!=='undefined'){ejectEnabled=!!s.eject_enabled;document.getElementById('chk-box-eject').classList.toggle('on',ejectEnabled);document.getElementById('eject-wrap').classList.toggle('show',ejectEnabled);}
