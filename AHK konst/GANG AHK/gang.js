@@ -14,9 +14,12 @@
 //   4) Авто F (для тестового сервера) — обычный: пока открыт «QTE», сам нажимает F;
 //      моментальный: окно не открывается, серверу сразу уходит «пройдено».
 //      В меню у авто-угона и авто F свои подменю, включается один режим из двух.
+//   5) Авто танцы — сам жмёт кнопки урока танца (интерфейс «DanceTrack»).
+//      Обычный: нажатие с небольшой случайной паузой; моментальный: нажатие сразу,
+//      как только появилась кнопка. Включается один режим из двух.
 //   + команды /console (консоль разработчика) и /int (просмотрщик интерфейсов из fkonst.js).
 //
-// По умолчанию авто-угон и авто перебив VIN ВЫКЛЮЧЕНЫ — включаются из меню.
+// По умолчанию авто-угон, авто перебив VIN и авто танцы ВЫКЛЮЧЕНЫ — включаются из меню.
 // ═══════════════════════════════════════════════════════════════════════
 
 // ═══════════ AHK-ACCESS:BEGIN — единый список доступа (файл Dostup.txt) ═══════════
@@ -565,6 +568,9 @@ _waitFor(function () { return typeof window.openInterface === 'function'; }, fun
         if (autoF.enabled && name === 'QTE') {
             setTimeout(_qteStart, 500);
         }
+        if ((autoDance.enabled || autoDanceFast.enabled) && name === 'DanceTrack') {
+            _danceWatchStart();
+        }
         return result;
     };
     console.log('[AUTO-HACK] Модуль загружен');
@@ -773,6 +779,194 @@ function setAutoFFast(on) {
 }
 
 // ════════════════════════════════════════════════════════════════════════
+// АВТО ТАНЦЫ — интерфейс «DanceTrack» (урок танца: «Танцы и эмоции» → НАЧАТЬ)
+// Сервер по очереди показывает кнопку (W/A/S/D/SHIFT/SPACE/CTRL) через
+// DanceTrack.showButton и ждёт нажатия; результат приходит в pressButton.
+// Нажимаем тем же способом, что и мобильная кнопка самого интерфейса —
+// window.sendKeyEvent(KEY_CODE_<кнопка>), поэтому ПК и мобилка работают одинаково.
+//   • Обычный      — пауза DANCE_DELAY_MIN…DANCE_DELAY_MAX мс перед нажатием.
+//   • Моментальный — нажатие сразу в момент появления кнопки (0 мс).
+// Окно DanceTrack — это HUD без курсора, поэтому его не скрываем: через него
+// же сервер присылает кнопки. Результат каждого нажатия пишется в консоль.
+// ════════════════════════════════════════════════════════════════════════
+var DANCE_DELAY_MIN = 120;   // обычный режим: минимум паузы перед нажатием, мс
+var DANCE_DELAY_MAX = 260;   // обычный режим: максимум паузы перед нажатием, мс
+
+var autoDance = {
+    enabled: false,   // обычный режим, вкл/выкл из меню АХК
+    handled: false,   // на текущую кнопку нажатие уже запланировано
+    timer: null,
+    poll: null,
+    since: 0,
+    wasOpen: false,
+    attached: null,   // компонент, в который уже встроены наши обёртки
+    shownAt: 0,
+    ok: 0,
+    bad: 0
+};
+var autoDanceFast = {
+    enabled: false    // моментальный режим, вкл/выкл из меню АХК
+};
+
+function _danceOn() {
+    return autoDance.enabled || autoDanceFast.enabled;
+}
+
+function _danceOpen() {
+    try {
+        return typeof window.getInterfaceStatus === 'function' && !!window.getInterfaceStatus('DanceTrack');
+    } catch (e) { return false; }
+}
+
+function _danceComp() {
+    try {
+        var c = typeof window.getInterface === 'function' && window.getInterface('DanceTrack');
+        return c && c.button ? c : null;
+    } catch (e) { return null; }
+}
+
+function _dancePress(comp) {
+    var code;
+    try { code = window['KEY_CODE_' + comp.getButtonName()]; } catch (e) { return; }
+    if (typeof code !== 'number') return;
+    try {
+        if (typeof window.sendKeyEvent === 'function') {
+            window.sendKeyEvent(code);
+        } else {
+            (window.sendClientEventHandle || window.sendClientEvent)(window.gm.EVENT_EXECUTE_PUBLIC, 'OnPlayerClientSideKey', code);
+        }
+    } catch (e) {
+        console.log('[AUTO-DANCE] Ошибка нажатия: ' + e.message);
+    }
+}
+
+function _danceCancel() {
+    if (autoDance.timer) {
+        clearTimeout(autoDance.timer);
+        autoDance.timer = null;
+    }
+}
+
+// Запланировать нажатие на текущую кнопку (в моментальном режиме — нажать сразу)
+function _danceSchedule(comp) {
+    if (!_danceOn()) return;
+    _danceCancel();
+    autoDance.handled = true;
+    function fire() {
+        autoDance.timer = null;
+        // Кнопку уже убрали / урок закрыли / режим выключили — не жмём
+        if (!_danceOn() || !_danceOpen() || !comp.button || comp.button.state !== 1) return;
+        _dancePress(comp);
+    }
+    if (autoDanceFast.enabled) { fire(); return; }
+    var span = Math.max(0, DANCE_DELAY_MAX - DANCE_DELAY_MIN);
+    autoDance.timer = setTimeout(fire, DANCE_DELAY_MIN + Math.random() * span);
+}
+
+// Встраиваемся в компонент DanceTrack: showButton даёт нажать мгновенно,
+// pressButton/showDanceText нужны для сброса состояния и записи результата в консоль.
+function _danceAttach(comp) {
+    if (autoDance.attached === comp) return;
+    try {
+        var origShow  = comp.showButton;
+        var origPress = comp.pressButton;
+        var origText  = comp.showDanceText;
+        comp.showButton = function () {
+            var r = origShow.apply(this, arguments);
+            autoDance.shownAt = Date.now();
+            autoDance.handled = false;           // это новая кнопка
+            _danceSchedule(comp);
+            return r;
+        };
+        comp.pressButton = function (t) {
+            _danceCancel();
+            autoDance.handled = false;
+            try {
+                var ms = autoDance.shownAt ? (Date.now() - autoDance.shownAt) : 0;
+                if (t >= 1 && t <= 5) autoDance.ok++;
+                else if (t >= 6 && t <= 10) autoDance.bad++;
+                console.log('[AUTO-DANCE] ' + comp.getDanceText(t) + ' (ответ сервера через ' + ms + ' мс после кнопки)');
+            } catch (e) {}
+            return origPress.apply(this, arguments);
+        };
+        comp.showDanceText = function (t, e, a) {
+            if (t === 11) {
+                console.log('[AUTO-DANCE] Урок окончен: ' + a + ' очков, удачных ' + autoDance.ok + ', неудачных ' + autoDance.bad);
+                autoDance.ok = 0; autoDance.bad = 0;
+            }
+            return origText.apply(this, arguments);
+        };
+        autoDance.attached = comp;
+        console.log('[AUTO-DANCE] Подключился к DanceTrack');
+    } catch (e) {
+        console.warn('[AUTO-DANCE] Не удалось встроиться в DanceTrack: ' + e.message);
+    }
+}
+
+// Пока урок открыт — следим за интерфейсом (он грузится не мгновенно, а первая кнопка
+// может прийти раньше, чем мы успели встроиться, — её подхватит этот опрос).
+function _danceTick() {
+    if (!_danceOn()) { _danceWatchStop(); return; }
+    if (!_danceOpen()) {
+        autoDance.handled = false;
+        if (autoDance.wasOpen) _danceWatchStop();                    // урок закончился
+        else if (Date.now() - autoDance.since > 20000) _danceWatchStop(); // так и не открылся
+        return;
+    }
+    autoDance.wasOpen = true;
+    var comp = _danceComp();
+    if (!comp) return;
+    _danceAttach(comp);
+    if (comp.button.state === 1) {
+        if (!autoDance.handled) _danceSchedule(comp);
+    } else {
+        autoDance.handled = false;
+    }
+}
+
+function _danceWatchStart() {
+    if (autoDance.poll) return;
+    autoDance.since = Date.now();
+    autoDance.wasOpen = false;
+    autoDance.handled = false;
+    autoDance.poll = setInterval(_danceTick, 30);
+}
+
+function _danceWatchStop() {
+    if (autoDance.poll) {
+        clearInterval(autoDance.poll);
+        autoDance.poll = null;
+    }
+    _danceCancel();
+    autoDance.handled = false;
+    autoDance.wasOpen = false;
+}
+
+function _danceAfterToggle() {
+    if (_danceOn()) {
+        if (_danceOpen()) _danceWatchStart();   // урок уже идёт — подключаемся сразу
+    } else {
+        _danceWatchStop();
+    }
+}
+
+function setAutoDance(on) {
+    autoDance.enabled = !!on;
+    if (autoDance.enabled) autoDanceFast.enabled = false;   // два режима сразу не нужны
+    _danceAfterToggle();
+    _gangNote('~w~Авто танцы~n~' + (autoDance.enabled ? '~g~Вкл' : '~r~Выкл'));
+    console.log('[AUTO-DANCE] ' + (autoDance.enabled ? 'включён' : 'выключен'));
+}
+
+function setAutoDanceFast(on) {
+    autoDanceFast.enabled = !!on;
+    if (autoDanceFast.enabled) autoDance.enabled = false;
+    _danceAfterToggle();
+    _gangNote('~w~Авто танцы моментальные~n~' + (autoDanceFast.enabled ? '~g~Вкл' : '~r~Выкл'));
+    console.log('[AUTO-DANCE FAST] ' + (autoDanceFast.enabled ? 'включён' : 'выключен'));
+}
+
+// ════════════════════════════════════════════════════════════════════════
 // МЕНЮ АХК «БАНДА»
 // Диалог в том же формате, что главное меню остальных АХК (id 677, TABLIST):
 // первая строка — шапка, дальше пункты. Выбор пункта переключает его и
@@ -781,7 +975,7 @@ function setAutoFFast(on) {
 var GANG_MENU_ID = 677;
 var _shownGangItems = [];
 var _gangMenuOpen = false;   // перехватываем ответ диалога только пока наше меню открыто
-var _gangPage = 'main';      // 'main' | 'hack' | 'f'
+var _gangPage = 'main';      // 'main' | 'hack' | 'f' | 'dance'
 
 function _gangState(on) {
     return on ? '{00FF00}Вкл' : '{FF0000}Выкл';
@@ -804,9 +998,16 @@ function _gangMenuItems() {
             { id: 'autoffast', name: 'Моментальный | ' + _gangState(autoFFast.enabled) }
         ];
     }
+    if (_gangPage === 'dance') {
+        return [
+            { id: 'autodance', name: 'Обычный | ' + _gangState(autoDance.enabled) },
+            { id: 'autodancefast', name: 'Моментальный | ' + _gangState(autoDanceFast.enabled) }
+        ];
+    }
     var items = [
         { id: 'page_hack', name: 'Авто-угон | ' + _gangModeName(autoHack.enabled, autoHackFast.enabled) },
-        { id: 'page_f', name: 'Авто F | ' + _gangModeName(autoF.enabled, autoFFast.enabled) }
+        { id: 'page_f', name: 'Авто F | ' + _gangModeName(autoF.enabled, autoFFast.enabled) },
+        { id: 'page_dance', name: 'Авто танцы | ' + _gangModeName(autoDance.enabled, autoDanceFast.enabled) }
     ];
     // Авто перебив VIN — только Hassle mobile
     if (_isMobileClient()) {
@@ -840,7 +1041,7 @@ function _gangShowPage(page) {
     _gangPage = page;
     _shownGangItems = _gangMenuItems();
     _gangMenuOpen = true;
-    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : 'Банда';
+    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : 'Банда';
     var back = page === 'main' ? 'Отмена' : 'Назад';
     var list = 'AHK by konstt<n>';
     _shownGangItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
@@ -859,10 +1060,12 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autohackfast') setAutoHackFast(!autoHackFast.enabled);
     else if (it.id === 'autof') setAutoF(!autoF.enabled);
     else if (it.id === 'autoffast') setAutoFFast(!autoFFast.enabled);
+    else if (it.id === 'autodance') setAutoDance(!autoDance.enabled);
+    else if (it.id === 'autodancefast') setAutoDanceFast(!autoDanceFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
     else if (it.id === 'testcar') { setTimeout(_gangAskCar, 50); return; }
 
-    var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : _gangPage;
+    var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : it.id === 'page_dance' ? 'dance' : _gangPage;
     setTimeout(function () { _gangShowPage(next); }, 50);
 }
 
