@@ -2646,6 +2646,7 @@ const toggleAutoGrab = () => {
                 { key: 'ammo545',    label: 'Патроны 5.45' },
                 { key: 'remington',  label: 'Remington 870' },
                 { key: 'ammo12x70',  label: 'Патроны 12x70' },
+                { key: 'repairkit',  label: 'Ремонтный комплект' },
             ];
             const takenItems = allItems.filter(i => !skip(i.key)).map(i => i.label);
             snAdd(`[1, "Авто-снаряжение", "Берётся: ${takenItems.join(', ')}", "00FF00", 5000]`);
@@ -3970,6 +3971,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
      REMINGTON:   14,   // Remington 870
      AMMO_545:    366,  // Патроны 5.45x39
      AMMO_1270:   365,  // Патроны 12x70
+     REPAIRKIT:   44,   // Ремонтный комплект
  };
 
  // ==================== ПОРОГИ ПАТРОНОВ ====================
@@ -3993,6 +3995,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
      AMMO_762:    13,
      AMMO_545:    14,
      AMMO_1270:   15,
+     REPAIRKIT:   16,
  };
 
  const DIALOG_ID = 0;
@@ -4229,6 +4232,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
              remington:   skip('remington')   ? 1   : (findItem(ITEM.REMINGTON)   ? 1 : 0),
              ammo1270:    skip('ammo12x70')   ? 999 : countItem(ITEM.AMMO_1270),
              wand:        skip('baton2')      ? 1   : 0,
+             repairkit:   skip('repairkit')   ? 1   : (ITEM.REPAIRKIT == null ? 1 : (findItem(ITEM.REPAIRKIT) ? 1 : 0)),
          };
 
          const need = {
@@ -4248,6 +4252,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
              ammo545:     has.ammo545 < AMMO_THRESHOLD.AKS545,
              remington:   !has.remington,
              ammo1270:    has.ammo1270 < AMMO_THRESHOLD.REM1270,
+             repairkit:   !has.repairkit,
          };
 
          console.log('[GRAB] has:', JSON.stringify(has));
@@ -4293,6 +4298,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
          if (need.ammo545)     toTake.push({ name: `Патроны 5.45 (есть: ${has.ammo545})`,     idx: MENU.AMMO_545 });
          if (need.remington)   toTake.push({ name: "Remington 870",                           idx: MENU.REMINGTON });
          if (need.ammo1270)    toTake.push({ name: `Патроны 12x70 (есть: ${has.ammo1270})`,   idx: MENU.AMMO_1270 });
+         if (need.repairkit)   toTake.push({ name: "Ремонтный комплект",                      idx: MENU.REPAIRKIT });
 
          for (let i = 0; i < toTake.length; i++) {
              console.log(`[MVD-GRAB] → беру: ${toTake[i].name} (idx=${toTake[i].idx}) [МОМЕНТАЛЬНО]`);

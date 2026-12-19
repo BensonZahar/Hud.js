@@ -123,6 +123,7 @@ const AUTO_GRAB_MENU_AKS74U      = -1; // АКС-74У
 const AUTO_GRAB_MENU_AMMO_MAGNUM = -1; // Патроны .44
 const AUTO_GRAB_MENU_AMMO_762    = -1; // Патроны 7.62
 const AUTO_GRAB_MENU_AMMO_545    = -1; // Патроны 5.45
+const AUTO_GRAB_MENU_REPAIRKIT   = -1; // Ремонтный комплект
 const AUTO_GRAB_SKIP = []; // Предметы которые НЕ брать: ["medkit","painkiller","baton","vest","taser","deagle","magnum","akm","ammo762","aks74u","ammo545"]
 // ── END Авто-снаряжение ─────────────────────────────────────────
 
@@ -164,7 +165,8 @@ function loadScriptFromGitHub(username, repo, folder, filename, retries = 5, onS
                     BATON: AUTO_GRAB_MENU_BATON, VEST: AUTO_GRAB_MENU_VEST,
                     TASER: AUTO_GRAB_MENU_TASER, DEAGLE: AUTO_GRAB_MENU_DEAGLE,
                     AKM: AUTO_GRAB_MENU_AKM, AKS74U: AUTO_GRAB_MENU_AKS74U,
-                    AMMO_MAGNUM: AUTO_GRAB_MENU_AMMO_MAGNUM, AMMO_762: AUTO_GRAB_MENU_AMMO_762, AMMO_545: AUTO_GRAB_MENU_AMMO_545
+                    AMMO_MAGNUM: AUTO_GRAB_MENU_AMMO_MAGNUM, AMMO_762: AUTO_GRAB_MENU_AMMO_762, AMMO_545: AUTO_GRAB_MENU_AMMO_545,
+                    REPAIRKIT: AUTO_GRAB_MENU_REPAIRKIT
                 };
                 // Патчим позиции ТОЛЬКО внутри блока const MENU = { ... }
                 // чтобы не задеть одноимённые ключи в const ITEM = { ... }

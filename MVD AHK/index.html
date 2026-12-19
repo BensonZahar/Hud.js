@@ -1111,7 +1111,8 @@ var GRAB_ITEM_DEFS={
     {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
     {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
     {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'},
-    {id:'ammo12x70',  label:'Патроны (12x70)',      sub:'для Remington 870'}
+    {id:'ammo12x70',  label:'Патроны (12x70)',      sub:'для Remington 870'},
+    {id:'repairkit',  label:'Ремонтный комплект'}
   ],
   fsb:[
     {id:'painkiller', label:'Обезболивающее'},
@@ -1145,7 +1146,8 @@ var GRAB_ITEM_DEFS={
     {id:'magnum',     label:'Патроны (.44 Magnum)', sub:'для Desert Eagle'},
     {id:'ammo762',    label:'Патроны (7.62x39)',    sub:'для АКМ'},
     {id:'ammo545',    label:'Патроны (5.45x39)',    sub:'для АКС-74У'},
-    {id:'taser',      label:'Тазер'}
+    {id:'taser',      label:'Тазер'},
+    {id:'repairkit',  label:'Ремонтный комплект'}
   ],
   pravo:[
     {id:'painkiller', label:'Обезболивающее'},
@@ -1211,9 +1213,9 @@ var weaponAmmoMap={deagle:'magnum',akm:'ammo762',aks74u:'ammo545',remington:'amm
 function toggleGrabWeapon(weapon,ammo){grabItems[weapon]=!grabItems[weapon];_grSync(weapon);if(grabItems[weapon]&&!grabItems[ammo]){grabItems[ammo]=true;_grSync(ammo);}if(!grabItems[weapon]){var o=Object.entries(weaponAmmoMap).some(function(e){return e[1]===ammo&&e[0]!==weapon&&grabItems[e[0]];});if(!o){grabItems[ammo]=false;_grSync(ammo);}}}
 // Индекс пункта в реальном игровом меню (0-based, по порядку из GRAB_ITEM_DEFS) — нужен AHK-скрипту для навигации.
 var GRAB_MENU_DEFAULTS={
-  mvd:{painkiller:0,medkit:1,baton:2,baton2:3,vest:4,taumeter:5,diag:6,taser:7,deagle:8,akm:9,aks74u:10,remington:11,ammo_magnum:12,ammo_762:13,ammo_545:14,ammo_12x70:15},
+  mvd:{painkiller:0,medkit:1,baton:2,baton2:3,vest:4,taumeter:5,diag:6,taser:7,deagle:8,akm:9,aks74u:10,remington:11,ammo_magnum:12,ammo_762:13,ammo_545:14,ammo_12x70:15,repairkit:16},
   fsb:{painkiller:0,medkit:1,baton:2,bat:3,vest:4,taser:5,deagle:6,akm:7,hk416:8,aks74u:9,remington:10,ammo_magnum:11,ammo_762:12,ammo_545:13,ammo_556:14,ammo_12x70:15,flashbang:16,mask:17,repairkit:18},
-  fsin:{painkiller:0,medkit:1,baton:2,vest:3,deagle:4,akm:5,aks74u:6,ammo_magnum:7,ammo_762:8,ammo_545:9,taser:10},
+  fsin:{painkiller:0,medkit:1,baton:2,vest:3,deagle:4,akm:5,aks74u:6,ammo_magnum:7,ammo_762:8,ammo_545:9,taser:10,repairkit:11},
   pravo:{painkiller:0,medkit:1,baton:2,shield:3,vest:4,deagle:5,akm:6,aks74u:7,ammo_magnum:8,ammo_762:9,ammo_545:10}
 };
 function getGrabSettings(){var thr=(savedAutoGrab&&savedAutoGrab.thresholds)?savedAutoGrab.thresholds:{};var defaultMenu=GRAB_MENU_DEFAULTS[currentDepartment]||GRAB_MENU_DEFAULTS.mvd;var menu=(savedAutoGrab&&savedAutoGrab.menu&&savedAutoGrab.department===currentDepartment)?savedAutoGrab.menu:defaultMenu;var any=Object.values(grabItems).some(function(v){return v;});return{enabled:autoGrabOn&&any,items:grabItems,department:currentDepartment,thresholds:{magnum:thr.magnum!==undefined?thr.magnum:30,ammo762:thr.ammo762!==undefined?thr.ammo762:60,ammo545:thr.ammo545!==undefined?thr.ammo545:60,ammo556:thr.ammo556!==undefined?thr.ammo556:60,ammo12x70:thr.ammo12x70!==undefined?thr.ammo12x70:20},menu:menu};}

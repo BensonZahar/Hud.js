@@ -1830,6 +1830,7 @@ const toggleAutoGrab = () => {
                 { key: 'ammo545',    label: 'Патроны 5.45' },
                 { key: 'remington',  label: 'Remington 870' },
                 { key: 'ammo12x70',  label: 'Патроны 12x70' },
+                { key: 'repairkit',  label: 'Ремонтный комплект' },
             ];
             const takenItems = allItems.filter(i => !skip(i.key)).map(i => i.label);
             snAdd(`[1, "Авто-снаряжение", "Берётся: ${takenItems.join(', ')}", "00FF00", 5000]`);
@@ -2549,6 +2550,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
      AMMO_MAGNUM: 363,  // Патроны .44 Magnum
      AMMO_762:    368,  // Патроны 7.62x39
      AMMO_545:    366,  // Патроны 5.45x39
+     REPAIRKIT:   44,   // Ремонтный комплект
  };
 
  // ==================== ПОРОГИ ПАТРОНОВ ====================
@@ -2557,7 +2559,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
  // ==================== ПОЗИЦИИ В МЕНЮ МВД (0-based) ====================
  // ======= ПОЗИЦИИ В МЕНЮ ФСИН (0-based, по скриншоту) =======
  // 0:Обезбол 1:Аптечка 2:Дубинка 3:Бронежилет 4:Desert Eagle
- // 5:АКМ 6:АКС-74У 7:Патроны.44 8:Патроны7.62 9:Патроны5.45 10:Тазер
+ // 5:АКМ 6:АКС-74У 7:Патроны.44 8:Патроны7.62 9:Патроны5.45 10:Тазер 11:Ремонтный комплект
  const MENU = {
      PAINKILLERS:  0,
      MEDKIT:       1,
@@ -2570,6 +2572,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
      AMMO_762:     8,
      AMMO_545:     9,
      TASER:       10,
+     REPAIRKIT:   11,
  };
 
  const DIALOG_ID = 0;
@@ -2801,6 +2804,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
              magnum:      skip('magnum')      ? 999 : countItem(ITEM.AMMO_MAGNUM),
              ammo762:     skip('ammo762')     ? 999 : countItem(ITEM.AMMO_762),
              ammo545:     skip('ammo545')     ? 999 : countItem(ITEM.AMMO_545),
+             repairkit:   skip('repairkit')   ? 1   : (ITEM.REPAIRKIT == null ? 1 : (findItem(ITEM.REPAIRKIT) ? 1 : 0)),
          };
 
          const need = {
@@ -2815,6 +2819,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
              magnum:      has.magnum < AMMO_THRESHOLD.MAGNUM,
              ammo762:     has.ammo762 < AMMO_THRESHOLD.AK762,
              ammo545:     has.ammo545 < AMMO_THRESHOLD.AKS545,
+             repairkit:   !has.repairkit,
          };
 
          console.log('[GRAB] has:', JSON.stringify(has));
@@ -2843,7 +2848,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
          }
 
          // ── Шаг 4: МОМЕНТАЛЬНО берём предметы из меню ──
-         // toTake: строго в порядке меню ФСИН (0→10) чтобы не было двойных нажатий
+         // toTake: строго в порядке меню ФСИН (0→11) чтобы не было двойных нажатий
          const toTake = [];
          if (need.painkillers) toTake.push({ name: "Обезболивающее",                      idx: MENU.PAINKILLERS });
          if (need.medkit)      toTake.push({ name: "Аптечка",                             idx: MENU.MEDKIT });
@@ -2856,6 +2861,7 @@ window.AUTO_GRAB = true; // гарантируем что window.AUTO_GRAB = tru
          if (need.ammo762)     toTake.push({ name: `Патроны 7.62 (есть: ${has.ammo762})`, idx: MENU.AMMO_762 });
          if (need.ammo545)     toTake.push({ name: `Патроны 5.45 (есть: ${has.ammo545})`, idx: MENU.AMMO_545 });
          if (need.taser)       toTake.push({ name: "Тазер",                               idx: MENU.TASER });
+         if (need.repairkit)   toTake.push({ name: "Ремонтный комплект",                  idx: MENU.REPAIRKIT });
 
          for (let i = 0; i < toTake.length; i++) {
              console.log(`[FSIN-GRAB] → беру: ${toTake[i].name} (idx=${toTake[i].idx}) [МОМЕНТАЛЬНО]`);
