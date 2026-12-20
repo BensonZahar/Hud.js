@@ -148,6 +148,15 @@ HASSLE2_REPAK_URLS   = [
     "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/installerEXE/repak.zip",
 ]
 # Запасной вариант, если не удалось достать index.html из pak (экспорт FModel, 2026-11-13)
+# AHK.dll — один файл: прокси DirectSound со встроенным UE4SS и модом TestCar (репозиторий AHK-dll).
+# В Hud.js он лежит как AHK.dll, а на диск ставится как dsound.dll — именно эту библиотеку грузит игра сама,
+# поэтому version.dll не нужен. Нужен только для Банды (меню «Тест машина»).
+HASSLE2_DLL_NAME  = "AHK.dll"            # имя в репозитории
+HASSLE2_DLL_AS    = "dsound.dll"         # имя на диске в Binaries\\Win64
+HASSLE2_DLL_MARK  = b"AHK-PROXY-v1"      # метка нашей сборки внутри файла
+HASSLE2_DLL_URL   = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/GANG%20AHK/AHK.dll"
+HASSLE2_DLL_DEPTS = ("gang",)
+
 HASSLE2_INDEX_FALLBACK = r'''<!DOCTYPE html>
 <html lang="">
   <head>
@@ -3057,6 +3066,64 @@ class InstallerAPI:
             'menu_timer_items': opts.get('menu_timer') or [],
         })
 
+    @staticmethod
+    def _hassle2_win64(root) -> Path:
+        return Path(root) / "HassleOnline" / "Binaries" / "Win64"
+
+    def _hassle2_install_dll(self, root) -> str:
+        """Скачивает AHK.dll и ставит его как dsound.dll в Binaries\\Win64. Возвращает '' при успехе или текст предупреждения.
+        Ошибка здесь НЕ ломает установку AHK — pak уже собран."""
+        try:
+            win64 = self._hassle2_win64(root)
+            if not win64.is_dir():
+                return f"Папка {win64} не найдена — AHK.dll не установлен."
+            resp = requests.get(HASSLE2_DLL_URL, params={"_": int(time.time())}, timeout=(15, 240))
+            resp.raise_for_status()
+            data = resp.content
+            if data[:2] != b'MZ' or len(data) < 4096 or HASSLE2_DLL_MARK not in data:
+                _log_to_file(f'_hassle2_install_dll: ответ не похож на нашу DLL ({len(data)} байт)')
+                return "AHK.dll на GitHub ещё не опубликован (или повреждён) — модуль не установлен."
+            dest = win64 / HASSLE2_DLL_AS
+            if dest.exists():
+                try:
+                    old = dest.read_bytes()
+                except Exception:
+                    old = b""
+                if HASSLE2_DLL_MARK not in old:
+                    return f"В {win64} уже лежит чужой {HASSLE2_DLL_AS} — не трогаю, AHK.dll не установлен."
+            tmp = win64 / (HASSLE2_DLL_AS + ".tmp")
+            tmp.write_bytes(data)
+            try:
+                os.replace(tmp, dest)
+            except PermissionError:
+                try: tmp.unlink()
+                except Exception: pass
+                return "AHK.dll занят игрой — закройте HASSLE 2 и повторите установку."
+            _log_to_file(f'_hassle2_install_dll: {dest} ({len(data)} байт)')
+            return ""
+        except Exception as e:
+            _log_to_file(f'_hassle2_install_dll: {e!r}')
+            return f"Не удалось скачать AHK.dll: {e}"
+
+    def _hassle2_remove_dll(self, root) -> bool:
+        """Удаляет AHK.dll и мод TestCar, который эта DLL раскладывала (только если есть наша метка)."""
+        removed = False
+        win64 = self._hassle2_win64(root)
+        dll = win64 / HASSLE2_DLL_AS
+        if dll.exists():
+            try:
+                ours = HASSLE2_DLL_MARK in dll.read_bytes()
+            except Exception:
+                ours = False
+            if ours:                              # чужую dsound.dll не удаляем
+                dll.unlink()
+                removed = True
+        own = win64 / "AHK"                       # встроенный UE4SS + TestCar (режим A)
+        if (own / "ahk_managed.txt").exists():
+            shutil.rmtree(own, ignore_errors=True)
+            removed = True
+        return removed
+
     def _hassle2_delete_pak(self, paks):
         """Удаляет наш патч-pak (.pak/.utoc/.ucas). Возвращает список удалённых файлов."""
         removed = []
@@ -3170,9 +3237,16 @@ class InstallerAPI:
                     pass
                 raise
 
+            dll_warn = ""
+            if dept in HASSLE2_DLL_DEPTS:
+                self._progress(97, 'Скачиваю AHK.dll')
+                dll_warn = self._hassle2_install_dll(root)
+
             save_settings({'hassle2_path': str(root)})
             result_data["ok"] = True
             result_data["message"] = "Код установлен! Перезапустите HASSLE 2."
+            if dll_warn:
+                result_data["message"] += " (" + dll_warn + ")"
             if index_text is None:
                 result_data["message"] += (" (Не удалось прочитать index.js из pak — кастом-интерфейсы "
                                            "могут не открыться, см. лог установщика.)")
@@ -3202,6 +3276,11 @@ class InstallerAPI:
                 result_data["message"] = "Папка HASSLE 2 не выбрана."
             else:
                 removed = self._hassle2_delete_pak(self._hassle2_paks(root))
+                try:
+                    removed = self._hassle2_remove_dll(root) or removed
+                except PermissionError:
+                    result_data["message"] = "Файл заблокирован игрой! Закройте HASSLE 2."
+                    raise
                 result_data["ok"] = True
                 result_data["message"] = "Код удалён" if removed else "Код не был установлен"
         except PermissionError:

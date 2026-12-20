@@ -975,7 +975,7 @@ function setAutoDanceFast(on) {
 var GANG_MENU_ID = 677;
 var _shownGangItems = [];
 var _gangMenuOpen = false;   // перехватываем ответ диалога только пока наше меню открыто
-var _gangPage = 'main';      // 'main' | 'hack' | 'f' | 'dance'
+var _gangPage = 'main';      // 'main' | 'hack' | 'f' | 'dance' | 'tcar'
 
 function _gangState(on) {
     return on ? '{00FF00}Вкл' : '{FF0000}Выкл';
@@ -1004,6 +1004,15 @@ function _gangMenuItems() {
             { id: 'autodancefast', name: 'Моментальный | ' + _gangState(autoDanceFast.enabled) }
         ];
     }
+    if (_gangPage === 'tcar') {
+        return [
+            { id: 'tcar_id',   name: 'Машина по ID | ' + (_tcar.id === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _tcar.id) },
+            { id: 'tcar_mode', name: 'Вид машины | {FFFFFF}' + ({ real: 'Призрак', box: 'Каркас', off: 'Без машины' })[_tcar.mode] },
+            { id: 'tcar_line', name: 'Полоска к машине | ' + _gangState(_tcar.line) },
+            { id: 'tcar_occ',  name: 'Не прятать за стеной | ' + _gangState(_tcar.occ) },
+            { id: 'tcar_off',  name: '{FF0000}Выключить и сбросить всё' }
+        ];
+    }
     var items = [
         { id: 'page_hack', name: 'Авто-угон | ' + _gangModeName(autoHack.enabled, autoHackFast.enabled) },
         { id: 'page_f', name: 'Авто F | ' + _gangModeName(autoF.enabled, autoFFast.enabled) },
@@ -1013,15 +1022,51 @@ function _gangMenuItems() {
     if (_isMobileClient()) {
         items.push({ id: 'autovin', name: 'Авто перебив VIN | ' + _gangState(autoVin.enabled) });
     }
-    // Тест машины по ID — только ПК (UE4SS-мод TestCar)
+    // Тест машины по ID — только ПК (UE4SS-мод TestCar). Управляется ТОЛЬКО отсюда, в чат ничего вводить не надо.
     if (!_isMobileClient()) {
-        items.push({ id: 'testcar', name: 'Тест машина рядом | ' + (_testCarId === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _testCarId) });
+        items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.id === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _tcar.id) });
     }
     return items;
 }
 
-var _testCarId = null;
+// Состояние теста машины. Значения по умолчанию совпадают с дефолтами Lua-мода TestCar.
+var _tcar = { id: null, mode: 'real', line: true, occ: false };
 var GANG_CAR_ID = 678;
+
+// Команды уходят в AHK.dll по локальному HTTP (127.0.0.1:17781-17790). Чат игры и version.dll не нужны,
+// на сервер ничего не отправляется. Порт ищем один раз по /ping.
+var TCAR_PORTS = [17781, 17782, 17783, 17784, 17785, 17786, 17787, 17788, 17789, 17790];
+var _tcarPort = 0;
+
+function _tcarProbe(cb) {
+    if (_tcarPort > 0) { cb(_tcarPort); return; }
+    var i = 0;
+    (function next() {
+        if (i >= TCAR_PORTS.length) { cb(0); return; }
+        var p = TCAR_PORTS[i++], done = false;
+        var t = setTimeout(function () { if (!done) { done = true; next(); } }, 400);
+        try {
+            fetch('http://127.0.0.1:' + p + '/ping').then(function (r) { return r.text(); }).then(function (txt) {
+                if (done) return;
+                done = true; clearTimeout(t);
+                if (String(txt).indexOf('ahk') === 0) { _tcarPort = p; cb(p); } else next();
+            }).catch(function () { if (!done) { done = true; clearTimeout(t); next(); } });
+        } catch (e) { if (!done) { done = true; clearTimeout(t); next(); } }
+    })();
+}
+
+function _tcarSend(cmds) {
+    _tcarProbe(function (port) {
+        if (!port) { _gangNote('~r~AHK.dll не отвечает~n~Перезапустите игру'); return; }
+        cmds.forEach(function (c, i) {
+            setTimeout(function () {
+                var url = 'http://127.0.0.1:' + port + '/tcar?c=' + encodeURIComponent(c);
+                try { fetch(url, { mode: 'no-cors' }).catch(function () { _tcarPort = 0; }); }
+                catch (e) { try { new Image().src = url; } catch (e2) {} }
+            }, i * 60);
+        });
+    });
+}
 
 function _gangAskCar() {
     _gangMenuOpen = true;
@@ -1031,17 +1076,41 @@ function _gangAskCar() {
 
 function _gangSetCar(text) {
     var s = String(text || '').trim();
-    if (!/^\d+$/.test(s)) { _gangNote('~r~Нужен ID числом'); return; }
+    if (!/^\d+$/.test(s)) {
+        _gangNote('~r~Нужен ID числом');
+        setTimeout(function () { _gangShowPage('tcar'); }, 50);
+        return;
+    }
     var id = parseInt(s, 10);
-    _testCarId = id === 0 ? null : id;
-    window.sendChatInput('/tcar ' + (id === 0 ? 'off' : id));
+    _tcar.id = id === 0 ? null : id;
+    _tcarSend([id === 0 ? 'off' : String(id)]);
+    setTimeout(function () { _gangShowPage('tcar'); }, 80);
+}
+
+function _tcarToggle(kind) {
+    if (kind === 'tcar_mode') {
+        _tcar.mode = _tcar.mode === 'real' ? 'box' : _tcar.mode === 'box' ? 'off' : 'real';
+        _tcarSend(['car ' + _tcar.mode]);
+    } else if (kind === 'tcar_line') {
+        _tcar.line = !_tcar.line;
+        _tcarSend(['line ' + (_tcar.line ? 'on' : 'off')]);
+    } else if (kind === 'tcar_occ') {
+        _tcar.occ = !_tcar.occ;
+        _tcarSend(['occ ' + (_tcar.occ ? 'off' : 'on')]);   // «не прятать» = occlusion culling выключен
+    } else if (kind === 'tcar_off') {
+        // Полный сброс: убираем машину, возвращаем материалы и дефолтные настройки мода
+        _tcar = { id: null, mode: 'real', line: true, occ: false };
+        _tcarSend(['off', 'car real', 'line on', 'occ on']);
+        _gangNote('~w~Тест машина~n~~r~Выкл');
+    }
 }
 
 function _gangShowPage(page) {
+    if (page === 'tcar' && _tcarPort === 0) _tcarProbe(function (p) { if (!p) _gangNote('~r~AHK.dll не отвечает~n~Перезапустите игру'); });
     _gangPage = page;
     _shownGangItems = _gangMenuItems();
     _gangMenuOpen = true;
-    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : 'Банда';
+    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : page === 'tcar' ? 'Тест машина' : 'Банда';
     var back = page === 'main' ? 'Отмена' : 'Назад';
     var list = 'AHK by konstt<n>';
     _shownGangItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
@@ -1063,9 +1132,10 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autodance') setAutoDance(!autoDance.enabled);
     else if (it.id === 'autodancefast') setAutoDanceFast(!autoDanceFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
-    else if (it.id === 'testcar') { setTimeout(_gangAskCar, 50); return; }
+    else if (it.id === 'tcar_id') { setTimeout(_gangAskCar, 50); return; }
+    else if (it.id.indexOf('tcar_') === 0) _tcarToggle(it.id);
 
-    var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : it.id === 'page_dance' ? 'dance' : _gangPage;
+    var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : it.id === 'page_dance' ? 'dance' : it.id === 'page_tcar' ? 'tcar' : _gangPage;
     setTimeout(function () { _gangShowPage(next); }, 50);
 }
 
@@ -1076,7 +1146,7 @@ function _gangDialogIntercept(args) {
     if (parseInt(args[1], 10) === GANG_CAR_ID) {
         _gangMenuOpen = false;
         if (parseInt(args[2], 10) === 1) _gangSetCar(args[4]);
-        else setTimeout(showGangMenu, 50);
+        else setTimeout(function () { _gangShowPage('tcar'); }, 50);
         return true;
     }
     if (parseInt(args[1], 10) !== GANG_MENU_ID) return false;
