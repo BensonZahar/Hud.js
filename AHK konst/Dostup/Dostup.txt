@@ -1,96 +1,15 @@
-# ══════════════════════════════════════════════════════════════════════════
-#  ЕДИНЫЙ СПИСОК ДОСТУПА К AHK   (AHK konst/Dostup/Dostup.txt)
-#  Один файл на всё: и ники для игры, и HWID для установщика (раньше был ещё hwid.json).
-# ══════════════════════════════════════════════════════════════════════════
-#  Один игрок — одна строка:        Ник_Игрока : где : HWID
-#
-#  «где» — одно или несколько значений через запятую или пробел:
-#
-#     *       все AHK (mvd, fsin, pravo, fsb, gang) + общий хелпер fkonst
-#     mvd     AHK МВД     (MVD AHK/mvdF.js)
-#     fsin    AHK ФСИН    (FSIN AHK/fsin.js)
-#     pravo   AHK ПРАВО   (PRAVO AHK/pravo.js)
-#     fsb     AHK ФСБ     (FSB AHK/fsb.js)
-#     gang    AHK Банда   (AHK konst/GANG AHK/gang.js)
-#     fkonst  только общий хелпер fkonst.js (/are, /are_s, стиль одежды и т.д.) —
-#             он нужен всем AHK, но выдаётся отдельно; «*» его включает
-#     int     команда /int (просмотрщик интерфейсов, дев-инструмент).
-#             В «*» НЕ входит — выдаётся только явной записью
-#
-#  «HWID» — необязательное третье поле: код ПК из окна установщика «Нет доступа»
-#  (16 символов, 0-9 A-F). Если ПК несколько — через запятую.
-#     • HWID есть в списке  → установщик запускается; в боковой панели у фракций,
-#       которых нет в «где», красная плашка «НЕТ ДОСТУПА», вставить их нельзя;
-#     • HWID нет в списке   → установщик покажет окно «Нет доступа» с этим HWID;
-#     • ник без HWID        → доступ только в игре (установщик на этом ПК не пустит).
-#     • число «Игроков с доступом AHK» в установщике = количество разных HWID.
-#
-#  Примеры:
-#     Ivan_Ivanov   : *                       # только игра (все AHK)
-#     Petr_Petrov   : mvd : 0123456789ABCDEF  # игра + установщик, только МВД
-#     Oleg_Olegov   : fsin, pravo : AAAAAAAAAAAAAAAA, BBBBBBBBBBBBBBBB   # два ПК
-#     ?             : * : 0123456789ABCDEF    # ПК известен, ник — нет (в игре не действует)
-#
-#  Правила:
-#   • всё после  #  — комментарий; пустые строки игнорируются
-#   • убрать доступ — удалить строку или поставить в начале  #
-#   • один ник можно писать в нескольких строках — доступы и HWID складываются
-#   • ник — ровно как в игре (регистр важен): Имя_Фамилия; «?» = ник не известен
-#   • опечатка в названии AHK или битая строка — такая запись игнорируется
-#     (доступа не даёт) и пишется в консоль игры: [AhkAccess] ...
-#   • изменения подхватываются при следующем запуске игры / установщика
-#     (GitHub кеширует файл до ~5 минут)
-#
-#  Включена ли проверка ников вообще — решает флаг NICK_CHECK_ENABLED в самом AHK.
-#  ⚠ В fsb.js сейчас NICK_CHECK_ENABLED = false: ФСБ доступен ВСЕМ, пока не
-#     поставить true. Тогда он начнёт слушаться этого списка (запись fsb / «*»).
-# ══════════════════════════════════════════════════════════════════════════
+# Ник : где : HWID        (HWID необязателен; ник «?» = ПК есть, ник неизвестен)
+# где:  * = все AHK  |  mvd fsin pravo fsb gang fkonst  |  int (/int, в «*» не входит)
+# HWID: 16 символов 0-9 A-F из окна «Нет доступа»; несколько ПК — через запятую
+# «#» — комментарий; убрать доступ = удалить строку или поставить # в начале
+# ⚠ fsb.js: NICK_CHECK_ENABLED = false — ФСБ открыт всем, пока не станет true
+# Только ники с HWID; всё остальное (ники без HWID, ПК без ника) лежит в Dostup_old.txt и не действует
 
-# ── Все AHK ──────────────────────────────────────────────────────────────
-Deni_Unreal        : *, int
-Denis_Galievskiy   : *
-Fura_Morales       : *
-Sergey_Gaben       : *
-
-# ── Выборочный доступ ────────────────────────────────────────────────────
+Deni_Unreal        : *, int         : 89A76CCF60348663
+Aekas_Blesses      : *              : A8E1230DD26CB7BA
 Casper_Paradise    : mvd, fkonst    : CF838CD414D1AD0C
-Kenzo_Morales      : mvd, gang, fkonst
-Nikita_Sahar       : mvd, fsin, fkonst
-Nikita_Scaled      : mvd, gang, fkonst
-# Danya_Legenda      : mvd, fkonst      # умка
 Andrey_Pulya       : mvd, fsin      : 0ACE031ECCF6D4A5
 Twizzy_Nelson      : mvd, gang      : 26D56D5BC0EAA652
-Steel_Soprano      : fsin, pravo
-Brus_Waen          : fsin, fkonst
-Aekas_Blesses      : *              : A8E1230DD26CB7BA
-Kiramo_Vultures    : pravo, fkonst
-Sonya_Paradoxsi    : pravo, fkonst
-Extreme_Emergency  : pravo, fsb
 Migera_Millionaire : pravo          : DB0F427943B1FC50
 Kostya_Winstone    : pravo          : BD2F6D3D6AC0D583
 Sergei_Burgers     : pravo, fkonst  : CFCFF15FD684D1DC
-Extrim_Neverdie    : gang, fkonst
-Denis_Xmuriy       : gang, fkonst
-Night_Xmuriy       : gang      # кирилл
-Aekas_Xmuriy       : gang
-Maxim_Vortex       : fkonst
-Sonya_Sqwrtick     : fkonst
-Danya_Legend       : fkonst
-Hardy_Blesses      : fkonst
-Zahar_Damidov      : fsb, int
-Fura_Loidov        : fsb
-Zahar_Loidov       : int
-
-# ── Отключены (были закомментированы в старых списках) ───────────────────
-# Angel_Stalin   : mvd, fkonst
-# Lonown_Legrand : mvd
-# Brus_Waen      : mvd
-
-# ── ПК из старого hwid.json без ника ─────────────────────────────────────
-# Раньше любой HWID из hwid.json пускал во все фракции — оставлено как было (*).
-# Впишите ник и нужные AHK, когда уточните, чей это ПК (строку можно слить с игроком выше).
-?  : *  : 89A76CCF60348663    # было «Я»
-?  : *  : 7036B35430565D9D    # было «saharnyjjᵐᵉᵒʷ† bysahar»
-?  : *  : 05CC73EA98126E26    # было без имени
-?  : *  : 39D8982D114FF30C    # было «Valera_Kirpich»
-?  : *  : 9C868FEE3912C9FC    # было «ккирилл»
