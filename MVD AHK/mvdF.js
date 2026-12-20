@@ -664,14 +664,15 @@
 // ═══════════ КОНЕЦ AhkNotify ═══════════
 
 // ═══════════ AHK-ACCESS:BEGIN — единый список доступа (файл Dostup.txt) ═══════════
-// Ники живут в ОДНОМ месте — «AHK konst/Dostup v igre/Dostup.txt» (формат описан в шапке файла).
+// Ники и HWID живут в ОДНОМ месте — «AHK konst/Dostup/Dostup.txt» (формат описан в шапке файла):
+//     Ник : где : HWID        — здесь нужны только «Ник» и «где», HWID читает установщик.
 // Этот блок одинаков во всех AHK (mvdF, fsin, pravo, fsb, gang, fkonst): первый запущенный
 // скрипт скачивает файл, остальные берут готовый window.AhkAccess и повторно не качают.
 // Не удалось скачать список (нет сети / GitHub лёг) → доступ закрыт, в игре покажется уведомление.
 if (!window.AhkAccess) {
     (function () {
         var REPO   = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/';
-        var FOLDER = 'AHK konst/Dostup v igre', FILE = 'Dostup.txt';
+        var FOLDER = 'AHK konst/Dostup', FILE = 'Dostup.txt';
         // Как и в Load*.js: Radmir CRMP (CEF) хочет одно кодирование пути (%20), Unreal-клиент (Gameface) —
         // двойное (%2520). Пробуем по очереди, рабочий вариант запоминается в общем window.__ghEncVariant.
         function urlFor(idx) {
@@ -682,7 +683,8 @@ if (!window.AhkAccess) {
         var KNOWN = ALL.concat(['int']);
         var table = null, failed = false, waiters = [];
 
-        // Текст списка → { ник: { mvd: true, fsin: true, ... } }
+        // Текст списка → { ник: { mvd: true, fsin: true, ... } }.
+        // Третье поле (HWID) здесь не нужно; строки с ником «?» (ПК без известного ника) в игре не действуют.
         function parse(text) {
             var t = Object.create(null), nicks = 0;
             String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (raw, i) {
@@ -690,11 +692,14 @@ if (!window.AhkAccess) {
                 if (!line) return;
                 var m = line.match(/^([^\s:=,;]+)\s*[:=\s]\s*(.+)$/);
                 if (!m) {
-                    console.warn('[AhkAccess] строка ' + (i + 1) + ' не разобрана (нужно «Ник : где»): ' + raw);
+                    console.warn('[AhkAccess] строка ' + (i + 1) + ' не разобрана (нужно «Ник : где : HWID»): ' + raw);
                     return;
                 }
-                var nick = m[1], set = Object.create(null), ok = 0;
-                m[2].toLowerCase().split(/[\s,;+]+/).filter(Boolean).forEach(function (s) {
+                var nick = m[1], rest = m[2], cut = rest.indexOf(':');
+                if (cut !== -1) rest = rest.slice(0, cut);            // всё после второго «:» — HWID, игре не нужен
+                if (nick === '?' || nick === '-') return;             // HWID без ника — только для установщика
+                var set = Object.create(null), ok = 0;
+                rest.toLowerCase().split(/[\s,;+]+/).filter(Boolean).forEach(function (s) {
                     if (s === '*' || s === 'all' || s === 'все') {
                         ALL.forEach(function (a) { set[a] = true; });
                         ok++;
@@ -758,7 +763,7 @@ if (!window.AhkAccess) {
 
 const NICK_CHECK_ENABLED = true; // ← поменяй на true чтобы включить проверку
 
-// Кто допущен — решает единый список «Dostup.txt» (папка «AHK konst/Dostup v igre»), а не этот файл.
+// Кто допущен — решает единый список «Dostup.txt» (папка «AHK konst/Dostup»), а не этот файл.
 // Ключ этого AHK в списке:
 const AHK_SCOPE = 'mvd';
 function _accessCheck(nick, cb) {

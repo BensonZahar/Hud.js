@@ -259,6 +259,17 @@ html.kbd .win-controls .win-close:focus-visible{background:#e25544}
 .ahk-srv__bar{display:none;position:absolute;top:calc(.2 * var(--u));right:calc(.2 * var(--u));bottom:calc(.2 * var(--u));width:calc(.3 * var(--u));border-radius:0 calc(.7 * var(--u)) calc(.7 * var(--u)) 0;background:#ffd786;box-shadow:calc(-.7 * var(--u)) 0 calc(1.3 * var(--u)) rgba(255,215,134,.2);pointer-events:none}
 .ahk-srv__star{display:none;position:absolute;top:50%;right:calc(1.7 * var(--u));width:calc(1.7 * var(--u));height:calc(1.7 * var(--u));transform:translateY(-50%);fill:#ffd786;pointer-events:none}
 .ahk-srv.active .ahk-srv__bar,.ahk-srv.active .ahk-srv__star{display:block}
+/* закрытая фракция — .server_queue + .server__queue лаунчера (плашка «Очередь» → «Нет доступа») */
+.ahk-srv__badge{display:none;position:absolute;top:50%;right:calc(1.7 * var(--u));padding:calc(.7 * var(--u));border-radius:calc(.3 * var(--u));background:rgba(251,44,54,.1);color:#fb2c36;
+  font:700 calc(1.7 * var(--u))/calc(2 * var(--u)) "Open Sans",var(--font);letter-spacing:calc(.01 * var(--u));text-transform:uppercase;white-space:nowrap;transform:translateY(-50%);
+  transition:right .25s ease,background .25s ease,color .25s ease}
+.ahk-srv.denied{--background:rgba(251,44,54,.1);--max-color:rgba(251,44,54,.6);cursor:not-allowed}
+.ahk-srv.denied .ahk-srv__txt{color:#fb2c36}
+.ahk-srv.denied .ahk-srv__badge{display:block}
+.ahk-srv.denied:hover,.ahk-srv.denied.active{--background:rgba(251,44,54,.2);--border:rgba(238,238,230,.02)}
+.ahk-srv.denied:hover .ahk-srv__badge{background:#fb2c36;color:#eeeee6}
+.ahk-srv.nope{animation:ahk-nope .35s ease}
+@keyframes ahk-nope{0%,100%{translate:0}25%{translate:calc(-.6 * var(--u))}75%{translate:calc(.6 * var(--u))}}
 .ahk-item.bump{z-index:1;animation:ahk-bump .4s cubic-bezier(.16,1,.3,1)}
 .ahk-item.bump .ahk-srv{animation:ahk-bump-in .4s cubic-bezier(.16,1,.3,1)}
 @keyframes ahk-bump-in{0%{scale:1}40%{scale:1.04}100%{scale:1}}
@@ -1963,6 +1974,7 @@ function progFinish(p,ok,cb){
 function doInsert(){_persistProfiles().then(_doInsertNow,_doInsertNow);}
 function _doInsertNow(){
   var btn=document.getElementById('btn-insert');
+  if(window.ahkIsDenied&&ahkIsDenied(currentDepartment)){flash(false);return;}   /* фракции нет в Dostup.txt для этого ПК */
   var cs=callsignOn?document.getElementById('f-callsign').value.trim():'';
   var pwd=autoPasswordOn?document.getElementById('f-password').value:'';
   var grab=getGrabSettings(),binds=getMenuBinds(),timerItems=getMenuTimerItems();
@@ -2611,7 +2623,7 @@ addEventListener('resize',fit);fit();})();
   });
 })();
 </script>
-<!-- Игроков с доступом AHK: блок «Игроков онлайн» из боковой панели лаунчера; число — записи в hwid.json -->
+<!-- Игроков с доступом AHK: блок «Игроков онлайн» из боковой панели лаунчера; число — разные HWID в AHK konst/Dostup/Dostup.txt -->
 <style id="ahk-online-css">
 .ahk-online{display:flex;align-items:center;justify-content:space-between;width:100%;white-space:nowrap;-webkit-app-region:no-drag;
   font-family:'Hassle Open Sans Condensed','Open Sans Condensed',sans-serif;font-size:calc(2.3 * var(--u));font-style:italic;font-weight:700;line-height:calc(2.7 * var(--u));letter-spacing:calc(.01 * var(--u));text-transform:uppercase}
@@ -2638,23 +2650,21 @@ addEventListener('resize',fit);fit();})();
     '<span class="ahk-online__count">—</span></div>';
   (document.getElementById('ahk-online-slot')||btn.parentNode).appendChild(box);
 
-  var path=['AHK konst','Dostup v ustanovshik','hwid.json'].map(encodeURIComponent).join('/');
+  var path=['AHK konst','Dostup','Dostup.txt'].map(encodeURIComponent).join('/');
   var urls=[
     'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/'+path+'?_='+Date.now(),
     'https://cdn.jsdelivr.net/gh/BensonZahar/Hud.js@main/'+path   // запасной адрес, если raw не отвечает
   ];
 
-  // Считает так же, как _extract_hwids в установщике: без повторов и пустых строк
-  function count(data){
-    if(data && !Array.isArray(data)){
-      var inner=data.hwids||data.keys||data.hwid;
-      if(inner && typeof inner==='object') return count(inner);
-    }
-    var list=Array.isArray(data)
-      ? data.map(function(x){return typeof x==='string'?x:(x&&x.hwid)||'';})
-      : Object.keys(data);
+  // Считает так же, как parse_access в установщике: разные HWID из третьего поля «Ник : где : HWID» (16 символов 0-9 A-F)
+  function count(text){
     var seen={};
-    list.forEach(function(s){s=String(s).trim().toUpperCase(); if(s) seen[s]=1;});
+    String(text).replace(/^\uFEFF/,'').split(/\r?\n/).forEach(function(raw){
+      var line=raw.replace(/(#|\/\/).*$/,'').trim(); if(!line) return;
+      var m=line.match(/^([^\s:=,;]+)\s*[:=\s]\s*(.+)$/); if(!m) return;
+      var c=m[2].indexOf(':'); if(c<0) return;
+      m[2].slice(c+1).split(/[\s,;]+/).forEach(function(x){x=x.trim().toUpperCase(); if(/^[0-9A-F]{16}$/.test(x)) seen[x]=1;});
+    });
     return Object.keys(seen).length;
   }
 
@@ -2665,7 +2675,7 @@ addEventListener('resize',fit);fit();})();
       .then(function(r){if(!r.ok) throw new Error(r.status); return r.text();})
       .then(function(t){
         clearTimeout(timer);
-        var n=count(JSON.parse(t.replace(/^\uFEFF/,'')));
+        var n=count(t);
         box.querySelector('.ahk-online__count').textContent=n.toLocaleString().split(',').join(' ');
       })
       .catch(function(){clearTimeout(timer); load(i+1);});
@@ -2713,19 +2723,48 @@ addEventListener('resize',fit);fit();})();
   [tgtRow,facBox].forEach(function(e){if(e&&e.classList)e.classList.add('legacy-hide');});
 
   var home=q('#ahk-home'),content=q('#ahk-side-content');
-  var items={},labels={};
+  var items={},labels={},denied={};   // denied[id] — фракции нет в Dostup.txt для этого ПК → красная строка «Нет доступа»
   function mkLabel(cls,icon,text){var d=document.createElement('div');d.className='ahk-label '+cls;d.innerHTML=icon+'<span>'+text+'</span>';home.appendChild(d);return d;}
   labels.sel=mkLabel('fav',STAR,'Выбранное');
   labels.list=mkLabel('',THUMB,'Ещё');
   DEPTS.forEach(function(d,i){
     var w=document.createElement('div');w.className='ahk-item';w.setAttribute('data-id',d.id);
-    w.innerHTML='<div class="ahk-srv" role="button" tabindex="0"><div class="ahk-srv__num">'+(i+1)+'</div><div class="ahk-srv__txt"></div><div class="ahk-srv__bar"></div>'+STAR.replace('<svg','<svg class="ahk-srv__star"')+'</div>';
+    w.innerHTML='<div class="ahk-srv" role="button" tabindex="0"><div class="ahk-srv__num">'+(i+1)+'</div><div class="ahk-srv__txt"></div><div class="ahk-srv__badge">Нет доступа</div><div class="ahk-srv__bar"></div>'+STAR.replace('<svg','<svg class="ahk-srv__star"')+'</div>';
     w.querySelector('.ahk-srv__txt').textContent=d.name;
-    var pick=function(){if(window.currentDepartment!==d.id&&typeof window.setDepartment==='function')window.setDepartment(d.id);};
+    var pick=function(){if(denied[d.id]){nope(items[d.id]);return;}if(window.currentDepartment!==d.id&&typeof window.setDepartment==='function')window.setDepartment(d.id);};
     w.firstChild.addEventListener('click',pick);
     w.firstChild.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}});
     home.appendChild(w);items[d.id]=w;
   });
+
+  function nope(w){var s=w.firstChild;s.classList.remove('nope');void s.offsetWidth;s.classList.add('nope');setTimeout(function(){s.classList.remove('nope');},400);}
+  function paintAccess(){
+    DEPTS.forEach(function(d){
+      var s=items[d.id].firstChild,no=!!denied[d.id];
+      s.classList.toggle('denied',no);
+      s.setAttribute('aria-disabled',no?'true':'false');
+    });
+  }
+  // выбранная (например, сохранённая с прошлого раза) фракция закрыта — переключаем на первую доступную
+  function enforce(){
+    var cur=window.currentDepartment;
+    if(!denied[cur]||typeof window.setDepartment!=='function')return;
+    for(var i=0;i<DEPTS.length;i++){if(!denied[DEPTS[i].id]){window.setDepartment(DEPTS[i].id);return;}}
+  }
+  window.ahkIsDenied=function(id){return !!denied[id];};
+  function applyAccess(depts){
+    DEPTS.forEach(function(d){denied[d.id]=!!depts&&depts[d.id]===false;});
+    paintAccess();enforce();syncDept();
+  }
+  function loadAccess(tries){
+    var a=window.pywebview&&window.pywebview.api;
+    if(a&&a.get_access){
+      a.get_access().then(function(r){if(r&&r.checked&&r.depts)applyAccess(r.depts);},function(){});
+      return;
+    }
+    if(tries>0)setTimeout(function(){loadAccess(tries-1);},400);
+  }
+  window.addEventListener('pywebviewready',function(){loadAccess(0);});
 
   var curDept=null;
   function activeId(list,prefix){
@@ -2745,6 +2784,7 @@ addEventListener('resize',fit);fit();})();
     if(curDept!==null&&curDept!==cur){var it=items[cur];it.classList.remove('bump');void it.offsetWidth;it.classList.add('bump');setTimeout(function(){it.classList.remove('bump');},450);}
     curDept=cur;
     scrollState();
+    if(denied[cur])enforce();
   }
   function scrollState(){
     var sc=content.scrollHeight>content.clientHeight+2;
@@ -2798,6 +2838,7 @@ addEventListener('resize',fit);fit();})();
   TARGETS.forEach(function(x){var b=document.getElementById('insert-target-'+x.id);if(b)mo.observe(b,{attributes:true,attributeFilter:['class']});});
   var chip=q('#page-insert .page-header .folder-chip');if(chip)mo.observe(chip,{attributes:true,attributeFilter:['class']});
   syncDept();syncTarget();
+  loadAccess(12);
   setTimeout(function(){syncDept();syncTarget();},400);
   window.syncAhkSide=function(){syncDept();syncTarget();};
 })();

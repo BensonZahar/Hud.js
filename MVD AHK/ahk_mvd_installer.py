@@ -30,8 +30,8 @@ requests.get = _counting_get
 # и функций для разработчиков игры.
 #
 # Доступ ограничен: установщик проверяет HWID по списку авторизованных
-# ключей (см. is_authorized/HWID_URL → AHK konst/Dostup v ustanovshik/hwid.json) — без HWID в этом списке
-# программа не пустит дальше. Если вы обычный игрок и не участвуете
+# ключей (см. is_authorized/ACCESS_URL → AHK konst/Dostup/Dostup.txt — единый список: ник + AHK + HWID) —
+# без HWID в этом списке программа не пустит дальше. Если вы обычный игрок и не участвуете
 # в тестировании — вам этот установщик не нужен, ключа у вас всё равно
 # не будет.
 #
@@ -54,8 +54,10 @@ GAME_UI_RAW   = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%2
 GAME_UI_FILES = ("Modal.css", "Window.css", "DialogTitle.css", "Button.css", "Button2.css", "ScrollableContainer.css")
 # Узор диалога (url(./...) в DialogTitle.css) и шрифты игры (@font-face в index.html). Необязательные: без них — без узора и с системным шрифтом.
 GAME_UI_ASSETS = ("dialog-pattern.png", "HassleOpenSans-SemiBold.ttf", "HassleOpenSans_Condensed-BoldItalic.ttf")
-# Список разрешённых HWID лежит на GitHub: AHK konst/Dostup v ustanovshik/hwid.json
-HWID_URL      = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/Dostup%20v%20ustanovshik/hwid.json"
+# Единый список доступа лежит на GitHub: AHK konst/Dostup/Dostup.txt (строка «Ник : где : HWID» — формат в шапке файла).
+# Его же читают сами AHK в игре (по нику), поэтому отдельного hwid.json больше нет.
+ACCESS_URL    = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/AHK%20konst/Dostup/Dostup.txt"
+HWID_URL      = ACCESS_URL          # прежнее имя — на случай внешних ссылок
 AHK_URL       = f"{GITHUB_RAW}/LoadAhk.js"
 
 FSB_RAW       = "https://raw.githubusercontent.com/BensonZahar/Hud.js/main/FSB%20AHK"
@@ -553,47 +555,70 @@ def get_hwid() -> str:
     return hashlib.sha256(guid.encode()).hexdigest()[:16].upper()
 
 
-def _extract_hwids(data) -> set:
-    """Достаёт множество HWID из hwid.json. Поддерживаются форматы:
-         {"HWID1": "ник", "HWID2": ""}   — ключ = HWID (ровно та строка, что показывает окно «Нет доступа»)
-         ["HWID1", "HWID2"]              — простой список
-         {"hwids": ["HWID1", ...]}       — список/словарь внутри ключа hwids / keys / hwid
-       Регистр и пробелы по краям не важны."""
-    found = set()
-    if isinstance(data, dict):
-        for k in ("hwids", "keys", "hwid"):
-            if isinstance(data.get(k), (list, dict)):
-                return _extract_hwids(data[k])
-        found.update(str(k) for k in data.keys())
-    elif isinstance(data, list):
-        for it in data:
-            if isinstance(it, str):
-                found.add(it)
-            elif isinstance(it, dict) and it.get("hwid"):
-                found.add(str(it["hwid"]))
-    return {s.strip().upper() for s in found if s and s.strip()}
+# Что означают слова в колонке «где» — совпадает с блоком AHK-ACCESS в AHK-скриптах (mvdF.js, fsin.js ...).
+_ACCESS_ALL   = ('mvd', 'fsin', 'pravo', 'fsb', 'gang', 'fkonst')       # то, что включает «*» (int сюда НЕ входит)
+_ACCESS_KNOWN = _ACCESS_ALL + ('int',)
+_ACCESS_DEPTS = ('mvd', 'fsb', 'fsin', 'pravo', 'gang')                  # фракции в боковой панели установщика
+_DEPT_TITLES  = {'mvd': 'МВД', 'fsb': 'ФСБ', 'fsin': 'ФСИН', 'pravo': 'Правительство', 'gang': 'Банда'}
+_HWID_RE      = re.compile(r'^[0-9A-F]{16}$')
 
 
-_HWID_COUNT = None      # сколько игроков с доступом AHK — заполняется в is_authorized (для окна «Нет доступа»)
+def parse_access(text: str) -> dict:
+    """Единый список доступа → {HWID: {AHK, ...}}. Строка:  Ник : где : HWID1, HWID2  (HWID — необязательное
+       третье поле; ник «?» = «ПК известен, ник нет»). Комментарии — всё после # или //. Одна строка может
+       содержать несколько HWID, один ник — несколько строк: доступы складываются. Битый HWID (не 16 символов
+       0-9A-F) и неизвестное слово в «где» игнорируются. HWID без валидных AHK всё равно пускает в установщик,
+       но все фракции будут «НЕТ ДОСТУПА»."""
+    by_hwid = {}
+    for raw in str(text).lstrip('\ufeff').splitlines():
+        line = re.sub(r'(#|//).*$', '', raw).strip()
+        if not line:
+            continue
+        m = re.match(r'^([^\s:=,;]+)\s*[:=\s]\s*(.+)$', line)
+        if not m:
+            continue
+        scopes_part, _, hwid_part = m.group(2).partition(':')
+        scopes = set()
+        for s in re.split(r'[\s,;+]+', scopes_part.lower()):
+            if s in ('*', 'all', 'все'):
+                scopes.update(_ACCESS_ALL)
+            elif s in _ACCESS_KNOWN:
+                scopes.add(s)
+        for h in re.split(r'[\s,;]+', hwid_part):
+            h = h.strip().upper()
+            if h and _HWID_RE.match(h):
+                by_hwid.setdefault(h, set()).update(scopes)
+    return by_hwid
+
+
+_HWID_COUNT = None      # сколько игроков с доступом AHK (разных HWID в списке) — для окна «Нет доступа» и счётчика
+_ACCESS_SCOPES = None   # какие AHK открыты этому ПК; None — список ещё не проверяли
 
 
 def is_authorized(hwid: str) -> bool:
-    """Скачивает AHK konst/Dostup v ustanovshik/hwid.json и проверяет, есть ли в нём HWID этого ПК.
-    True/False — результат проверки. Любая ошибка (сеть, HTTP, битый JSON) пробрасывается
-    наверх: _check_access повторит попытку, а после всех попыток покажет «Нет подключения»
-    — то есть при сбое доступ НЕ выдаётся."""
+    """Скачивает AHK konst/Dostup/Dostup.txt и проверяет, есть ли в нём HWID этого ПК; заодно запоминает,
+    к каким фракциям этот ПК допущен (_ACCESS_SCOPES). True/False — результат проверки. Любая ошибка
+    (сеть, HTTP) пробрасывается наверх: _check_access повторит попытку, а после всех попыток покажет
+    «Нет подключения» — то есть при сбое доступ НЕ выдаётся."""
     resp = requests.get(
-        HWID_URL,
+        ACCESS_URL,
         params={"_": int(time.time())},            # обход кэша raw.githubusercontent.com
         headers={"Cache-Control": "no-cache"},
         timeout=10,
     )
     resp.raise_for_status()
-    data = json.loads(resp.content.decode("utf-8-sig"))   # utf-8-sig — на случай BOM из Блокнота
-    global _HWID_COUNT
-    hwids = _extract_hwids(data)
-    _HWID_COUNT = len(hwids)
-    return hwid.strip().upper() in hwids
+    by_hwid = parse_access(resp.content.decode("utf-8-sig"))   # utf-8-sig — на случай BOM из Блокнота
+    global _HWID_COUNT, _ACCESS_SCOPES
+    _HWID_COUNT = len(by_hwid)
+    key = hwid.strip().upper()
+    _ACCESS_SCOPES = set(by_hwid.get(key, ()))
+    return key in by_hwid
+
+
+def access_depts() -> dict:
+    """{'mvd': True, 'fsb': False, ...} — какие фракции открыты этому ПК (для боковой панели)."""
+    scopes = _ACCESS_SCOPES or set()
+    return {d: (d in scopes) for d in _ACCESS_DEPTS}
 
 
 def get_icon_b64() -> str:
@@ -1585,6 +1610,25 @@ class InstallerAPI:
             installed = False
         return installed
 
+    def get_access(self) -> dict:
+        """Для боковой панели: какие фракции открыты этому ПК. Закрытые рисуются красными с плашкой «НЕТ ДОСТУПА»."""
+        return {"hwid": get_hwid(), "checked": _ACCESS_SCOPES is not None, "depts": access_depts()}
+
+    def _dept_denied(self, department):
+        """None — можно; иначе готовый ответ {ok: False, message} (и окно с причиной). Страховка на случай
+        обхода интерфейса: закрытую фракцию нельзя вставить, даже вызвав метод напрямую."""
+        if _ACCESS_SCOPES is None:          # проверки не было (запуск не через main) — не блокируем
+            return None
+        dept = department or load_settings().get('department', 'mvd')
+        if dept not in _ACCESS_DEPTS or dept in _ACCESS_SCOPES:
+            return None
+        msg = f"Нет доступа к AHK «{_DEPT_TITLES.get(dept, dept)}». Напишите создателю, чтобы его выдали."
+        try:
+            ctypes.windll.user32.MessageBoxW(0, msg, "AHK Installer - Нет доступа", 0x10 | 0x40000)
+        except Exception:
+            pass
+        return {"ok": False, "message": msg}
+
     def check_files(self) -> dict:
         files = bool(self._check_dirs() and self._index_html())
         return {"files": files, "installed": bool(files and self._is_installed())}
@@ -2057,6 +2101,9 @@ class InstallerAPI:
         return True
 
     def insert_code(self, callsign, use_callsign, auto_password='', auto_grab=None, swap_enabled=True, swap_key='Alt+Q', eject_enabled=False, eject_key='Alt+U', menu_key='Alt+0', menu_hidden=None, menu_binds=None, menu_order=None, menu_timer=None, department='mvd', auto_reissue_lic=False, reissue_key='Alt+R', givelic_key=''):
+        _deny = self._dept_denied(department)
+        if _deny:
+            return _deny
         result_event = threading.Event()
         result_data = {"ok": False, "message": "Неизвестная ошибка"}
 
@@ -2638,6 +2685,9 @@ class InstallerAPI:
         независимо от того, была ли ПК-вставка с этими же настройками.
         Остальные настройки (auto_grab, swap, eject) _hassle_build_code
         читает напрямую из settings.json, куда их сохраняет insert_code при вставке ПК."""
+        _deny = self._dept_denied(department)
+        if _deny:
+            return _deny
         _dept = department or load_settings().get('department', 'mvd')
         _is_pravo = _dept == 'pravo'
         _safe_reissue_key = str(reissue_key).replace('"', '').replace("'", '')[:30] if reissue_key else ''
@@ -3141,6 +3191,9 @@ class InstallerAPI:
                             pc_opts=None, **_kwargs):
         """HASSLE 2 (ПК): собирает патч-pak с index.html (+<script ahk.js>) и assets/ahk.js
         и кладёт его в <игра>\\HassleOnline\\Content\\Paks. Игровые pak не изменяются."""
+        _deny = self._dept_denied(department)
+        if _deny:
+            return _deny
         result_data = {"ok": False, "message": "Неизвестная ошибка"}
         tmp_dir = None
         try:
