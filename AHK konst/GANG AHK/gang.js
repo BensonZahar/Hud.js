@@ -1010,6 +1010,7 @@ function _gangMenuItems() {
             { id: 'tcar_mode', name: 'Вид машины | {FFFFFF}' + ({ real: 'Призрак', box: 'Каркас', off: 'Без машины' })[_tcar.mode] },
             { id: 'tcar_line', name: 'Полоска к машине | ' + _gangState(_tcar.line) },
             { id: 'tcar_occ',  name: 'Не прятать за стеной | ' + _gangState(_tcar.occ) },
+            { id: 'tcar_far',  name: 'Дальняя прорисовка | ' + _gangState(_tcar.far) },
             { id: 'tcar_off',  name: '{FF0000}Выключить и сбросить всё' }
         ];
     }
@@ -1030,7 +1031,7 @@ function _gangMenuItems() {
 }
 
 // Состояние теста машины. Значения по умолчанию совпадают с дефолтами Lua-мода TestCar.
-var _tcar = { id: null, mode: 'real', line: true, occ: false };
+var _tcar = { id: null, mode: 'real', line: true, occ: false, far: false };
 var GANG_CAR_ID = 678;
 
 // Команды уходят в AHK.dll по локальному HTTP (127.0.0.1:17781-17790). Чат игры и version.dll не нужны,
@@ -1102,10 +1103,13 @@ function _tcarToggle(kind) {
     } else if (kind === 'tcar_occ') {
         _tcar.occ = !_tcar.occ;
         _tcarSend(['occ ' + (_tcar.occ ? 'off' : 'on')]);   // «не прятать» = occlusion culling выключен
+    } else if (kind === 'tcar_far') {
+        _tcar.far = !_tcar.far;
+        _tcarSend(['far ' + (_tcar.far ? 'on' : 'off')]);
     } else if (kind === 'tcar_off') {
         // Полный сброс: убираем машину, возвращаем материалы и дефолтные настройки мода
-        _tcar = { id: null, mode: 'real', line: true, occ: false };
-        _tcarSend(['off', 'car real', 'line on', 'occ on']);
+        _tcar = { id: null, mode: 'real', line: true, occ: false, far: false };
+        _tcarSend(['off', 'car real', 'line on', 'occ on', 'far off']);
         _gangNote('~w~Тест машина~n~~r~Выкл');
     }
 }
