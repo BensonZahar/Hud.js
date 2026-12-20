@@ -63,6 +63,7 @@ Sergei_Burgers     : pravo, fkonst
 Extrim_Neverdie    : gang, fkonst
 Denis_Xmuriy       : gang, fkonst
 Night_Xmuriy       : gang      # кирилл
+Aekas_Xmuriy       : gang
 Maxim_Vortex       : fkonst
 Sonya_Sqwrtick     : fkonst
 Danya_Legend       : fkonst
