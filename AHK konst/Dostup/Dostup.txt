@@ -5,7 +5,7 @@
 # ⚠ fsb.js: NICK_CHECK_ENABLED = false — ФСБ открыт всем, пока не станет true
 # Только ники с HWID; всё остальное (ники без HWID, ПК без ника) лежит в Dostup_old.txt и не действует
 
-Deni_Unreal        : *, int         : 89A76CCF60348663
+Deni_Unreal        : mvd, int         : 89A76CCF60348663
 Aekas_Blesses      : *              : A8E1230DD26CB7BA
 Casper_Paradise    : mvd, fkonst    : CF838CD414D1AD0C
 Andrey_Pulya       : mvd, fsin      : 0ACE031ECCF6D4A5
