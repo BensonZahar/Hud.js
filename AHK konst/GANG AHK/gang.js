@@ -1038,20 +1038,27 @@ var GANG_CAR_ID = 678;
 var TCAR_PORTS = [17781, 17782, 17783, 17784, 17785, 17786, 17787, 17788, 17789, 17790];
 var _tcarPort = 0;
 
+// XMLHttpRequest — так же, как в Near.js (на телефоне этот способ проверен)
+function _tcarXhr(url, ok, fail, timeout) {
+    try {
+        var r = new XMLHttpRequest();
+        r.open('GET', url, true);
+        r.timeout = timeout || 1500;
+        r.onload = function () { if (r.status === 200) ok(r.responseText); else fail(); };
+        r.onerror = r.ontimeout = fail;
+        r.send();
+    } catch (e) { fail(); }
+}
+
 function _tcarProbe(cb) {
     if (_tcarPort > 0) { cb(_tcarPort); return; }
     var i = 0;
     (function next() {
         if (i >= TCAR_PORTS.length) { cb(0); return; }
-        var p = TCAR_PORTS[i++], done = false;
-        var t = setTimeout(function () { if (!done) { done = true; next(); } }, 400);
-        try {
-            fetch('http://127.0.0.1:' + p + '/ping').then(function (r) { return r.text(); }).then(function (txt) {
-                if (done) return;
-                done = true; clearTimeout(t);
-                if (String(txt).indexOf('ahk') === 0) { _tcarPort = p; cb(p); } else next();
-            }).catch(function () { if (!done) { done = true; clearTimeout(t); next(); } });
-        } catch (e) { if (!done) { done = true; clearTimeout(t); next(); } }
+        var p = TCAR_PORTS[i++];
+        _tcarXhr('http://127.0.0.1:' + p + '/ping', function (t) {
+            if (String(t).indexOf('ahk') === 0) { _tcarPort = p; cb(p); } else next();
+        }, next, 800);
     })();
 }
 
@@ -1060,10 +1067,8 @@ function _tcarSend(cmds) {
         if (!port) { _gangNote('~r~AHK.dll не отвечает~n~Перезапустите игру'); return; }
         cmds.forEach(function (c, i) {
             setTimeout(function () {
-                var url = 'http://127.0.0.1:' + port + '/tcar?c=' + encodeURIComponent(c);
-                try { fetch(url, { mode: 'no-cors' }).catch(function () { _tcarPort = 0; }); }
-                catch (e) { try { new Image().src = url; } catch (e2) {} }
-            }, i * 60);
+                _tcarXhr('http://127.0.0.1:' + port + '/tcar?c=' + encodeURIComponent(c), function () {}, function () { _tcarPort = 0; }, 1500);
+            }, i * 80);
         });
     });
 }
