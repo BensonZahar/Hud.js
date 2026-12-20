@@ -53,7 +53,7 @@ Andrey_Pulya       : mvd, fsin
 Twizzy_Nelson      : mvd, gang
 Steel_Soprano      : fsin, pravo
 Brus_Waen          : fsin, fkonst
-Aekas_Blesses      : fsin
+Aekas_Blesses      : *
 Kiramo_Vultures    : pravo, fkonst
 Sonya_Paradoxsi    : pravo, fkonst
 Extreme_Emergency  : pravo, fsb
