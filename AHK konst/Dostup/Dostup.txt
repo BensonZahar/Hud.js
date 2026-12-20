@@ -13,3 +13,4 @@ Twizzy_Nelson      : mvd, gang      : 26D56D5BC0EAA652
 Migera_Millionaire : pravo          : DB0F427943B1FC50
 Kostya_Winstone    : pravo          : BD2F6D3D6AC0D583
 Sergei_Burgers     : pravo, fkonst  : CFCFF15FD684D1DC
+Owner_Blesses : gang        : 70447DEF9DC38890
