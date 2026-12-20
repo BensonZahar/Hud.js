@@ -776,7 +776,7 @@ function _accessCheck(nick, cb) {
 // Приоритет: QuestsProgressInfo (HUD) → ZkmScreenNotification → чат.
 function _showAccessDenied(nick, loadFailed) {
     var title = "AHK — Доступ запрещён";
-    var text  = loadFailed ? "Не удалось загрузить список доступа AHK. Проверьте интернет и перезайдите в игру." : "Ник «" + nick + "» не в списке AHK. Обратитесь к создателю.";
+    var text  = loadFailed ? "Не удалось загрузить список доступа AHK. Проверьте интернет." : "Ник " + nick + " не в списке AHK. Обратитесь к создателю.";
     var shown = false;
 
     function tryShow() {
@@ -788,15 +788,14 @@ function _showAccessDenied(nick, loadFailed) {
                 // Пропускаем если интерфейс занят активным квестом
                 var questBusy = window.getInterfaceStatus && window.getInterfaceStatus("QuestsProgressInfo");
                 if (!questBusy) {
+                    // Новый QuestsProgressInfo (список заданий): openParams = [категории, задачи].
+                    //   категория: [title, id, type (0 main | 1 sub), priority]
+                    //   задача:    [categoryId, id, title, text, current, max, mode, completed, pinned, unit]
+                    // Лимиты игры: заголовок до 28 символов, текст до 76 (дальше «...»). max = 0 → без шкалы прогресса.
+                    // Старый формат [false, 0, 1, title, text, ...] новый интерфейс не понимает: карточка пустая и не рисуется.
                     window.openInterface("QuestsProgressInfo", JSON.stringify([
-                        false,  // ручной режим (не из QuestsInfo.js)
-                        0,      // currentScores
-                        1,      // maxScores
-                        title,  // progressName → заголовок
-                        text,   // progressTask → текст под заголовком
-                        0,      // showedProgress = 0 → без шкалы прогресса
-                        false,  // isShowLocateButton
-                        0       // progressMode: PERCENT
+                        [[title, 990001, 0, 99]],
+                        [[990001, 990001, title, text, 0, 0, 0, false, false, ""]]
                     ]));
                     setTimeout(function () {
                         try { window.closeInterface("QuestsProgressInfo"); } catch (e) {}

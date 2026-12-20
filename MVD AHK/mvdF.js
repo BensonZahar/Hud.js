@@ -772,31 +772,58 @@ function _accessCheck(nick, cb) {
     });
 }
 
-// Показ уведомления о запрете доступа Пытаемся показать фирменное ZKM-уведомление.
+// Показ уведомления о запрете доступа.
+// Приоритет: QuestsProgressInfo (HUD) → ZkmScreenNotification → чат.
 function _showAccessDenied(nick, loadFailed) {
     var title = "AHK — Доступ запрещён";
-    var text  = loadFailed ? "Не удалось загрузить список доступа AHK. Проверьте интернет и перезайдите в игру." : "Вашего никнейма (" + nick + ") нет в списке доступа AHK. Обратитесь к создателю.";
+    var text  = loadFailed ? "Не удалось загрузить список доступа AHK. Проверьте интернет." : "Ник " + nick + " не в списке AHK. Обратитесь к создателю.";
     var shown = false;
 
     function tryShow() {
         if (shown) return;
-        // 1) Пробуем ZKM-уведомление (красивое, сверху экрана)
+
+        // 1) QuestsProgressInfo — HUD-уведомление (правый верхний угол)
+        try {
+            if (typeof window.openInterface === 'function') {
+                // Пропускаем если интерфейс занят активным квестом
+                var questBusy = window.getInterfaceStatus && window.getInterfaceStatus("QuestsProgressInfo");
+                if (!questBusy) {
+                    // Новый QuestsProgressInfo (список заданий): openParams = [категории, задачи].
+                    //   категория: [title, id, type (0 main | 1 sub), priority]
+                    //   задача:    [categoryId, id, title, text, current, max, mode, completed, pinned, unit]
+                    // Лимиты игры: заголовок до 28 символов, текст до 76 (дальше «...»). max = 0 → без шкалы прогресса.
+                    // Старый формат [false, 0, 1, title, text, ...] новый интерфейс не понимает: карточка пустая и не рисуется.
+                    window.openInterface("QuestsProgressInfo", JSON.stringify([
+                        [[title, 990001, 0, 99]],
+                        [[990001, 990001, title, text, 0, 0, 0, false, false, ""]]
+                    ]));
+                    setTimeout(function () {
+                        try { window.closeInterface("QuestsProgressInfo"); } catch (e) {}
+                    }, 15000);
+                    shown = true;
+                    console.warn('[mvdF] 🚫 Доступ запрещён: ник "' + nick + '" не в списке.');
+                    return;
+                }
+            }
+        } catch (e) {}
+
+        // 2) ZKM-уведомление (красивое, сверху экрана)
         var sn = window.AhkNotify;
         if (sn && typeof sn.add === 'function') {
             try {
                 sn.add('[1, "' + title + '", "' + text + '", "FF3333", 15000]');
                 shown = true;
-                console.warn('[mvdF] 🚫 Доступ запрещён: ник "' + nick + '" не в списке.');
+                console.warn('[mvdF] 🚫 Доступ запрещён (ZKM): ник "' + nick + '".');
                 return;
             } catch (e) {}
         }
-        // 2) Fallback — сообщение в чат (работает всегда)
+
+        // 3) Fallback — сообщение в чат (работает всегда)
         if (typeof window.onChatMessage === 'function') {
             try {
                 window.onChatMessage('{FF3333}[AHK] {FFFFFF}' + title + ': ' + text, [0, 0, 'FF3333']);
                 shown = true;
-                console.warn('[mvdF] 🚫 Доступ запрещён (fallback в чат): ник "' + nick + '".');
-                return;
+                console.warn('[mvdF] 🚫 Доступ запрещён (чат): ник "' + nick + '".');
             } catch (e) {}
         }
     }
@@ -805,18 +832,15 @@ function _showAccessDenied(nick, loadFailed) {
     tryShow();
 
     // Если не получилось — повторяем каждые 500мс до 5 секунд
-    // (даём время загрузиться ZkmScreenNotification.js)
+    // (даём время загрузиться интерфейсам)
     if (!shown) {
         var attempts = 0;
-        var retryTimer = setInterval(function() {
+        var retryTimer = setInterval(function () {
             attempts++;
             tryShow();
             if (shown || attempts >= 10) {
                 clearInterval(retryTimer);
-                if (!shown) {
-                    // Совсем крайний случай — просто в консоль
-                    console.warn('[mvdF] 🚫 Доступ запрещён: ник "' + nick + '" не в списке. (Уведомление показать не удалось)');
-                }
+                if (!shown) console.warn('[mvdF] 🚫 Ник "' + nick + '" — уведомление показать не удалось.');
             }
         }, 500);
     }
