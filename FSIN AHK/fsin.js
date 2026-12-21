@@ -6435,17 +6435,7 @@ window.hideTimerK = () => {
         xhr.onerror = function () { if (v < 1) fwGet(v + 1, cb); else cb(new Error('Network')); };
         xhr.send();
     }
-    function fwEsc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     function fwNorm(x) { return String(x == null ? '' : x).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
-    // Текст пункта БЕЗ сокращений: сам пункт обычным цветом, «Примечание / Исключение» под ним приглушённо.
-    function fwHtml(text) {
-        var lines = String(text == null ? '' : text).replace(/\r/g, '').split('\n'), cut = lines.length;
-        for (var i = 0; i < lines.length; i++) if (/^\s*(Примечание|Исключение)/i.test(lines[i])) { cut = i; break; }
-        var main = lines.slice(0, cut).join('\n').replace(/\s+$/, ''), extra = lines.slice(cut).join('\n').replace(/\s+$/, '');
-        var html = fwEsc(main).replace(/\n/g, '<br>');
-        if (extra) html += '<br><span style="color:' + FW_DIM + '">' + fwEsc(extra).replace(/\n/g, '<br>') + '</span>';
-        return html;
-    }
     function fwParse(text) {
         var d = JSON.parse(String(text).replace(/^\uFEFF/, ''));
         var chapters = Array.isArray(d.menuChapters) ? d.menuChapters : null;
@@ -6456,11 +6446,17 @@ window.hideTimerK = () => {
             if (chapters && chapters.indexOf(a.chapterNum) < 0) return;                    // какие главы показывать — menuChapters в файле
             var tag = tags[String(a.chapterNum)] ? String(tags[String(a.chapterNum)]) : '';
             var code = String(a.num);
+            // абзацы пункта по отдельности; всё начиная с «Примечание / Исключение» — в extra (приглушённым)
+            var lines = String(a.text == null ? '' : a.text).split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+            var cut = lines.length;
+            for (var i = 0; i < lines.length; i++) if (/^(Примечание|Исключение)/i.test(lines[i])) { cut = i; break; }
             out.push({
                 code: code,
-                cell1: fwEsc(code) + (tag ? '<br><span style="color:' + FW_DIM + ';font-size:1.1vh">' + fwEsc(tag) + '</span>' : ''),
-                text: fwHtml(a.text),
-                term: fwEsc(String(a.penalty).replace(/\s+/g, ' ')),
+                tag: tag,
+                main: lines.slice(0, cut),
+                extra: lines.slice(cut),
+                text: lines.join(' '),
+                term: String(a.penalty).replace(/\s+/g, ' ').trim(),
                 bad: a.fwarn === false,
                 hay: fwNorm(code + ' ' + a.text + ' ' + a.penalty + ' ' + (a.chapter || '') + ' ' + tag)
             });
@@ -6844,22 +6840,59 @@ window.hideTimerK = () => {
         mShiftX = 0; mShiftY = 0; pScale = 1; layoutKey = '';
     }
 
-    // ── Стили окна /fwarn: полный текст пунктов переносится по словам, ширина колонок задана вручную ──
+    // ── Стили окна /fwarn ──
+    // Движок интерфейса игры не умеет обычный текстовый поток: <br>, <span> и display:block у него встают В ОДИН РЯД.
+    // Поэтому каждый абзац — отдельный блок в колонке (flex-direction:column), а все ширины заданы явно.
     function injectFwCss() {
         if (document.getElementById('fsin-fw-css')) return;
         var st = document.createElement('style');
         st.id = 'fsin-fw-css';
         st.textContent =
+            '.fsin-fw.dialog-surface,.fsin-fw .dialog-surface{width:86.7vh !important;min-width:0 !important;max-width:86.7vh !important}' +
+            '.fsin-fw .dialog__header,.fsin-fw .dialog__body,.fsin-fw .dialog__actions{width:82vh !important}' +
             '.fsin-fw .window-list__container{width:82vh !important;min-width:0 !important;max-width:82vh !important;max-height:56vh !important}' +
-            '.fsin-fw .window-table{min-width:0 !important;width:100% !important}' +
-            '.fsin-fw .window-table__head,.fsin-fw .window-table__item{width:100%;box-sizing:border-box}' +
+            '.fsin-fw .window-table{display:flex;flex-direction:column;width:80vh !important;min-width:0 !important}' +
+            '.fsin-fw .window-table__items{display:flex;flex-direction:column;width:80vh}' +
+            '.fsin-fw .window-table__head,.fsin-fw .window-table__item{display:flex;flex-direction:row;flex-shrink:0;width:80vh;box-sizing:border-box}' +
             '.fsin-fw .window-table__item{height:auto !important;min-height:4.26vh;padding-top:0.5vh;padding-bottom:0.5vh}' +
-            '.fsin-fw .window-table__col{height:auto !important;overflow:visible !important;white-space:normal !important;word-break:break-word;line-height:1.3;padding-top:0.4vh;padding-bottom:0.4vh;box-sizing:border-box;min-width:0}' +
-            '.fsin-fw .window-table__col:nth-child(1){flex:0 0 10vh;width:10vh !important;display:block}' +
-            '.fsin-fw .window-table__col:nth-child(2){flex:1 1 0;width:auto !important;display:block}' +
-            '.fsin-fw .window-table__col:nth-child(3){flex:0 0 23vh;width:23vh !important;display:block}' +
-            '.fsin-fw .fsin-search{display:flex;margin:0 0 1.1vh 0}';
+            '.fsin-fw .window-table__col{display:flex;flex-direction:column !important;justify-content:center;align-items:stretch;flex-grow:0 !important;flex-shrink:0 !important;height:auto !important;min-width:0;box-sizing:border-box;padding-top:0.4vh;padding-bottom:0.4vh}' +
+            '.fsin-fw .window-table__col:nth-child(1){flex-basis:9vh !important;width:9vh !important}' +
+            '.fsin-fw .window-table__col:nth-child(2){flex-basis:47vh !important;width:47vh !important}' +
+            '.fsin-fw .window-table__col:nth-child(3){flex-basis:22vh !important;width:22vh !important}' +
+            '.fsin-fw .fw-lines{display:flex;flex-direction:column;width:100%}' +
+            '.fsin-fw .fw-line{display:flex;width:100%;white-space:normal;word-break:break-word;line-height:1.3}' +
+            '.fsin-fw .fsin-search{display:flex;width:80vh;margin:0 0 1.1vh 0}' +
+            '.fsin-fw .fsin-search .input-field{width:80vh;margin:0}';
         document.head.appendChild(st);
+    }
+
+    // ── Текст ячеек: строим блоки сами (без HTML-разметки в строке диалога) ──
+    function fillCell(cell, key, lines) {
+        if (cell.firstChild && cell.firstChild.__fwKey === key) return;      // уже нарисовано
+        var box = document.createElement('div');
+        box.className = 'fw-lines';
+        box.__fwKey = key;
+        lines.forEach(function (l) {
+            var el = document.createElement('div');
+            el.className = 'fw-line';
+            el.textContent = l.t;
+            if (l.color) el.style.color = l.color;
+            if (l.size) el.style.fontSize = l.size;
+            box.appendChild(el);
+        });
+        cell.textContent = '';
+        cell.appendChild(box);
+    }
+    function paintRows(rows) {
+        for (var i = 0; i < rows.length; i++) {
+            var r = FW_REASONS[i], cells = rows[i].children;
+            if (!r || cells.length < 3) continue;
+            var key = r.code + '@' + fwLoadedAt;
+            fillCell(cells[0], key, [{ t: r.code }].concat(r.tag ? [{ t: r.tag, color: FW_DIM, size: '1.1vh' }] : []));
+            fillCell(cells[1], key, r.main.map(function (t) { return { t: t }; })
+                                     .concat(r.extra.map(function (t) { return { t: t, color: FW_DIM }; })));
+            fillCell(cells[2], key, [{ t: r.term, color: '#' + (r.bad ? FW_BAD_COLOR : FW_TERM_COLOR) }]);
+        }
     }
 
     // ── Поиск над списком: то же поле ввода, что в игре (клон родного .input-field из основного диалога) ──
@@ -6872,6 +6905,7 @@ window.hideTimerK = () => {
             pr.__fsinSearch = buildSearch(cont);
         }
         var rows = pr.querySelectorAll('.window-table__item');
+        paintRows(rows);
         var key = fwQuery + '|' + rows.length + '|' + FW_REASONS.length;
         if (key !== fwFilterKey) { fwFilterKey = key; applyFilter(rows); }
     }
@@ -7047,9 +7081,9 @@ window.hideTimerK = () => {
                 var rowsArr = [(fw ? FW_HEADS : HEADS).map(clean).join('<t>')];
                 var tc0 = fw ? FW_TERM_COLOR : TERM_COLOR;
                 list().forEach(function (r) {
-                    var tc = (fw && r.bad) ? FW_BAD_COLOR : tc0;
+                    var tc = tc0;
                     var term = r.term ? (tc ? '{' + tc + '}' : '') + clean(r.term) : '';
-                    rowsArr.push([r.cell1 ? clean(r.cell1) : clean(r.code), clean(r.text), term].join('<t>'));
+                    rowsArr.push(fw ? [clean(r.code), '…', '…'].join('<t>') : [clean(r.code), clean(r.text), term].join('<t>'));
                 });
                 rows = rowsArr.join('<n>');
             }
