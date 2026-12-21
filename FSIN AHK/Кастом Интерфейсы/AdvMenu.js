@@ -35,7 +35,8 @@ const STYLE=`
 .adv-ring_warn .adv-ring__time{color:#e25544}`;
 
 function render(_ctx,_cache,$props,$setup,$data,$options){
-    const root=children=>(openBlock(),createElementBlock("div",{class:"adv-dialog iface-centered"},children));
+    // не блок, а обычный узел с -2: иначе Vue не заметит, что диалог появился после загрузки
+    const root=children=>createBaseVNode("div",{class:"adv-dialog iface-centered"},children,-2);
     if(!$data.uiReady||!$data.menuVisible)return root([]);
 
     const view=$options.view;
