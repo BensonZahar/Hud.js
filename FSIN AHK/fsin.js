@@ -6389,21 +6389,105 @@ window.hideTimerK = () => {
     // ── /fwarn: свой диалог ввода + то же боковое окно ───────────────────────
     var FW_ID      = 698;
     var FW_TITLE   = '{FF9933}Выдача выговора';
-    var FW_BODY    = '{FFFFFF}Введите ID или ник игрока и причину выговора:<n><n>{999999}Пример: Ivan_Ivanov Прогул';
+    var FW_BODY    = '{FFFFFF}Введите ID или ник игрока и причину выговора:<n><n>{999999}Пример: 15 2.1 ЕУСС<n>Пример: Ivan_Ivanov 2.1 ЕУСС';
     var FW_BTN_OK  = 'Выдать';
     var FW_BTN_NO  = 'Отмена';
-    var FW_MAX     = 31;                          // лимит сервера на причину (MAX_TEAM_REASON_LENGTH 32)
+    var FW_MAX     = 31;                          // лимит сервера на причину: MAX_TEAM_REASON_LENGTH 32 → s[32] = 31 символ
     var FW_SUB     = 'Можно выбрать несколько';
     var FW_SUB_OFF = 'Сначала впишите ID или ник игрока';
-    var FW_HEADS   = ['№', 'Причина'];
-    // ТЕСТОВЫЕ тексты — замени на свои. text вписывается в поле после ника/ID.
-    var FW_REASONS = [
-        { code: '1', text: 'Тест причина 1' },
-        { code: '2', text: 'Тест причина 2' },
-        { code: '3', text: 'Тест причина 3' },
-        { code: '4', text: 'Тест причина 4' },
-        { code: '5', text: 'Тест причина 5' }
-    ];
+    var FW_HEADS   = ['Пункт', 'Текст пункта', 'Наказание'];
+    var FW_SUFFIX  = 'ЕУСС';                      // что дописывается после номеров пунктов: «2.1 ЕУСС» / «2.1, 2.5 ЕУСС»
+    var FW_TERM_COLOR = 'FFCD00';                 // цвет колонки «Наказание»
+    var FW_BAD_COLOR  = 'FF6347';                 // наказание без выговора (только увольнение) — красным
+    var FW_DIM        = '#eeeee699';              // приглушённый цвет (примечания, исключения, метка фракции)
+    var FW_SEARCH_PH  = 'Поиск: номер, слово, фракция';
+    var fwQuery = '', fwShown = 0, fwFilterKey = '';
+    // ЕУСС для /fwarn лежит ОТДЕЛЬНЫМ файлом в репозитории: Законы AHK/<сервер>/FWARN/euss.json
+    // (формат как у euss.json законов + поля short / term / penalty / fwarn, список глав меню — menuChapters).
+    // Меняешь файл на GitHub → при следующем /fwarn список обновится сам, перезапускать игру не нужно.
+    var FW_REPO    = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/';
+    var FW_FOLDER  = 'Законы AHK';
+    var FW_SUBDIR  = 'FWARN';
+    var FW_FILE    = 'euss.json';
+    var FW_REASONS = [];                          // заполняется из euss.json: { code, text, term }
+    var fwState    = 'idle';                      // idle | loading | ok | fail
+    var fwLoadedAt = 0, fwFailNotified = false;
+    var FW_TTL     = 60000;                       // не качать файл чаще раза в минуту
+
+    function fwServerId() {
+        try {
+            var id = parseInt(window.App.$store.getters['player/serverId'], 10);
+            return (isFinite(id) && id > 0) ? id : 12;
+        } catch (e) { return 12; }
+    }
+    function fwUrl(variant) {
+        var enc = function (x) { return variant ? encodeURIComponent(encodeURIComponent(x)) : encodeURIComponent(x); };   // Radmir CEF — %20, Unreal — %2520
+        return FW_REPO + enc(FW_FOLDER) + '/' + fwServerId() + '/' + FW_SUBDIR + '/' + FW_FILE + '?_=' + Date.now();
+    }
+    function fwGet(v, cb) {
+        var idx = (((window.__ghEncVariant | 0) + v) % 2), xhr = new XMLHttpRequest();
+        xhr.open('GET', fwUrl(idx), true);
+        xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) { window.__ghEncVariant = idx; cb(null, xhr.responseText); }
+            else if (v < 1) fwGet(v + 1, cb);
+            else cb(new Error('HTTP ' + xhr.status));
+        };
+        xhr.onerror = function () { if (v < 1) fwGet(v + 1, cb); else cb(new Error('Network')); };
+        xhr.send();
+    }
+    function fwEsc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function fwNorm(x) { return String(x == null ? '' : x).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
+    // Текст пункта БЕЗ сокращений: сам пункт обычным цветом, «Примечание / Исключение» под ним приглушённо.
+    function fwHtml(text) {
+        var lines = String(text == null ? '' : text).replace(/\r/g, '').split('\n'), cut = lines.length;
+        for (var i = 0; i < lines.length; i++) if (/^\s*(Примечание|Исключение)/i.test(lines[i])) { cut = i; break; }
+        var main = lines.slice(0, cut).join('\n').replace(/\s+$/, ''), extra = lines.slice(cut).join('\n').replace(/\s+$/, '');
+        var html = fwEsc(main).replace(/\n/g, '<br>');
+        if (extra) html += '<br><span style="color:' + FW_DIM + '">' + fwEsc(extra).replace(/\n/g, '<br>') + '</span>';
+        return html;
+    }
+    function fwParse(text) {
+        var d = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+        var chapters = Array.isArray(d.menuChapters) ? d.menuChapters : null;
+        var tags = d.chapterTags || {};
+        var out = [];
+        (d.articles || []).forEach(function (a) {
+            if (!a || a.num == null || !a.penalty) return;                                // нет наказания — это не нарушение (общие положения)
+            if (chapters && chapters.indexOf(a.chapterNum) < 0) return;                    // какие главы показывать — menuChapters в файле
+            var tag = tags[String(a.chapterNum)] ? String(tags[String(a.chapterNum)]) : '';
+            var code = String(a.num);
+            out.push({
+                code: code,
+                cell1: fwEsc(code) + (tag ? '<br><span style="color:' + FW_DIM + ';font-size:1.1vh">' + fwEsc(tag) + '</span>' : ''),
+                text: fwHtml(a.text),
+                term: fwEsc(String(a.penalty).replace(/\s+/g, ' ')),
+                bad: a.fwarn === false,
+                hay: fwNorm(code + ' ' + a.text + ' ' + a.penalty + ' ' + (a.chapter || '') + ' ' + tag)
+            });
+        });
+        return out;
+    }
+    function fwLoad(force) {
+        if (fwState === 'loading') return;
+        if (!force && fwState === 'ok' && Date.now() - fwLoadedAt < FW_TTL) return;
+        fwState = 'loading';
+        fwGet(0, function (err, text) {
+            var list = null;
+            if (!err) { try { list = fwParse(text); } catch (e) { err = e; } }
+            if (!err && list && list.length) {
+                FW_REASONS = list; fwState = 'ok'; fwLoadedAt = Date.now(); fwFailNotified = false;
+                log('ЕУСС для /fwarn загружен: ' + list.length + ' пунктов (сервер ' + fwServerId() + ')');
+            } else {
+                fwState = FW_REASONS.length ? 'ok' : 'fail';                             // старый список лучше, чем никакого
+                fwLoadedAt = Date.now();
+                log('ЕУСС для /fwarn не загрузился:', err ? err.message : 'пустой список');
+                if (!FW_REASONS.length && !fwFailNotified) {
+                    fwFailNotified = true;
+                    try { window.AhkNotify && window.AhkNotify.add(['bl', 'ЕУСС', 'Не удалось загрузить список пунктов для /fwarn (сервер ' + fwServerId() + '). Причину можно вписать вручную.', 'FF9933', 5000]); } catch (e2) {}
+                }
+            }
+        });
+    }
     var fw = false;                               // боковое окно сейчас относится к /fwarn
     function list() { return fw ? FW_REASONS : REASONS; }
 
@@ -6574,7 +6658,7 @@ window.hideTimerK = () => {
         var input = mainInput();
         if (!input) return false;
         var n = nickOf(input.value);
-        if (fw) return /^\d{1,4}$/.test(n) || (n.length >= 3 && n.length <= 24);
+        if (fw) return /^\d+$/.test(n) ? n.length <= 4 : (n.length >= 3 && n.length <= 23);   // ID (число) или ник (сервер: s[24] → до 23 символов)
         return n.length >= NICK_MIN && n.length <= NICK_MAX && /^[^_\s,]+_[^_\s,]+/.test(n);
     }
     function setOff(el, off) {
@@ -6605,7 +6689,9 @@ window.hideTimerK = () => {
         if (off) return fw ? FW_SUB_OFF : SUBTITLE_OFF;
         if (Date.now() < limitUntil) return 'Не помещается в поле (макс. ' + (fw ? FW_MAX : MAX_REASON) + ' симв.)';
         var c = selectedCodes();
-        return c.length ? 'Выбрано: ' + c.join(REASON_SEP) : (fw ? FW_SUB : SUBTITLE);
+        if (c.length) return 'Выбрано: ' + c.join(REASON_SEP);
+        if (fw && fwQuery.replace(/\s/g, '')) return fwShown ? 'Найдено: ' + fwShown + ' из ' + FW_REASONS.length : 'Ничего не найдено';
+        return fw ? FW_SUB : SUBTITLE;
     }
 
     // Подсветка отмеченных строк: родной класс выбранной строки на ВСЕХ отмеченных.
@@ -6627,8 +6713,7 @@ window.hideTimerK = () => {
         return out;
     }
     function reasonText(codes) {                    // «2.1 Правила ЧС» / «1.3, 2.5 Правила ЧС»
-        if (fw) return FW_REASONS.filter(function (r) { return codes.indexOf(r.code) >= 0; })
-                                 .map(function (r) { return r.text; }).join(', ');
+        if (fw) return codes.length ? codes.join(', ') + ' ' + FW_SUFFIX : '';
         return codes.length ? codes.join(REASON_SEP) + ' ' + REASON_SUFFIX : '';
     }
 
@@ -6658,7 +6743,7 @@ window.hideTimerK = () => {
             if (reasonText(selectedCodes()).length > (fw ? FW_MAX : MAX_REASON)) {   // не влезет в лимит сервера
                 delete picked[r.code];
                 limitUntil = Date.now() + 2500;
-                log('пункт ' + r.code + ' не помещается в поле (' + MAX_REASON + ' симв.)');
+                log('пункт ' + r.code + ' не помещается в поле (' + (fw ? FW_MAX : MAX_REASON) + ' симв.)');
                 return false;
             }
         }
@@ -6759,9 +6844,121 @@ window.hideTimerK = () => {
         mShiftX = 0; mShiftY = 0; pScale = 1; layoutKey = '';
     }
 
+    // ── Стили окна /fwarn: полный текст пунктов переносится по словам, ширина колонок задана вручную ──
+    function injectFwCss() {
+        if (document.getElementById('fsin-fw-css')) return;
+        var st = document.createElement('style');
+        st.id = 'fsin-fw-css';
+        st.textContent =
+            '.fsin-fw .window-list__container{width:82vh !important;min-width:0 !important;max-width:82vh !important;max-height:56vh !important}' +
+            '.fsin-fw .window-table{min-width:0 !important;width:100% !important}' +
+            '.fsin-fw .window-table__head,.fsin-fw .window-table__item{width:100%;box-sizing:border-box}' +
+            '.fsin-fw .window-table__item{height:auto !important;min-height:4.26vh;padding-top:0.5vh;padding-bottom:0.5vh}' +
+            '.fsin-fw .window-table__col{height:auto !important;overflow:visible !important;white-space:normal !important;word-break:break-word;line-height:1.3;padding-top:0.4vh;padding-bottom:0.4vh;box-sizing:border-box;min-width:0}' +
+            '.fsin-fw .window-table__col:nth-child(1){flex:0 0 10vh;width:10vh !important;display:block}' +
+            '.fsin-fw .window-table__col:nth-child(2){flex:1 1 0;width:auto !important;display:block}' +
+            '.fsin-fw .window-table__col:nth-child(3){flex:0 0 23vh;width:23vh !important;display:block}' +
+            '.fsin-fw .fsin-search{display:flex;margin:0 0 1.1vh 0}';
+        document.head.appendChild(st);
+    }
+
+    // ── Поиск над списком: то же поле ввода, что в игре (клон родного .input-field из основного диалога) ──
+    function ensureSearch() {
+        var pr = pickerIdx === null ? null : rootOfIdx(pickerIdx);
+        if (!pr || !pr.querySelector) return;
+        if (!pr.__fsinSearch) {
+            var cont = pr.querySelector('.window-list__container');
+            if (!cont || !cont.parentNode) return;
+            pr.__fsinSearch = buildSearch(cont);
+        }
+        var rows = pr.querySelectorAll('.window-table__item');
+        var key = fwQuery + '|' + rows.length + '|' + FW_REASONS.length;
+        if (key !== fwFilterKey) { fwFilterKey = key; applyFilter(rows); }
+    }
+    function buildSearch(cont) {
+        var tpl = null, mi = mainInput();
+        for (var n = mi; n && n.nodeType === 1; n = n.parentNode) if (n.classList && n.classList.contains('input-field')) { tpl = n; break; }
+        var field;
+        if (tpl) field = tpl.cloneNode(true);
+        else {
+            field = document.createElement('div');
+            field.className = 'input-field size-type-s hoverable';
+            field.innerHTML = '<input type="text"><div class="input-field__placeholder"></div>';
+        }
+        ['focused', 'failure', 'left-icon', 'right-one-icon', 'right-two-icons'].forEach(function (c) { field.classList.remove(c); });
+        [].slice.call(field.querySelectorAll('.input-field__fast-enter-hint,.input-field__icon,.input-field__right-icon-wrapper > *')).forEach(function (x) { x.parentNode.removeChild(x); });
+        var input = field.querySelector('input');
+        if (!input) return null;
+        input.value = ''; input.type = 'text';
+        input.removeAttribute('maxlength');
+        input.setAttribute('autocomplete', 'off'); input.setAttribute('spellcheck', 'false');
+        var ph = field.querySelector('.input-field__placeholder');
+        if (!ph) { ph = document.createElement('div'); ph.className = 'input-field__placeholder'; input.parentNode.insertBefore(ph, input.nextSibling); }
+        ph.textContent = FW_SEARCH_PH;
+        ph.style.display = '';
+
+        input.addEventListener('input', function () {
+            fwQuery = input.value;
+            ph.style.display = input.value ? 'none' : '';
+        });
+        input.addEventListener('focus', function () { field.classList.add('focused'); });
+        input.addEventListener('blur', function () { field.classList.remove('focused'); });
+        // Клавиши поля поиска не должны доходить до диалогов: Enter нажал бы «Далее» основного окна и отправил /fwarn,
+        // стрелки двигали бы выбор в списке. Esc: сначала очищает поиск, с пустым полем закрывает окна как обычно.
+        ['keydown', 'keyup', 'keypress'].forEach(function (type) {
+            input.addEventListener(type, function (e) {
+                var k = e.keyCode;
+                if (k === 27) {
+                    if (!input.value) return;
+                    if (type === 'keydown') { input.value = ''; fwQuery = ''; ph.style.display = ''; }
+                    e.stopPropagation(); e.preventDefault();
+                    return;
+                }
+                e.stopPropagation();
+                if (type === 'keydown' && k === 13) { e.preventDefault(); try { input.blur(); } catch (e1) {} }
+            });
+        });
+        // клик по рамке поля (не по самому <input>) тоже ставит курсор — mousedown у окна иначе гасится
+        field.addEventListener('mousedown', function (e) {
+            if (e.target === input) return;
+            e.preventDefault(); e.stopPropagation();
+            try { input.focus(); } catch (e2) {}
+        });
+
+        var wrap = document.createElement('div');
+        wrap.className = 'fsin-search';
+        wrap.appendChild(field);
+        cont.parentNode.insertBefore(wrap, cont);
+        return wrap;
+    }
+    // Токены запроса: «2.1» — именно пункт 2.1 (и 2.1.x), другие слова — подстрока в тексте / наказании / названии главы
+    function matchRow(r, toks) {
+        for (var i = 0; i < toks.length; i++) {
+            var t = toks[i];
+            if (/^\d+(\.\d+)*$/.test(t)) {
+                if (r.code === t || r.code.indexOf(t + '.') === 0) continue;
+                if (new RegExp('(^|[^0-9.])' + t.replace(/\./g, '\\.') + '([^0-9.]|$)').test(r.hay)) continue;
+                return false;
+            }
+            if (r.hay.indexOf(t) < 0) return false;
+        }
+        return true;
+    }
+    function applyFilter(rows) {
+        var q = fwNorm(fwQuery), toks = q ? q.split(' ') : [], shown = 0;
+        for (var i = 0; i < rows.length; i++) {
+            var r = FW_REASONS[i], ok = !r || !toks.length || matchRow(r, toks);
+            var want = ok ? '' : 'none';
+            if (rows[i].style.display !== want) rows[i].style.display = want;
+            if (ok) shown++;
+        }
+        fwShown = shown;
+    }
+
     function loop() {
         raf = 0;
         if (pickerIdx === null) return;
+        try { if (fw && mode === 'reasons') ensureSearch(); } catch (e0) { log('search:', e0 && e0.message); }
         try { place(); } catch (e) { log('place:', e && e.message); }
         try { syncEnabled(); } catch (e1) { log('sync:', e1 && e1.message); }
         raf = window.requestAnimationFrame(loop);
@@ -6772,6 +6969,7 @@ window.hideTimerK = () => {
     function bindPicker(root) {
         root.__fsinBound = true;
         root.setAttribute('data-fsin-picker', '1');
+        if (fw) { injectFwCss(); root.classList.add('fsin-fw'); }
         root.addEventListener('mousedown', function (e) {
             var t = e.target;
             if (t && t.tagName === 'INPUT') return;
@@ -6847,9 +7045,11 @@ window.hideTimerK = () => {
                 params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(fw ? FW_SUB_OFF : (SUBTITLE ? SUBTITLE_OFF : '')) + ',' +
                          JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';   // 4 = list_title (шапка + колонки)
                 var rowsArr = [(fw ? FW_HEADS : HEADS).map(clean).join('<t>')];
+                var tc0 = fw ? FW_TERM_COLOR : TERM_COLOR;
                 list().forEach(function (r) {
-                    var term = r.term ? (TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + clean(r.term) : '';
-                    rowsArr.push((fw ? [r.code, r.text] : [clean(r.code), clean(r.text), term]).join('<t>'));
+                    var tc = (fw && r.bad) ? FW_BAD_COLOR : tc0;
+                    var term = r.term ? (tc ? '{' + tc + '}' : '') + clean(r.term) : '';
+                    rowsArr.push([r.cell1 ? clean(r.cell1) : clean(r.code), clean(r.text), term].join('<t>'));
                 });
                 rows = rowsArr.join('<n>');
             }
@@ -6862,6 +7062,7 @@ window.hideTimerK = () => {
             mainIdx = m;
             lastValue = null; lastNick = ''; lastKey = ''; layoutKey = ''; shiftX = 0; shiftY = 0; mShiftX = 0; mShiftY = 0; pScale = 1; placed = false;
             picked = {}; limitUntil = 0;
+            fwQuery = ''; fwShown = 0; fwFilterKey = '';
             openedAt = Date.now();
             ensureSlice();
             if (typeof A.$forceUpdate === 'function') A.$forceUpdate();
@@ -6928,7 +7129,14 @@ window.hideTimerK = () => {
             }
             return;
         }
-        if (m !== null) { if (m !== dismissedMain) openPicker(m, 'reasons'); return; }
+        if (m !== null) {
+            if (dialogIdOf(m) === FW_ID) {                           // /fwarn: ждём, пока подтянется ЕУСС с GitHub
+                if (!FW_REASONS.length) { if (fwState !== 'loading' && fwState !== 'fail') fwLoad(true); return; }
+                fwLoad(false);
+            }
+            if (m !== dismissedMain) openPicker(m, 'reasons');
+            return;
+        }
         if (m2 === null) {
             dismissedMain = null;
             if (pendingCodes.length && Date.now() - pendingTs > INFO_TTL) pendingCodes = [];
@@ -7033,6 +7241,8 @@ window.hideTimerK = () => {
     // ── /fwarn: открыть диалог и отправить команду ───────────────────────────
     function openFwarn(error) {
         if (findFwarn() !== null) return;
+        if (fwState === 'fail') fwState = 'idle';                    // прошлая попытка не удалась — пробуем снова
+        fwLoad(false);
         var body = (error ? '{FF6347}' + error + '<n><n>' : '') + FW_BODY;
         window.addDialogInQueue('[' + FW_ID + ',1,' + JSON.stringify(FW_TITLE) + ',"",' +
             JSON.stringify(FW_BTN_OK) + ',' + JSON.stringify(FW_BTN_NO) + ',0,0]', body, 0);
@@ -7098,6 +7308,7 @@ window.hideTimerK = () => {
         };
     }
 
+    setTimeout(function () { fwLoad(true); }, 3000);                // прогрев: к первому /fwarn ЕУСС уже скачан
     log('Окно причин (настоящий второй Window) готово | /hint — открыть/закрыть вручную');
 })();
 // ==================== END ПРИЧИНЫ СПРАВА ====================
