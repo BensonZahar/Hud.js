@@ -1,19 +1,16 @@
 # АРХИВ: ники без HWID, убранные из Dostup.txt. Код (игра и установщик) этот файл НЕ читает —
 # доступа эти строки не дают. Вернуть человека = перенести его строку в Dostup.txt.
 
-Denis_Galievskiy   : *
 Fura_Morales       : *
 Sergey_Gaben       : *
 Kenzo_Morales      : mvd, gang, fkonst
 Nikita_Sahar       : mvd, fsin, fkonst
-Nikita_Scaled      : mvd, gang, fkonst
 Steel_Soprano      : fsin, pravo
 Brus_Waen          : fsin, fkonst
 Kiramo_Vultures    : pravo, fkonst
 Sonya_Paradoxsi    : pravo, fkonst
 Extreme_Emergency  : pravo, fsb
 Extrim_Neverdie    : gang, fkonst
-Denis_Xmuriy       : gang, fkonst
 Night_Xmuriy       : gang      # кирилл
 Aekas_Xmuriy       : gang
 Maxim_Vortex       : fkonst
@@ -23,8 +20,6 @@ Hardy_Blesses      : fkonst
 Fura_Loidov        : fsb
 
 # ── ПК без известного ника (раньше пускали во все фракции) ──────────────
-?  : *  : 7036B35430565D9D    # было «saharnyjjᵐᵉᵒʷ† bysahar»
-?  : *  : 05CC73EA98126E26    # было без имени
 ?  : *  : 39D8982D114FF30C    # было «Valera_Kirpich»
 ?  : *  : 9C868FEE3912C9FC    # было «ккирилл»
 

@@ -14,3 +14,6 @@ Migera_Millionaire : pravo          : DB0F427943B1FC50
 Kostya_Winstone    : pravo          : BD2F6D3D6AC0D583
 Sergei_Burgers     : pravo, fkonst  : CFCFF15FD684D1DC
 Owner_Blesses : gang        : 70447DEF9DC38890
+Nikita_Scaled      : *              : 7036B35430565D9D    # дс: bysahar
+Denis_Galievskiy   : *              : 05CC73EA98126E26    # дс: galyxuy
+Denis_Xmuriy       : *              : 05CC73EA98126E26    # дс: galyxuy
