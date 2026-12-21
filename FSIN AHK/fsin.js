@@ -6333,7 +6333,8 @@ window.hideTimerK = () => {
     //   term — срок по правилам (3-я колонка, жёлтым)
     // В поле вписывается только номер(а) пункта + REASON_SUFFIX, например «2.1 Правила ЧС» или «1.3, 2.5 Правила ЧС».
     // Сервер (new.pwn, DIALOG_TEAM_BLACK_LIST_ADD) берёт «ник, причина»: причина максимум 30 символов (s[31]), минимум 3.
-    var HEADS = ['Пункт', 'Нарушение', 'Срок'];
+    var HEADS = ['Пункт', 'Текст пункта', 'Срок'];
+    var SEARCH_PH = 'Поиск: номер, слово, срок';
     var SUBTITLE = 'Можно выбрать несколько. Нужны док-ва. Срок — на следующем шаге';   // подсказка, пока ник вписан ('' — без подзаголовка)
     var SUBTITLE_OFF = 'Сначала впишите ник игрока';                                // подсказка, пока ника нет (окно серое)
     var NICK_MIN = 3, NICK_MAX = 20;              // длина ника, как проверяет сервер
@@ -6686,7 +6687,7 @@ window.hideTimerK = () => {
         if (Date.now() < limitUntil) return 'Не помещается в поле (макс. ' + (fw ? FW_MAX : MAX_REASON) + ' симв.)';
         var c = selectedCodes();
         if (c.length) return 'Выбрано: ' + c.join(REASON_SEP);
-        if (fw && fwQuery.replace(/\s/g, '')) return fwShown ? 'Найдено: ' + fwShown + ' из ' + FW_REASONS.length : 'Ничего не найдено';
+        if (fwQuery.replace(/\s/g, '')) return fwShown ? 'Найдено: ' + fwShown + ' из ' + list().length : 'Ничего не найдено';
         return fw ? FW_SUB : SUBTITLE;
     }
 
@@ -6840,7 +6841,7 @@ window.hideTimerK = () => {
         mShiftX = 0; mShiftY = 0; pScale = 1; layoutKey = '';
     }
 
-    // ── Стили окна /fwarn ──
+    // ── Стили списка причин (/blist и /fwarn) ──
     // Движок интерфейса игры не умеет обычный текстовый поток: <br>, <span> и display:block у него встают В ОДИН РЯД.
     // Поэтому каждый абзац — отдельный блок в колонке (flex-direction:column), а все ширины заданы явно.
     function injectFwCss() {
@@ -6848,7 +6849,7 @@ window.hideTimerK = () => {
         var st = document.createElement('style');
         st.id = 'fsin-fw-css';
         st.textContent =
-            '.fsin-fw.dialog-surface,.fsin-fw .dialog-surface{width:86.7vh !important;min-width:0 !important;max-width:86.7vh !important}' +
+            '.fsin-fw.dialog-surface,.fsin-fw .dialog-surface{box-sizing:border-box !important;width:86.7vh !important;min-width:0 !important;max-width:86.7vh !important}' +
             '.fsin-fw .dialog__header,.fsin-fw .dialog__body,.fsin-fw .dialog__actions{width:82vh !important}' +
             '.fsin-fw .window-list__container{width:82vh !important;min-width:0 !important;max-width:82vh !important;max-height:56vh !important}' +
             '.fsin-fw .window-table{display:flex;flex-direction:column;width:80vh !important;min-width:0 !important}' +
@@ -6883,15 +6884,26 @@ window.hideTimerK = () => {
         cell.textContent = '';
         cell.appendChild(box);
     }
+    // Что показывать в строке: у /fwarn всё уже разобрано из euss.json,
+    // у /blist полный текст пункта берётся из INFO (первая строка — белым, пояснения под ней — приглушённо).
+    function rowView(r) {
+        if (!r || fw) return r;
+        var lines = String(INFO[r.code] != null ? INFO[r.code] : r.text).replace(/<n>|<t>/gi, ' ')
+                        .split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+        return {
+            code: r.code, tag: '', main: lines.slice(0, 1), extra: lines.slice(1), term: r.term, bad: false,
+            hay: fwNorm(r.code + ' ' + r.text + ' ' + lines.join(' ') + ' ' + r.term)
+        };
+    }
     function paintRows(rows) {
         for (var i = 0; i < rows.length; i++) {
-            var r = FW_REASONS[i], cells = rows[i].children;
+            var r = rowView(list()[i]), cells = rows[i].children;
             if (!r || cells.length < 3) continue;
-            var key = r.code + '@' + fwLoadedAt;
+            var key = r.code + '@' + (fw ? fwLoadedAt : 'bl');
             fillCell(cells[0], key, [{ t: r.code }].concat(r.tag ? [{ t: r.tag, color: FW_DIM, size: '1.1vh' }] : []));
             fillCell(cells[1], key, r.main.map(function (t) { return { t: t }; })
                                      .concat(r.extra.map(function (t) { return { t: t, color: FW_DIM }; })));
-            fillCell(cells[2], key, [{ t: r.term, color: '#' + (r.bad ? FW_BAD_COLOR : FW_TERM_COLOR) }]);
+            fillCell(cells[2], key, [{ t: r.term, color: '#' + (fw ? (r.bad ? FW_BAD_COLOR : FW_TERM_COLOR) : TERM_COLOR) }]);
         }
     }
 
@@ -6906,7 +6918,7 @@ window.hideTimerK = () => {
         }
         var rows = pr.querySelectorAll('.window-table__item');
         paintRows(rows);
-        var key = fwQuery + '|' + rows.length + '|' + FW_REASONS.length;
+        var key = fwQuery + '|' + rows.length + '|' + list().length;
         if (key !== fwFilterKey) { fwFilterKey = key; applyFilter(rows); }
     }
     function buildSearch(cont) {
@@ -6928,7 +6940,7 @@ window.hideTimerK = () => {
         input.setAttribute('autocomplete', 'off'); input.setAttribute('spellcheck', 'false');
         var ph = field.querySelector('.input-field__placeholder');
         if (!ph) { ph = document.createElement('div'); ph.className = 'input-field__placeholder'; input.parentNode.insertBefore(ph, input.nextSibling); }
-        ph.textContent = FW_SEARCH_PH;
+        ph.textContent = fw ? FW_SEARCH_PH : SEARCH_PH;
         ph.style.display = '';
 
         input.addEventListener('input', function () {
@@ -6981,7 +6993,7 @@ window.hideTimerK = () => {
     function applyFilter(rows) {
         var q = fwNorm(fwQuery), toks = q ? q.split(' ') : [], shown = 0;
         for (var i = 0; i < rows.length; i++) {
-            var r = FW_REASONS[i], ok = !r || !toks.length || matchRow(r, toks);
+            var r = rowView(list()[i]), ok = !r || !toks.length || matchRow(r, toks);
             var want = ok ? '' : 'none';
             if (rows[i].style.display !== want) rows[i].style.display = want;
             if (ok) shown++;
@@ -6992,7 +7004,7 @@ window.hideTimerK = () => {
     function loop() {
         raf = 0;
         if (pickerIdx === null) return;
-        try { if (fw && mode === 'reasons') ensureSearch(); } catch (e0) { log('search:', e0 && e0.message); }
+        try { if (mode === 'reasons') ensureSearch(); } catch (e0) { log('search:', e0 && e0.message); }
         try { place(); } catch (e) { log('place:', e && e.message); }
         try { syncEnabled(); } catch (e1) { log('sync:', e1 && e1.message); }
         raf = window.requestAnimationFrame(loop);
@@ -7003,7 +7015,7 @@ window.hideTimerK = () => {
     function bindPicker(root) {
         root.__fsinBound = true;
         root.setAttribute('data-fsin-picker', '1');
-        if (fw) { injectFwCss(); root.classList.add('fsin-fw'); }
+        if (mode === 'reasons') { injectFwCss(); root.classList.add('fsin-fw'); }
         root.addEventListener('mousedown', function (e) {
             var t = e.target;
             if (t && t.tagName === 'INPUT') return;
@@ -7079,11 +7091,8 @@ window.hideTimerK = () => {
                 params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(fw ? FW_SUB_OFF : (SUBTITLE ? SUBTITLE_OFF : '')) + ',' +
                          JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';   // 4 = list_title (шапка + колонки)
                 var rowsArr = [(fw ? FW_HEADS : HEADS).map(clean).join('<t>')];
-                var tc0 = fw ? FW_TERM_COLOR : TERM_COLOR;
                 list().forEach(function (r) {
-                    var tc = tc0;
-                    var term = r.term ? (tc ? '{' + tc + '}' : '') + clean(r.term) : '';
-                    rowsArr.push(fw ? [clean(r.code), '…', '…'].join('<t>') : [clean(r.code), clean(r.text), term].join('<t>'));
+                    rowsArr.push([clean(r.code), '…', '…'].join('<t>'));          // текст дорисовывает paintRows()
                 });
                 rows = rowsArr.join('<n>');
             }
