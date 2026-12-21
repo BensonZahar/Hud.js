@@ -6921,11 +6921,28 @@ window.hideTimerK = () => {
         var key = fwQuery + '|' + rows.length + '|' + list().length;
         if (key !== fwFilterKey) { fwFilterKey = key; applyFilter(rows); }
     }
+    // Копия только внешнего вида (теги, классы, стили) — НОВЫМИ элементами. cloneNode родного поля не используем:
+    // в игре набранное в таком клоне попадало и в поле основного диалога.
+    function copyLook(src) {
+        var el = document.createElement(src.tagName.toLowerCase()), i;
+        for (i = 0; i < src.attributes.length; i++) {
+            var a = src.attributes[i];
+            if (a.name !== 'id' && a.name !== 'value' && a.name !== 'autofocus') el.setAttribute(a.name, a.value);
+        }
+        for (i = 0; i < src.children.length; i++) el.appendChild(copyLook(src.children[i]));
+        return el;
+    }
+    var searchInput = null, heldValue = null;     // что было в основном поле, когда курсор перешёл в поиск
+    function holdMain() {
+        if (!searchInput || heldValue === null || document.activeElement !== searchInput) return;
+        var mi = mainInput();
+        if (mi && mi !== searchInput && mi.value !== heldValue) { setNative(mi, heldValue); fire(mi, 'input'); }
+    }
     function buildSearch(cont) {
         var tpl = null, mi = mainInput();
         for (var n = mi; n && n.nodeType === 1; n = n.parentNode) if (n.classList && n.classList.contains('input-field')) { tpl = n; break; }
         var field;
-        if (tpl) field = tpl.cloneNode(true);
+        if (tpl) field = copyLook(tpl);
         else {
             field = document.createElement('div');
             field.className = 'input-field size-type-s hoverable';
@@ -6943,11 +6960,19 @@ window.hideTimerK = () => {
         ph.textContent = fw ? FW_SEARCH_PH : SEARCH_PH;
         ph.style.display = '';
 
-        input.addEventListener('input', function () {
+        searchInput = input; heldValue = null;
+        input.addEventListener('input', function (e) {
+            e.stopPropagation();
             fwQuery = input.value;
             ph.style.display = input.value ? 'none' : '';
+            holdMain();
         });
-        input.addEventListener('focus', function () { field.classList.add('focused'); });
+        input.addEventListener('focus', function () {
+            field.classList.add('focused');
+            var mi = mainInput();
+            heldValue = mi ? mi.value : null;
+            if (mi) try { mi.blur(); } catch (e) {}
+        });
         input.addEventListener('blur', function () { field.classList.remove('focused'); });
         // Клавиши поля поиска не должны доходить до диалогов: Enter нажал бы «Далее» основного окна и отправил /fwarn,
         // стрелки двигали бы выбор в списке. Esc: сначала очищает поиск, с пустым полем закрывает окна как обычно.
@@ -7004,7 +7029,7 @@ window.hideTimerK = () => {
     function loop() {
         raf = 0;
         if (pickerIdx === null) return;
-        try { if (mode === 'reasons') ensureSearch(); } catch (e0) { log('search:', e0 && e0.message); }
+        try { if (mode === 'reasons') { ensureSearch(); holdMain(); } } catch (e0) { log('search:', e0 && e0.message); }
         try { place(); } catch (e) { log('place:', e && e.message); }
         try { syncEnabled(); } catch (e1) { log('sync:', e1 && e1.message); }
         raf = window.requestAnimationFrame(loop);
@@ -7015,6 +7040,11 @@ window.hideTimerK = () => {
     function bindPicker(root) {
         root.__fsinBound = true;
         root.setAttribute('data-fsin-picker', '1');
+        // Каждый диалог лежит в своём слое .interface--dialog на весь экран: слой бокового окна накрывал основное,
+        // и его кнопки не нажимались. Мышь ловит только само окно, пустое место слоя пропускает клики дальше.
+        root.style.pointerEvents = 'none';
+        var surface = surfaceOf(root);
+        if (surface && surface !== root) surface.style.pointerEvents = 'auto';
         if (mode === 'reasons') { injectFwCss(); root.classList.add('fsin-fw'); }
         root.addEventListener('mousedown', function (e) {
             var t = e.target;
