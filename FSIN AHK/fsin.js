@@ -5252,7 +5252,7 @@ window._fsinResetDialogPositions = function () {
 };
 
 function _isOurDialog(id) {
-    return (id >= 666 && id <= 677) || id === 695 || id === 696;
+    return (id >= 666 && id <= 677) || id === 695 || id === 696 || id === 698;
 }
 
 // ── CSS: мгновенное скрытие диалога ───────────────────────────────────────
@@ -5301,6 +5301,7 @@ function _getPositionKey() {
         668: 'fsin-input',
 
         695: 'scc-period',
+    698: 'fwarn',
         696: 'scc-table'
     };
 
@@ -6385,6 +6386,27 @@ window.hideTimerK = () => {
         '3.1':  'Если игрок не состоит во фракции, вносить его в ЧС организации запрещено.\nИсключение: многочисленные оскорбления фракции, ЧС на 5 дней.'
     };
 
+    // ── /fwarn: свой диалог ввода + то же боковое окно ───────────────────────
+    var FW_ID      = 698;
+    var FW_TITLE   = '{FF9933}Выдача выговора';
+    var FW_BODY    = '{FFFFFF}Введите ID или ник игрока и причину выговора:<n><n>{999999}Пример: Ivan_Ivanov Прогул';
+    var FW_BTN_OK  = 'Выдать';
+    var FW_BTN_NO  = 'Отмена';
+    var FW_MAX     = 31;                          // лимит сервера на причину (MAX_TEAM_REASON_LENGTH 32)
+    var FW_SUB     = 'Можно выбрать несколько';
+    var FW_SUB_OFF = 'Сначала впишите ID или ник игрока';
+    var FW_HEADS   = ['№', 'Причина'];
+    // ТЕСТОВЫЕ тексты — замени на свои. text вписывается в поле после ника/ID.
+    var FW_REASONS = [
+        { code: '1', text: 'Тест причина 1' },
+        { code: '2', text: 'Тест причина 2' },
+        { code: '3', text: 'Тест причина 3' },
+        { code: '4', text: 'Тест причина 4' },
+        { code: '5', text: 'Тест причина 5' }
+    ];
+    var fw = false;                               // боковое окно сейчас относится к /fwarn
+    function list() { return fw ? FW_REASONS : REASONS; }
+
     var CLOSE_AFTER_PICK = false;                 // true — закрывать окно причин сразу после выбора
     var GAP       = 1.6;                          // зазор между окнами, vh
     var MARGIN    = 1.5;                          // отступ от краёв экрана, vh
@@ -6445,7 +6467,16 @@ window.hideTimerK = () => {
         return null;
     }
 
-    function findMain() { return findDialog(BODY_RE); }
+    function findFwarn() {
+        var A = app(), q = A && A.dialogsQueue;
+        if (!q || !A.components) return null;
+        for (var i = 0; i < q.length; i++) {
+            var idx = qid(q[i]);
+            if (idx !== pickerIdx && dialogIdOf(idx) === FW_ID) return idx;
+        }
+        return null;
+    }
+    function findMain() { var f = findFwarn(); return f !== null ? f : findDialog(BODY_RE); }
     function findStep2() { return findDialog(STEP2_RE); }
     function dialogIdOf(idx) {
         var A = app(), comp = A && A.components && A.components['Window' + idx];
@@ -6524,7 +6555,7 @@ window.hideTimerK = () => {
         cur = String(cur == null ? '' : cur);
         var nick = (lastValue !== null && cur === lastValue) ? lastNick : nickOf(cur);   // поле не менялось с прошлого выбора
         lastNick = nick;
-        return nick ? (reason ? nick + ', ' + reason : nick) : reason;
+        return nick ? (reason ? nick + (fw ? ' ' : ', ') + reason : nick) : reason;
     }
 
     // ── Ник в поле основного диалога: пока его нет, окно причин серое и не нажимается ──
@@ -6543,6 +6574,7 @@ window.hideTimerK = () => {
         var input = mainInput();
         if (!input) return false;
         var n = nickOf(input.value);
+        if (fw) return /^\d{1,4}$/.test(n) || (n.length >= 3 && n.length <= 24);
         return n.length >= NICK_MIN && n.length <= NICK_MAX && /^[^_\s,]+_[^_\s,]+/.test(n);
     }
     function setOff(el, off) {
@@ -6570,10 +6602,10 @@ window.hideTimerK = () => {
     }
 
     function wantSubtitle(off) {
-        if (off) return SUBTITLE_OFF;
-        if (Date.now() < limitUntil) return 'Не помещается в поле (макс. ' + MAX_REASON + ' симв.)';
+        if (off) return fw ? FW_SUB_OFF : SUBTITLE_OFF;
+        if (Date.now() < limitUntil) return 'Не помещается в поле (макс. ' + (fw ? FW_MAX : MAX_REASON) + ' симв.)';
         var c = selectedCodes();
-        return c.length ? 'Выбрано: ' + c.join(REASON_SEP) : SUBTITLE;
+        return c.length ? 'Выбрано: ' + c.join(REASON_SEP) : (fw ? FW_SUB : SUBTITLE);
     }
 
     // Подсветка отмеченных строк: родной класс выбранной строки на ВСЕХ отмеченных.
@@ -6582,7 +6614,7 @@ window.hideTimerK = () => {
     function syncPickClasses(pr) {
         var rows = pr.querySelectorAll ? pr.querySelectorAll('.window-table__item') : [];
         for (var i = 0; i < rows.length; i++) {
-            var on = i < REASONS.length && !!picked[REASONS[i].code];
+            var on = i < list().length && !!picked[list()[i].code];
             var has = rows[i].classList.contains(SEL_CLASS);
             if (on && !has) rows[i].classList.add(SEL_CLASS);
             else if (!on && has) rows[i].classList.remove(SEL_CLASS);
@@ -6591,10 +6623,12 @@ window.hideTimerK = () => {
 
     function selectedCodes() {                      // отмеченные пункты в порядке таблицы
         var out = [];
-        for (var i = 0; i < REASONS.length; i++) if (picked[REASONS[i].code]) out.push(REASONS[i].code);
+        for (var i = 0; i < list().length; i++) if (picked[list()[i].code]) out.push(list()[i].code);
         return out;
     }
     function reasonText(codes) {                    // «2.1 Правила ЧС» / «1.3, 2.5 Правила ЧС»
+        if (fw) return FW_REASONS.filter(function (r) { return codes.indexOf(r.code) >= 0; })
+                                 .map(function (r) { return r.text; }).join(', ');
         return codes.length ? codes.join(REASON_SEP) + ' ' + REASON_SUFFIX : '';
     }
 
@@ -6615,13 +6649,13 @@ window.hideTimerK = () => {
 
     // Клик по строке: отметить / снять отметку (остальные отметки остаются)
     function toggle(i) {
-        var r = REASONS[i];
+        var r = list()[i];
         if (!r || mainIdx === null) return false;
         if (!nickOk()) { log('сначала впишите ник'); return false; }
         if (picked[r.code]) delete picked[r.code];
         else {
             picked[r.code] = true;
-            if (reasonText(selectedCodes()).length > MAX_REASON) {      // не влезет в 30 символов сервера
+            if (reasonText(selectedCodes()).length > (fw ? FW_MAX : MAX_REASON)) {   // не влезет в лимит сервера
                 delete picked[r.code];
                 limitUntil = Date.now() + 2500;
                 log('пункт ' + r.code + ' не помещается в поле (' + MAX_REASON + ' симв.)');
@@ -6800,6 +6834,7 @@ window.hideTimerK = () => {
         var A = app();
         kind = kind || 'reasons';
         if (pickerIdx !== null || !A || typeof A.addDialogInQueue !== 'function') return false;
+        fw = dialogIdOf(m) === FW_ID;
         try {
             var params, rows;
             if (kind === 'info') {
@@ -6809,12 +6844,12 @@ window.hideTimerK = () => {
                          JSON.stringify(multi ? 'Выбрано пунктов: ' + codes.length : (rr ? clean(rr.text) : '')) + ',' + JSON.stringify(INFO_BTN) + ',\"\",0,0]';   // 0 = text, одна кнопка
                 rows = infoRows(codes).join('<n>');
             } else {
-                params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(SUBTITLE ? SUBTITLE_OFF : '') + ',' +
+                params = '[' + PICKER_ID + ',4,' + JSON.stringify(TITLE) + ',' + JSON.stringify(fw ? FW_SUB_OFF : (SUBTITLE ? SUBTITLE_OFF : '')) + ',' +
                          JSON.stringify(BTN_PICK) + ',' + JSON.stringify(BTN_CLOSE) + ',0,0]';   // 4 = list_title (шапка + колонки)
-                var rowsArr = [HEADS.map(clean).join('<t>')];
-                REASONS.forEach(function (r) {
+                var rowsArr = [(fw ? FW_HEADS : HEADS).map(clean).join('<t>')];
+                list().forEach(function (r) {
                     var term = r.term ? (TERM_COLOR ? '{' + TERM_COLOR + '}' : '') + clean(r.term) : '';
-                    rowsArr.push([clean(r.code), clean(r.text), term].join('<t>'));
+                    rowsArr.push((fw ? [r.code, r.text] : [clean(r.code), clean(r.text), term]).join('<t>'));
                 });
                 rows = rowsArr.join('<n>');
             }
@@ -6874,7 +6909,7 @@ window.hideTimerK = () => {
         if (!A || !Array.isArray(A.dialogsQueue)) return;
         var m = findMain();                                        // шаг 1: ник и причина
         var m2 = m === null ? findStep2() : null;                  // шаг 2: срок
-        if (m !== null) { var sid = dialogIdOf(m); if (sid !== null && !isNaN(sid)) step1Id = sid; }
+        if (m !== null) { var sid = dialogIdOf(m); if (sid !== null && !isNaN(sid) && sid !== FW_ID) step1Id = sid; }
         if (pickerIdx !== null) {
             if (!queueHas(pickerIdx)) {                            // очередь очистили (clearAllDialogs) — сброс
                 pickerIdx = null; mainIdx = null; restoreSlice();
@@ -6942,6 +6977,11 @@ window.hideTimerK = () => {
                         setTimeout(function () { ignoreClose = null; }, 0);
                         return;                                        // серверу ответ окна причин не нужен
                     }
+                    if (parseInt(arguments[2], 10) === FW_ID) {        // /fwarn: серверу этот ID не шлём
+                        if (pickerIdx !== null) closePicker(false);
+                        if (parseInt(arguments[3], 10) === 1) submitFwarn(arguments[5]);
+                        return;
+                    }
                     if (step1Id !== null && parseInt(arguments[2], 10) === step1Id && parseInt(arguments[3], 10) === 1) noteStep1(arguments[5]);
                     if (pickerIdx !== null) closePicker(false);        // ответил основной диалог — боковое окно больше не нужно
                 }
@@ -6990,6 +7030,23 @@ window.hideTimerK = () => {
         };
     }
 
+    // ── /fwarn: открыть диалог и отправить команду ───────────────────────────
+    function openFwarn(error) {
+        if (findFwarn() !== null) return;
+        var body = (error ? '{FF6347}' + error + '<n><n>' : '') + FW_BODY;
+        window.addDialogInQueue('[' + FW_ID + ',1,' + JSON.stringify(FW_TITLE) + ',"",' +
+            JSON.stringify(FW_BTN_OK) + ',' + JSON.stringify(FW_BTN_NO) + ',0,0]', body, 0);
+    }
+    function submitFwarn(text) {
+        var m = /^\s*([^\s,]+)[\s,]+([\s\S]*\S)\s*$/.exec(String(text == null ? '' : text));   // ник/ID + причина
+        if (!m) { setTimeout(function () { openFwarn('Нужно указать и игрока, и причину!'); }, 200); return; }
+        var cmd = '/fwarn ' + m[1] + ' ' + m[2].slice(0, FW_MAX);
+        setTimeout(function () {
+            if (typeof window.sendChatInput === 'function') window.sendChatInput(cmd);
+            else window.engine.trigger('SendChatInput', cmd);
+        }, 100);
+    }
+
     // ── API и команда /hint ───────────────────────────────────────────────────
     function show() {
         var m = findMain(), kind = 'reasons';
@@ -7026,6 +7083,10 @@ window.hideTimerK = () => {
         eng.trigger = function (name) {
             if (name === 'SendChatInput') {
                 var msg = ((arguments[1]) || '').trim();
+                if (/^\/fwarn$/i.test(msg)) {                     // только без аргументов; «/fwarn 15 причина» идёт на сервер
+                    setTimeout(openFwarn, 150);                   // пауза, чтобы Enter из чата не нажал «Выдать»
+                    return;
+                }
                 if (/^\/hint(\s|$)/i.test(msg)) {
                     var arg = msg.slice(5).trim();
                     if (/^(off|hide|close)$/i.test(arg)) window.fsinReasons.hide();
