@@ -125,10 +125,10 @@ computed:{
                 lines:["• Право на молчание","• Право на получение адвокатской помощи","• Право на обжалование действий сотрудника"],
                 options:[opt("Требует адвоката",this.goSelectLocation),opt("Отказался от адвоката",this.refuseLawyer)]};
             case "select_location": return{subtitle:"Куда требуется адвокат?",cancel:"Назад",
-                lines:["Вызов уйдёт в /d с указанием места и времени (МСК)."],
+                lines:["Вызов уйдёт в /n с указанием места и времени (МСК)."],
                 options:[opt("МВД",this.requestLawyerMvd,"Отдел внутренних дел"),opt("ФСИН",this.requestLawyerFsin,"СИЗО / исправительное учреждение")]};
             case "awaiting_accept": return{subtitle:"Ожидание принятия вызова — 5 минут",cancel:"Закрыть",timer:true,
-                lines:["Вызов отправлен в /d",place],
+                lines:["Вызов отправлен в /n",place],
                 options:[opt("Адвокат принял вызов",this.lawyerAccepted),opt("Адвокат не принял",this.lawyerNotAccepted),reset]};
             case "awaiting_arrival": return{subtitle:"Ожидание приезда адвоката — 10 минут",cancel:"Закрыть",timer:true,
                 lines:[place,"После прибытия положено 10 минут беседы."],
@@ -195,7 +195,7 @@ methods:{
     // ── Серверное время (МСК) ─────────────────────────────────────────────
     // Тот же механизм, что в Docs (компонент DateTime): функция `c` из
     // timeZone.js конвертирует Date в московское время. Сервер Радмира
-    // живёт по МСК, поэтому время вызова в /d совпадает с таймером в
+    // живёт по МСК, поэтому время вызова в /n совпадает с таймером в
     // документах независимо от часового пояса на ПК игрока.
     _getTime(){
         let msk=null;
@@ -339,7 +339,7 @@ methods:{
         this.callTime=this._getTime();  // серверное время (МСК)
         // Тег отправителя — [МВД]; место вызова подставляется из выбора.
         // Если для ФСИН нужен свой тег, поправьте только эту строку:
-        const msg=`/d [МВД]-[Пра-во] Требуется адвокат в ${this.location}. Время вызова ${this.callTime}`;
+        const msg=`/n [МВД]-[Пра-во] Требуется адвокат в ${this.location}. Время вызова ${this.callTime}`;
         if(typeof window.sendChatInput==="function")window.sendChatInput(msg);
         else if(typeof window.sendChatMessage==="function")window.sendChatMessage(msg);
         this.startTimer(300,"accept");
