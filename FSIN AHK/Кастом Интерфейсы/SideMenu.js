@@ -1,43 +1,4 @@
 import{o as openBlock,c as createElementBlock,a as createElementVNode,n as normalizeClass,F as Fragment,i as renderList,t as toDisplayString,b as createVNode,r as resolveComponent,h as createBlock,w as withCtx,_ as _export_sfc}from"./index.js";
-import{M as Modal,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
-import{C as ContaineredButton}from"./ContaineredButton.js";
-
-// ─── CSS игры для Modal ─────────────────────────────────────────────────────
-// Игра грузит стили диалога только вместе со своими интерфейсами. SideMenu —
-// кастомный, поэтому подключаем их сами. Без Modal.css карточка не позиционируется
-// и выводится голым текстом в левом верхнем углу.
-const GAME_CSS=["DialogTitle.css","Button.css","ButtonContainer.css","Close.css","GraffitiPattern.css","Modal.css"];
-
-function gameAssetUrl(file){
-    // Папку assets берём по уже подключённым index.js / index.css / ahk.js
-    const tags=document.querySelectorAll("script[src],link[href]");
-    for(let i=0;i<tags.length;i++){
-        const attr=tags[i].getAttribute("src")||tags[i].getAttribute("href")||"";
-        if(/(^|\/)assets\/(index\.(js|css)|ahk\.js)(\?|$)/.test(attr)){
-            return new URL(file,new URL(attr,document.baseURI)).href;
-        }
-    }
-    return new URL("assets/"+file,document.baseURI).href;
-}
-
-function loadGameCss(){
-    return Promise.all(GAME_CSS.map(file=>new Promise(resolve=>{
-        try{
-            const href=gameAssetUrl(file);
-            const links=document.getElementsByTagName("link");
-            for(let i=0;i<links.length;i++){
-                if(links[i].href===href){ resolve(); return; }
-            }
-            const link=document.createElement("link");
-            link.rel="stylesheet";
-            link.href=href;
-            link.onload=resolve;
-            link.onerror=()=>{ console.warn("[SideMenu] css не загрузился:",href); resolve(); };
-            document.head.appendChild(link);
-            setTimeout(resolve,1000);   // если клиент не присылает onload
-        }catch(e){ console.warn("[SideMenu] css:",file,e); resolve(); }
-    })));
-}
 
 // ─── Вспомогательные функции ────────────────────────────────────────────────
 
@@ -181,53 +142,68 @@ async function sendLectureMessages(messages){
     }
 }
 
+// ─── Компоненты оригинального диалога ───────────────────────────────────────
+// Берём Dialog и DialogActions прямо из игрового Window.js: та же рамка,
+// заголовок, строки и кнопки, что у серверных диалогов. CSS грузит сама игра
+// вместе с Window, поэтому пути к файлам и data-v-атрибуты вручную не нужны.
+let ui=null;
+
+async function loadDialogUi(){
+    let comp=window.App.$.type.components.Window;
+    if(comp.__asyncLoader)comp=await comp.__asyncLoader();
+    const list=comp.components&&comp.components.WindowList;
+    const parts=list&&list.components;
+    if(!parts||!parts.Dialog||!parts.DialogActions)return null;
+    return{Dialog:parts.Dialog,DialogActions:parts.DialogActions,scope:list.__scopeId};
+}
+
 // ─── Render ─────────────────────────────────────────────────────────────────
-//
-// Рамку, заголовок и фон рисует игровой Modal. Пункты меню оформлены своими
-// классами в SideMenu.css: стили списков Window.css в игре привязаны к
-// data-v-атрибутам и на чужую разметку не действуют.
-//
-//   type:      MODAL_TYPES.NO_OVERLAY   — без тёмной подложки на весь экран
-//   colorType: MODAL_COLOR_TYPES.ORANGE — оранжевый акцент
 
 function render(ctx,_cache,$props,$setup,$data,$options){
-    const _component_Modal=resolveComponent("Modal");
-    const _component_ControlsContaineredButton=resolveComponent("ControlsContaineredButton");
-    // title: в подменю — его заголовок, иначе prop.title ("Меню")
-    return openBlock(),createBlock(_component_Modal,{
-        class:"side-menu",
-        isOpened:$data.panelIsOpened,
-        colorType:$data.MODAL_COLOR_TYPES.ORANGE,
-        type:$data.MODAL_TYPES.NO_OVERLAY,
-        title:$data.subMenuItems ? $data.subMenuTitle : $props.title
-    },{
-        default:withCtx(()=>[
-            // visibleItems: в главном меню = menuItems, в подменю = subMenuItems.
-            // Класс "selected" — та же логика подсветки стрелками, что в Window.js.
-            (openBlock(!0),createElementBlock(Fragment,null,renderList($options.visibleItems,(item,index)=>(
-                openBlock(),createElementBlock("div",{
-                    key:item.id,
-                    class:normalizeClass(["side-menu__item",{selected:$data.selected===index}]),
-                    onClick:$event=>$options.select(item)
-                },[
-                    createElementVNode("div",{class:"side-menu__label"},toDisplayString(item.title),1)
-                ],10,["onClick"])
-            )),128)),
-            createElementVNode("div",{class:"side-menu__hints"},[
-                // ESC: в подменю — «Назад» (goBack), в главном меню — «Закрыть меню» (close)
-                createVNode(_component_ControlsContaineredButton,{
-                    containerText:$data.subMenuItems ? "Назад" : "Закрыть меню",
-                    keyCode:$data.KEY_CODE_ESC,
-                    text:"ESC",
-                    isPreview:!0,
-                    clickable:!1
-                },null,8,["containerText","keyCode"]),
-                createVNode(_component_ControlsContaineredButton,{containerText:"×2 — скрыть/показать меню",keyCode:$data.KEY_CODE_ALT,text:"ALT",isPreview:!0,clickable:!1},null,8,["keyCode"]),
-                createVNode(_component_ControlsContaineredButton,{containerText:"курсор вкл/выкл",keyCode:$data.KEY_CODE_ALT,text:"ALT",isPreview:!0,clickable:!1},null,8,["keyCode"])
-            ])
-        ]),
-        _:1
-    },8,["isOpened","colorType","type","title"]);
+    // attrs(...) добавляет data-v-атрибут Window.js — без него стили строк не действуют
+    const attrs=extra=>ui?Object.assign({[ui.scope]:""},extra):extra;
+
+    return openBlock(),createElementBlock("div",{
+        // "modal side-menu", "modal__title", "modal-container-wrapper" нужны
+        // модулю перетаскивания (fsin.js / pravo.js)
+        class:normalizeClass(["modal side-menu side-dialog",{"side-dialog_hidden":!$data.panelIsOpened}])
+    },[
+        $data.uiReady?(openBlock(),createBlock(ui.Dialog,{
+            key:0,
+            class:"list-window side-dialog__card modal-container-wrapper",
+            title:'<span class="modal__title">'+($data.subMenuItems?$data.subMenuTitle:$props.title)+'</span>',
+            titleIsHtml:!0
+        },{
+            default:withCtx(()=>[
+                createElementVNode("div",attrs({class:"window__subtitle"}),"ALT — курсор, двойной ALT — скрыть меню"),
+                createElementVNode("div",attrs({class:"window-table"}),[
+                    createElementVNode("div",attrs({class:"window-table__items"}),[
+                        (openBlock(!0),createElementBlock(Fragment,null,renderList($options.visibleItems,(item,index)=>(
+                            openBlock(),createElementBlock("div",attrs({
+                                key:item.id,
+                                class:normalizeClass(["window-table__item",{"window-table__item_selected":$data.selected===index}]),
+                                onClick:$event=>$options.select(item)
+                            }),[
+                                createElementVNode("div",attrs({class:"window-table__col"}),toDisplayString(item.title),1)
+                            ],10,["onClick"])
+                        )),128))
+                    ])
+                ])
+            ]),
+            // confirmKey/cancelKey пустые: Enter и ESC обрабатывает само меню
+            actions:withCtx(()=>[
+                createVNode(ui.DialogActions,{
+                    confirmText:"Выбрать",
+                    cancelText:$data.subMenuItems?"Назад":"Закрыть",
+                    confirmKey:"",
+                    cancelKey:"",
+                    onConfirm:$options.confirm,
+                    onCancel:$options.cancel
+                },null,8,["confirmText","cancelText","onConfirm","onCancel"])
+            ]),
+            _:2
+        },1032,["title"])):(openBlock(),createElementBlock("span",{key:1}))
+    ],2);
 }
 
 // ─── Component options ───────────────────────────────────────────────────────
@@ -240,18 +216,13 @@ const SideMenuOptions={
         // заголовка не было вовсе; теперь он есть "бесплатно" вместе с Modal.
         title:{type:String,default:"Меню"}
     },
-    components:{
-        Modal,
-        ControlsContaineredButton:ContaineredButton
-    },
     data(){
         return{
             KEY_CODE_ESC:window.KEY_CODE_ESC,
             KEY_CODE_ENTER:window.KEY_CODE_ENTER,
             KEY_CODE_ALT:18,          // ALT
-            MODAL_TYPES,
-            MODAL_COLOR_TYPES,
             panelIsOpened:false,
+            uiReady:false,      // компоненты диалога загружены
             // подсветка стрелками — тот же принцип, что в Window.js:TableWindow
             selected:0,
             // подменю: null = главное меню, Array = список пунктов подменю
@@ -296,10 +267,15 @@ const SideMenuOptions={
     },
     mounted(){
         window.setCursorStatus("SideMenu",true);
-        // Показываем карточку только когда стили на месте
-        loadGameCss().then(()=>{
-            if(!this.isClosing)this.panelIsOpened=true;
-        });
+        loadDialogUi()
+            .catch(e=>{ console.warn("[SideMenu] диалог игры не загрузился:",e&&e.message||e); return null; })
+            .then(loaded=>{
+                if(this.isClosing)return;
+                if(!loaded){ console.error("[SideMenu] в игре нет компонентов диалога"); this.close(); return; }
+                ui=loaded; this.uiReady=true;
+                // кадр на отрисовку, чтобы сработала анимация выезда
+                setTimeout(()=>{ if(!this.isClosing)this.panelIsOpened=true; },30);
+            });
     },
     watch:{
         // Пока панель SideMenu видна — прячем значок рулетки в Hud (см. Hud.css:
@@ -388,6 +364,15 @@ const SideMenuOptions={
                     window.setCursorStatus("SideMenu",true);
                 }
             }
+        },
+
+        // ── Кнопки диалога ───────────────────────────────────────────────────
+        confirm(){
+            const item=this.visibleItems[this.selected];
+            if(item)this.select(item);
+        },
+        cancel(){
+            if(this.subMenuItems)this.goBack(); else this.close();
         },
 
         // ── Выбор пункта меню ────────────────────────────────────────────────

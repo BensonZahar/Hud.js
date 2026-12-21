@@ -1,37 +1,12 @@
-/* Фон, рамку и заголовок рисует игровой <Modal> (см. SideMenu.js).
-   Здесь — положение панели, анимация и пункты меню. */
+/* ── Диалог игры, прижатый к правому краю ──────────────────────────────
+   Рамку, заголовок, строки и кнопки оформляет CSS самой игры (Window.js).
+   Здесь только положение на экране и выезд. */
+.side-dialog{position:fixed;left:0;top:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:flex-end;pointer-events:none;z-index:11;transform-origin:100% 50%;transition:opacity .25s ease,visibility .25s}
+.side-dialog_hidden{opacity:0;visibility:hidden}
+.side-dialog_hidden .side-dialog__card{transform:translateX(42vh)}
+.side-dialog__card{--wd-margin:2.22vh;--wd-font-size:1.67vh;width:40vh;margin-right:1.48vh;pointer-events:auto;transition:transform .25s ease}
+.side-dialog__card .window-table{width:100%}
+@media (platform:mobile){.side-dialog__card{width:55.56vh;--wd-font-size:2.04vh}}
 
-/* Modal ставит карточку по центру — прижимаем к правому краю */
-.modal.side-menu{justify-content:flex-end!important}
-.side-menu .modal-container-wrapper{margin-right:1.48vh}
-
-.side-menu .modal-container{min-width:40vh}
-@media (platform:mobile){.side-menu .modal-container{min-width:50vh}}
-
-/* Выезд справа вместо стандартного scale+fade */
-.side-menu .modal-scale-enter-from,
-.side-menu .modal-scale-leave-to{
-    opacity:0!important;
-    transform:translateX(100%)!important
-}
-.side-menu .modal-scale-enter-active,
-.side-menu .modal-scale-leave-active{
-    transition:opacity .25s ease,transform .25s ease!important
-}
-
-/* Пункты меню — вид как у строк списка в диалогах игры (Window.css) */
-.side-menu__item{align-items:center;background-color:#eeeee60d;border:0.09vh solid #eeeee61a;border-radius:0.93vh;box-shadow:0 0.09vh 0.09vh 0 #00000052;color:#eeeee6;cursor:pointer;display:flex;font-family:"Hassle Open Sans",var(--fallback-font);font-size:1.48vh;font-weight:600;height:4.26vh;margin-top:0.74vh;padding:0 1.48vh;text-shadow:0 0.09vh 0.09vh #0c0a0699,0 0.09vh 0.74vh #0c0a0666}
-.side-menu__item:hover{background-color:#eeeee633;border-color:#0000}
-.side-menu__item.selected{background-color:#3e3322;border-color:#ffb110;box-shadow:0 0 0 0.09vh #ffb11066}
-.side-menu__item.selected:hover{background-color:#544120}
-/* первый пункт — с отступом от заголовка */
-.side-menu__item:first-of-type{margin-top:2.22vh}
-@media (platform:mobile){.side-menu__item{border-radius:1.11vh;border-width:0.19vh;font-size:2.04vh;height:5.56vh;margin-top:1.48vh}}
-
-.side-menu__hints{border-top:0.19vh solid #ffffff1a;display:flex;flex-direction:column;margin-top:2.22vh;padding-top:1.48vh}
-.side-menu__hints .controls-button__container{margin-bottom:0.93vh}
-.side-menu__hints .controls-button__container:last-child{margin-bottom:0}
-
-/* Пока открыта панель — прячем виджет рулетки. Без data-v-атрибута:
-   он меняется при обновлениях игры. */
+/* Пока открыта панель — прячем виджет рулетки (без data-v: он меняется) */
 body.side-menu-opened .roulette-notifications{display:none!important}
