@@ -2,6 +2,43 @@ import{o as openBlock,c as createElementBlock,a as createElementVNode,n as norma
 import{M as Modal,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
 import{C as ContaineredButton}from"./ContaineredButton.js";
 
+// ─── CSS игры для Modal ─────────────────────────────────────────────────────
+// Игра грузит стили диалога только вместе со своими интерфейсами. SideMenu —
+// кастомный, поэтому подключаем их сами. Без Modal.css карточка не позиционируется
+// и выводится голым текстом в левом верхнем углу.
+const GAME_CSS=["DialogTitle.css","Button.css","ButtonContainer.css","Close.css","GraffitiPattern.css","Modal.css"];
+
+function gameAssetUrl(file){
+    // Папку assets берём по уже подключённым index.js / index.css / ahk.js
+    const tags=document.querySelectorAll("script[src],link[href]");
+    for(let i=0;i<tags.length;i++){
+        const attr=tags[i].getAttribute("src")||tags[i].getAttribute("href")||"";
+        if(/(^|\/)assets\/(index\.(js|css)|ahk\.js)(\?|$)/.test(attr)){
+            return new URL(file,new URL(attr,document.baseURI)).href;
+        }
+    }
+    return new URL("assets/"+file,document.baseURI).href;
+}
+
+function loadGameCss(){
+    return Promise.all(GAME_CSS.map(file=>new Promise(resolve=>{
+        try{
+            const href=gameAssetUrl(file);
+            const links=document.getElementsByTagName("link");
+            for(let i=0;i<links.length;i++){
+                if(links[i].href===href){ resolve(); return; }
+            }
+            const link=document.createElement("link");
+            link.rel="stylesheet";
+            link.href=href;
+            link.onload=resolve;
+            link.onerror=()=>{ console.warn("[SideMenu] css не загрузился:",href); resolve(); };
+            document.head.appendChild(link);
+            setTimeout(resolve,1000);   // если клиент не присылает onload
+        }catch(e){ console.warn("[SideMenu] css:",file,e); resolve(); }
+    })));
+}
+
 // ─── Вспомогательные функции ────────────────────────────────────────────────
 
 function sleep(ms){
@@ -146,40 +183,19 @@ async function sendLectureMessages(messages){
 
 // ─── Render ─────────────────────────────────────────────────────────────────
 //
-// Раньше SideMenu рисовал свою собственную "карточку" (фон/рамка/скругление/
-// свечение/паттерн), значения которых были вручную скопированы из Modal.css.
-// Теперь вместо копий — сам компонент Modal (см. Window.js: TextWindow и
-// прочие варианты окна делают ровно то же самое). За счёт этого заголовок,
-// акцентная рамка/цвет и graffiti-паттерн гарантированно один-в-один с
-// диалогами Window/Modal, а не "похожи на глаз". Разметка пункта меню — те же
-// классы .window-table__item/.window-table__col, что рисуют списки в Window.js
-// (см. Window.css), и стили теперь реально общие, а не скопированные: чанк
-// Window.css добавлен в зависимости интерфейса "SideMenu" в реестре index.js
-// (раньше он подгружался только вместе с интерфейсом "Window" и мог просто
-// отсутствовать в браузере, если игрок открывал одно только меню).
+// Рамку, заголовок и фон рисует игровой Modal. Пункты меню оформлены своими
+// классами в SideMenu.css: стили списков Window.css в игре привязаны к
+// data-v-атрибутам и на чужую разметку не действуют.
 //
 //   type:      MODAL_TYPES.NO_OVERLAY   — без тёмной подложки на весь экран
-//              (SideMenu — это постоянная HUD-панель, а не блокирующий диалог)
-//   colorType: MODAL_COLOR_TYPES.ORANGE — тот же акцент f9b701, что и раньше
+//   colorType: MODAL_COLOR_TYPES.ORANGE — оранжевый акцент
 
 function render(ctx,_cache,$props,$setup,$data,$options){
     const _component_Modal=resolveComponent("Modal");
     const _component_ControlsContaineredButton=resolveComponent("ControlsContaineredButton");
-    // class:"window side-menu" — класс "window" отдаёт CSS-переменные
-    // --wd-margin/--wd-font-size (см. Window.css: ".window{--wd-margin:...;
-    // --wd-font-size:...}"), которые использует .window-table__col ниже.
-    // Раньше это не работало не из-за самого класса, а потому что Window.css
-    // вообще не подгружался в браузер, когда открывали только SideMenu —
-    // это отдельный чанк, и до сих пор он был в зависимостях только у
-    // интерфейса "Window" в реестре index.js. Теперь "./Window.css" добавлен
-    // и в зависимости интерфейса "SideMenu" (см. index.js, объект интерфейсов,
-    // запись SideMenu:f(()=>d(()=>import("./SideMenu.js"),[...,"./Window.css"]...))),
-    // так что чанк гарантированно грузится вместе с этой панелью, и класс
-    // "window" здесь снова осмыслен.
-    // title: когда открыто подменю (subMenuItems) — показываем его заголовок,
-    // иначе — стандартный prop.title ("Меню")
+    // title: в подменю — его заголовок, иначе prop.title ("Меню")
     return openBlock(),createBlock(_component_Modal,{
-        class:"window side-menu",
+        class:"side-menu",
         isOpened:$data.panelIsOpened,
         colorType:$data.MODAL_COLOR_TYPES.ORANGE,
         type:$data.MODAL_TYPES.NO_OVERLAY,
@@ -191,10 +207,10 @@ function render(ctx,_cache,$props,$setup,$data,$options){
             (openBlock(!0),createElementBlock(Fragment,null,renderList($options.visibleItems,(item,index)=>(
                 openBlock(),createElementBlock("div",{
                     key:item.id,
-                    class:normalizeClass(["window-table__item",{selected:$data.selected===index}]),
+                    class:normalizeClass(["side-menu__item",{selected:$data.selected===index}]),
                     onClick:$event=>$options.select(item)
                 },[
-                    createElementVNode("div",{class:"window-table__col"},toDisplayString(item.title),1)
+                    createElementVNode("div",{class:"side-menu__label"},toDisplayString(item.title),1)
                 ],10,["onClick"])
             )),128)),
             createElementVNode("div",{class:"side-menu__hints"},[
@@ -272,14 +288,18 @@ const SideMenuOptions={
     unmounted(){
         document.removeEventListener("keyup",this.onKeyUp);
         document.removeEventListener("keydown",this.onArrowKeyDown);
+        this.isClosing=true;
         clearTimeout(this.altPressTimer);
         // подстраховка: если компонент размонтировался пока панель считалась открытой —
         // не оставляем значок рулетки скрытым навсегда
         document.body.classList.remove("side-menu-opened");
     },
     mounted(){
-        this.panelIsOpened=true;
         window.setCursorStatus("SideMenu",true);
+        // Показываем карточку только когда стили на месте
+        loadGameCss().then(()=>{
+            if(!this.isClosing)this.panelIsOpened=true;
+        });
     },
     watch:{
         // Пока панель SideMenu видна — прячем значок рулетки в Hud (см. Hud.css:
@@ -432,6 +452,7 @@ const SideMenuOptions={
         // ── Закрытие интерфейса ───────────────────────────────────────────────
 
         close(){
+            this.isClosing=true;
             this.panelIsOpened=false;
             this.subMenuItems=null;
             this.subMenuTitle='';
