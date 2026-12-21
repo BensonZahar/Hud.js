@@ -1,12 +1,14 @@
 /* ── Диалог игры, прижатый к правому краю ──────────────────────────────
    Рамку, заголовок, строки и кнопки оформляет CSS самой игры (Window.js).
    Здесь только положение на экране и выезд. */
-.side-dialog{position:fixed;left:0;top:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:flex-end;pointer-events:none;z-index:11;transform-origin:100% 50%;transition:opacity .25s ease,visibility .25s}
-.side-dialog_hidden{opacity:0;visibility:hidden}
-.side-dialog_hidden .side-dialog__card{transform:translateX(42vh)}
-.side-dialog__card{--wd-margin:2.22vh;--wd-font-size:1.67vh;width:40vh;margin-right:1.48vh;pointer-events:auto;transition:transform .25s ease}
+.side-dialog{position:fixed;left:0;top:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:flex-end;pointer-events:none;z-index:11;transform-origin:100% 50%;}
+.side-dialog_hidden .side-dialog__card{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(42vh)}
+.side-dialog__card{--wd-margin:2.22vh;--wd-font-size:1.67vh;width:40vh;margin-right:1.48vh;pointer-events:auto;transition:transform .25s ease,opacity .25s ease,visibility .25s}
 .side-dialog__card .window-table{width:100%}
 @media (platform:mobile){.side-dialog__card{width:55.56vh;--wd-font-size:2.04vh}}
+
+/* Кнопка «Выключить строй» справа от строки чата */
+.side-stop{position:absolute;pointer-events:auto;transform:translateY(-50%)}
 
 /* Пока открыта панель — прячем виджет рулетки (без data-v: он меняется) */
 body.side-menu-opened .roulette-notifications{display:none!important}

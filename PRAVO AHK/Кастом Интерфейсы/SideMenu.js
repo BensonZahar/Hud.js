@@ -6,18 +6,52 @@ function sleep(ms){
     return new Promise(r=>setTimeout(r,ms));
 }
 
-/** Набирает text в строку ввода чата посимвольно, имитируя человека */
-async function typeTextInChat(text){
-    const hud=window.interface("Hud");
-    if(!hud||!hud.$refs||!hud.$refs.chat)return;
+// ─── Отмена лекции / набора ─────────────────────────────────────────────────
+// У каждой серии свой номер. Кнопка «Выключить строй», новый выбор или закрытие
+// меню меняют runId — старая серия видит это после ближайшей паузы и выходит.
+let runId=0;
+let activeId=0;      // номер серии, которая сейчас идёт (0 — ничего)
+let insertedText=""; // что серия оставила в строке ввода
 
-    const chat=hud.$refs.chat;
+function getChat(){
+    try{
+        const hud=window.interface("Hud");
+        return hud&&hud.$refs&&hud.$refs.chat||null;
+    }catch(e){ return null; }
+}
+
+function isRunning(){ return activeId!==0&&activeId===runId; }
+
+function stopSequence(){
+    runId++;
+    const chat=getChat();
+    if(chat&&insertedText&&chat.inputText&&insertedText.indexOf(chat.inputText)===0)chat.inputText="";
+    insertedText="";
+}
+
+// Ждём, пока игрок отправит строку (Enter) или закроет чат. Максимум 5 минут.
+function waitForChatClose(chat,id){
+    return new Promise(resolve=>{
+        const started=Date.now();
+        const timer=setInterval(()=>{
+            if(!chat.isOpen||id!==runId||Date.now()-started>5*60*1000){ clearInterval(timer); resolve(); }
+        },100);
+    });
+}
+
+/** Набирает text в строку ввода чата посимвольно, имитируя человека */
+async function typeTextInChat(text,id){
+    const chat=getChat();
+    if(!chat)return;
+
     chat.open();           // открываем чат
     await sleep(200);      // ждём анимацию открытия
+    if(id!==runId)return;
 
     chat.inputText="";
     for(let i=0;i<text.length;i++){
-        chat.inputText=text.substring(0,i+1);
+        if(id!==runId)return;
+        chat.inputText=insertedText=text.substring(0,i+1);
 
         // Vue обновляет el.value через очередь микрозадач ($nextTick).
         // Если читать el.value сразу — там ещё прошлый символ (off-by-one).
@@ -33,6 +67,7 @@ async function typeTextInChat(text){
         const delay=55+Math.random()*90+(text[i]===" "?90:0);
         await sleep(delay);
     }
+    await waitForChatClose(chat,id);
 }
 
 /**
@@ -60,30 +95,12 @@ function sendSequentialMessages(messages, index = 0){
  *   6. ждём пока ИГРОК сам нажмёт Enter
  *   7. повторяем для следующей строки
  */
-async function sendLectureMessages(messages){
+async function sendLectureMessages(messages,id){
     // Случайное число в диапазоне [min, max] мс
     function rand(min,max){ return min+Math.random()*(max-min); }
 
-    function getChat(){
-        try{
-            const hud=window.interface("Hud");
-            return hud&&hud.$refs&&hud.$refs.chat||null;
-        }catch(e){ return null; }
-    }
-
-    // Ждём закрытия чата — значит игрок нажал Enter (или ESC).
-    // Максимум 5 минут — подстраховка от вечного зависания.
-    function waitForChatClose(chat){
-        return new Promise(resolve=>{
-            if(!chat.isOpen){ resolve(); return; }
-            const id=setInterval(()=>{
-                if(!chat.isOpen){ clearInterval(id); resolve(); }
-            },100);
-            setTimeout(()=>{ clearInterval(id); resolve(); },5*60*1000);
-        });
-    }
-
     for(let i=0;i<messages.length;i++){
+        if(id!==runId)return;
         const text=messages[i];
 
         // ── Шаг 1: встаём на паузу ────────────────────────────────────────
@@ -95,11 +112,13 @@ async function sendLectureMessages(messages){
 
         // ── Шаг 3: закрываем паузу — возвращаемся в игру ─────────────────
         try{ window.closePauseMenu(); }catch(e){}
+        if(id!==runId)return;
 
         // ── Шаг 4: пауза после возврата — анимация + реакция игрока ──────
         // 600–1800 мс: анимация закрытия меню, потом человек ориентируется
         // в игре и тянется к клавише T (или Enter) чтобы открыть чат
         await sleep(rand(600,1800));
+        if(id!==runId)return;
 
         // ── Шаг 5: открываем чат ─────────────────────────────────────────
         const chat=getChat();
@@ -116,9 +135,10 @@ async function sendLectureMessages(messages){
         // ── Шаг 6: небольшая пауза после открытия чата ───────────────────
         // 150–400 мс — человек чуть притормозил перед вставкой (Ctrl+V)
         await sleep(rand(150,400));
+        if(id!==runId)return;
 
         // ── Шаг 7: вставляем текст мгновенно (имитация Ctrl+V) ───────────
-        chat.inputText=text;
+        chat.inputText=insertedText=text;
         await new Promise(r=>{ try{ chat.$nextTick(r); }catch(e){ r(); } });
 
         // Курсор в конец поля, прокрутка к правому краю
@@ -131,7 +151,8 @@ async function sendLectureMessages(messages){
         }catch(e){}
 
         // ── Шаг 8: ждём пока ИГРОК сам нажмёт Enter ─────────────────────
-        await waitForChatClose(chat);
+        await waitForChatClose(chat,id);
+        if(id!==runId)return;
 
         // ── Шаг 9: пауза после отправки перед следующей итерацией ────────
         // 800–2500 мс — человек снова идёт «копировать» следующую строку,
@@ -202,7 +223,15 @@ function render(ctx,_cache,$props,$setup,$data,$options){
                 },null,8,["confirmText","cancelText","onConfirm","onCancel"])
             ]),
             _:2
-        },1032,["title"])):(openBlock(),createElementBlock("span",{key:1}))
+        },1032,["title"])):(openBlock(),createElementBlock("span",{key:1})),
+        $data.uiReady&&$data.stopPos?(openBlock(),createElementBlock("div",{key:2,class:"side-stop",style:$data.stopPos},[
+            createVNode(ui.DialogActions,{
+                confirmText:"Выключить строй",
+                confirmKey:"",
+                cancelKey:"",
+                onConfirm:$options.stopAll
+            },null,8,["onConfirm"])
+        ],4)):(openBlock(),createElementBlock("span",{key:3}))
     ],2);
 }
 
@@ -223,6 +252,7 @@ const SideMenuOptions={
             KEY_CODE_ALT:18,          // ALT
             panelIsOpened:false,
             uiReady:false,      // компоненты диалога загружены
+            stopPos:null,       // где рисовать «Выключить строй» (null — чат закрыт)
             // подсветка стрелками — тот же принцип, что в Window.js:TableWindow
             selected:0,
             // подменю: null = главное меню, Array = список пунктов подменю
@@ -261,12 +291,15 @@ const SideMenuOptions={
         document.removeEventListener("keydown",this.onArrowKeyDown);
         this.isClosing=true;
         clearTimeout(this.altPressTimer);
+        clearInterval(this.chatTimer);
+        stopSequence();   // меню закрыто любым способом — строй выключен
         // подстраховка: если компонент размонтировался пока панель считалась открытой —
         // не оставляем значок рулетки скрытым навсегда
         document.body.classList.remove("side-menu-opened");
     },
     mounted(){
         window.setCursorStatus("SideMenu",true);
+        this.chatTimer=setInterval(this.syncStopButton,150);
         loadDialogUi()
             .catch(e=>{ console.warn("[SideMenu] диалог игры не загрузился:",e&&e.message||e); return null; })
             .then(loaded=>{
@@ -291,6 +324,8 @@ const SideMenuOptions={
 
         onKeyUp(e){
             if(e.keyCode===this.KEY_CODE_ESC){
+                // Пока идёт лекция и панель скрыта, ESC только закрывает чат/паузу
+                if(!this.panelIsOpened&&isRunning())return;
                 // В подменю: ESC = назад в главное меню (как в Window/Modal).
                 // В главном меню: ESC = полностью закрыть интерфейс.
                 if(this.subMenuItems){ this.goBack(); } else { this.close(); }
@@ -366,6 +401,27 @@ const SideMenuOptions={
             }
         },
 
+        // ── Кнопка «Выключить строй» у открытого чата ────────────────────────
+        syncStopButton(){
+            const chat=getChat();
+            const row=chat&&chat.isOpen&&!this.isClosing&&
+                (document.querySelector(".radmir-chat-input__input")||document.querySelector(".chat-input"));
+            if(!row){ this.stopPos=null; return; }
+            // корень меню игра масштабирует (--interface-scale), поэтому пересчитываем
+            const r=row.getBoundingClientRect(), root=this.$el.getBoundingClientRect();
+            const k=(root.width/this.$el.offsetWidth)||1;
+            const left=Math.round((r.right-root.left)/k+window.innerHeight*0.011)+"px";
+            const top=Math.round((r.top+r.height/2-root.top)/k)+"px";
+            if(!this.stopPos||this.stopPos.left!==left||this.stopPos.top!==top)this.stopPos={left,top};
+        },
+        stopAll(){
+            stopSequence();
+            const chat=getChat();
+            if(chat){ chat.inputText=""; chat.close(); }
+            this.stopPos=null;
+            this.close();
+        },
+
         // ── Кнопки диалога ───────────────────────────────────────────────────
         confirm(){
             const item=this.visibleItems[this.selected];
@@ -422,15 +478,19 @@ const SideMenuOptions={
             this.subMenuItems=null;
             this.subMenuTitle='';
 
+            stopSequence();              // прежняя серия, если ещё идёт
+            const id=activeId=runId;
+            const done=()=>{ if(activeId===id){ activeId=0; insertedText=""; } };
+
             if(messages&&messages.length){
                 // Case 2: массив /s-сообщений (лекция) → имитируем копипасту:
                 // случайная пауза, мгновенная вставка, отправка, и так по кругу.
                 // Первая итерация не ждёт полную паузу сразу — даём 300 мс на
                 // закрытие панели, а потом sendLectureMessages начинает свой цикл.
-                setTimeout(()=>{ sendLectureMessages(messages); },300);
+                setTimeout(()=>{ if(id===runId)sendLectureMessages(messages,id).then(done,done); },300);
             } else {
                 // Case 3: одно сообщение → набираем посимвольно в поле чата
-                setTimeout(()=>{ typeTextInChat(message); },300);
+                setTimeout(()=>{ if(id===runId)typeTextInChat(message,id).then(done,done); },300);
             }
         },
 
