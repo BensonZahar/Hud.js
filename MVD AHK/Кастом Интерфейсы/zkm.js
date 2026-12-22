@@ -143,25 +143,27 @@ function renderSearch(tabKey,$data){
 function render(_ctx,_cache,$props,$setup,$data,$options){
 	const currentTabKey=$options.visibleTabs[$data.currentTab]?.key;
 	// Режим «только законы»: вместо одинокой вкладки — своя шапка окна
-	const lawsOnly=currentTabKey==="laws"&&$options.visibleTabs.length===1;
+	const single=$options.visibleTabs.length===1;
+	const headSearch=single||currentTabKey==="laws";
+	const subtitle={laws:"Законы",wanted:"Выдача розыска",fines:"Выдача штрафа"}[currentTabKey]||"";
 	return createVNode(ModalComponent,{
-		class:normalizeClass(["zkm window",{"zkm_laws":currentTabKey==="laws"}]),
+		class:normalizeClass(["zkm window",{"zkm_laws":currentTabKey==="laws","zkm_big":single||currentTabKey==="laws"}]),
 		isOpened:$data.zkmIsOpened,
 		colorType:MODAL_COLOR_TYPES.ORANGE,
 		type:MODAL_TYPES.NO_OVERLAY,
 		titleIsHtml:true,
-		title:lawsOnly?"":$options.titleHtml
+		title:single?"":$options.titleHtml
 	},{
 		default:withCtx(()=>[
 			// ─── Подзаголовок: табы + кнопки ─────────────────────────────
 			createBaseVNode("div",{class:"zkm__subheader"},[
-				lawsOnly?(openBlock(),createElementBlock("div",{key:"brand",class:"zkm-brand"},[
+				single?(openBlock(),createElementBlock("div",{key:"brand",class:"zkm-brand"},[
 					createBaseVNode("div",{class:"zkm-brand__title"},[
 						createBaseVNode("div",{class:"zkm-brand__name"},"KONST"),
 						createBaseVNode("div",{class:"zkm-brand__accent"},"AHK"),
 						createBaseVNode("div",{class:"zkm-brand__version"},toDisplayString($data.version),1)
 					]),
-					createBaseVNode("div",{class:"zkm-brand__subtitle"},"Законы")
+					createBaseVNode("div",{class:"zkm-brand__subtitle"},toDisplayString(subtitle),1)
 				])):(openBlock(),createElementBlock("div",{key:"tabs",class:"laws-helper__tabs"},[
 					(openBlock(true),createElementBlock(Fragment,null,renderList($options.visibleTabs,(tab,i)=>(
 						openBlock(),createElementBlock("div",{
@@ -172,7 +174,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					)),128))
 				])),
 				createBaseVNode("div",{class:"zkm__header-actions"},[
-					currentTabKey==="laws"?renderSearch(currentTabKey,$data):createCommentVNode("",true),
+					headSearch?renderSearch(currentTabKey,$data):createCommentVNode("",true),
 					createBaseVNode("div",{
 						class:"laws-helper__icon-btn laws-helper__close-btn",
 						onClick:$options.close
@@ -180,7 +182,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 				])
 			]),
 			// ─── Строка поиска (на табе ЗАКОНЫ она справа в шапке) ───────
-			currentTabKey!=="laws"?renderSearch(currentTabKey,$data):createCommentVNode("",true),
+			!headSearch?renderSearch(currentTabKey,$data):createCommentVNode("",true),
 			// Фильтр по документу — только для таба ЗАКОНЫ. Отдельным блоком под поиском, две строки без переноса
 			// (flex-wrap и прокрутка вбок в игре работают ненадёжно).
 			currentTabKey==="laws"
@@ -321,8 +323,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 												class:normalizeClass(["laws-helper__article-type","laws-helper__article-type_"+art.type.toLowerCase()])
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
-												createBaseVNode("div",{class:"laws-helper__article-title"},toDisplayString(art.title),1),
-												art.note?(openBlock(),createElementBlock("div",{key:"note",class:"laws-helper__article-note"},"Примечание: "+toDisplayString(art.note),1)):createCommentVNode("",true)
+												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
+												art.note?(openBlock(),hlNode("laws-helper__article-note",/^примечание/i.test(art.note)?art.note:"Примечание: "+art.note,searchTerms($data.search))):createCommentVNode("",true)
 											]),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.term),1)
 										],10,["onClick"])
@@ -418,8 +420,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 												class:normalizeClass(["laws-helper__article-type","laws-helper__article-type_"+art.type.toLowerCase()])
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
-												createBaseVNode("div",{class:"laws-helper__article-title"},toDisplayString(art.title),1),
-												art.note?(openBlock(),createElementBlock("div",{key:"note",class:"laws-helper__article-note"},toDisplayString(art.note),1)):createCommentVNode("",true)
+												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
+												art.note?(openBlock(),hlNode("laws-helper__article-note",art.note,searchTerms($data.search))):createCommentVNode("",true)
 											]),
 											art.revoke?(openBlock(),createElementBlock("div",{key:"revoke-badge",class:"laws-helper__article-revoke-badge"},"ВУ")):createCommentVNode("",true),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1)
