@@ -1804,6 +1804,103 @@ window._pravoSrvWhy = _pravoSrvWhy;
 window._pravoVerifyTarget = _pravoVerifyTarget;
 window._pravoGiveByIndex = _pravoGiveByIndex;
 window._pravoIdCheckOnChat = _pravoIdCheckOnChat;
+
+// ▼▼▼ [TEST] ID ИЗ СПИСКА ИГРОКОВ — НАЧАЛО (чтобы убрать: удалить всё до «КОНЕЦ») ▼▼▼
+// Перехватывает _pravoLookupIdByNick (ник → ID) и _pravoVerifyTarget (ID → ник):
+// сначала берёт ответ из списка игроков движка (без команд в чат), а если список не
+// ответил или игрока в нём нет — вызывает прежнюю проверку через /id.
+// Выключить без удаления: window.PRAVO_ID_FROM_LIST = false
+(function () {
+    if (typeof window.PRAVO_ID_FROM_LIST !== 'boolean') window.PRAVO_ID_FROM_LIST = true;
+    var WAIT_MS = 1200;    // сколько ждать список до перехода на /id
+    var FRESH_MS = 1500;   // столько полученный список считается свежим
+    var cache = null, waiters = [], timer = null, busy = false;
+
+    function toArray(v) {
+        if (!v) return [];
+        if (Array.isArray(v)) return v;
+        return Array.from({ length: Number(v.length || v.count) || 0 }, function (_, i) { return v[i]; });
+    }
+    function finish(list) {
+        clearTimeout(timer); timer = null;
+        try {   // выключаем обновление списка, только если его сейчас никто не смотрит
+            if (window.setPlayersListActive && !window.getInterfaceStatus('PlayersOnline') && !window.getInterfaceStatus('MainMenu'))
+                window.setPlayersListActive(false);
+        } catch (e) {}
+        var w = waiters; waiters = [];
+        w.forEach(function (cb) { try { cb(list); } catch (e) { console.warn('[PRAVO][LIST]', e); } });
+    }
+    function receive(data) {
+        if (!data) return;
+        try {
+            if (typeof data === 'string') data = JSON.parse(data);
+            var list = toArray(data.players).slice();
+            if (data.local) list.push(data.local);
+            if (!list.length) return;
+            cache = { list: list, at: Date.now() };
+            if (timer) finish(list);
+        } catch (e) { console.warn('[PRAVO][LIST] разбор списка:', e); }
+    }
+    // cb(массив игроков | null). Один запрос на всех ждущих, без интервалов и повторов.
+    function getList(cb) {
+        if (cache && Date.now() - cache.at < FRESH_MS) return cb(cache.list);
+        waiters.push(cb);
+        if (timer) return;
+        timer = setTimeout(function () { finish(null); }, WAIT_MS);
+        try {
+            if (window.setPlayersListActive) window.setPlayersListActive(true);
+            window.updatePlayerList();
+        } catch (e) { finish(null); }
+    }
+
+    // Ответ движка приходит одним из двух путей — слушаем оба
+    var prevOnList = window.onUpdatePlayersList;
+    window.onUpdatePlayersList = function (e) {
+        receive(e);
+        if (typeof prevOnList === 'function') return prevOnList.apply(this, arguments);
+    };
+    window.__pravoListRefSink = function () { receive(window.playersListRef); };
+    try {
+        if (!window.__pravoListRefHooked && window.engine && window.engine.on) {
+            window.__pravoListRefHooked = true;
+            window.engine.on('PlayersListUpdated', function () { window.__pravoListRefSink(); });
+        }
+    } catch (e) {}
+
+    var oldLookup = _pravoLookupIdByNick;
+    _pravoLookupIdByNick = function (nick, cb) {
+        var want = _pravoNormNick(nick || '');
+        if (window.PRAVO_ID_FROM_LIST === false || !want) return oldLookup(nick, cb);
+        if (busy) return cb({ ok: false, reason: 'busy' });
+        busy = true;
+        getList(function (list) {
+            busy = false;
+            var p = list && list.find(function (x) { return x && _pravoSameNick(x.name, want); });
+            if (!p) { _pravoTr('СПИСОК', 'ник ' + want, list ? 'не найден → /id' : 'нет ответа → /id'); return oldLookup(nick, cb); }
+            _pravoTr('СПИСОК', 'ник ' + want, '→ ID ' + p.id);
+            cb({ ok: true, id: String(p.id), name: String(p.name) });
+        });
+    };
+
+    var oldVerify = _pravoVerifyTarget;
+    _pravoVerifyTarget = function (id, nick, cb) {
+        if (window.PRAVO_ID_FROM_LIST === false || window.PRAVO_ID_CHECK === false) return oldVerify(id, nick, cb);
+        if (busy) return cb({ ok: false, reason: 'busy' });
+        busy = true;
+        var tid = String(id).trim();
+        getList(function (list) {
+            busy = false;
+            var p = list && list.find(function (x) { return x && String(x.id) === tid; });
+            if (!p) { _pravoTr('СПИСОК', 'ID ' + tid, list ? 'не найден → /id' : 'нет ответа → /id'); return oldVerify(id, nick, cb); }
+            var name = String(p.name);
+            var ok = !nick || _pravoSameNick(name, nick);
+            _pravoTr('СПИСОК', 'ID ' + tid, name, ok ? 'совпало' : 'ДРУГОЙ ИГРОК');
+            cb(ok ? { ok: true, name: name } : { ok: false, reason: 'mismatch', name: name });
+        });
+    };
+    window._pravoVerifyTarget = _pravoVerifyTarget;
+})();
+// ▲▲▲ [TEST] ID ИЗ СПИСКА ИГРОКОВ — КОНЕЦ ▲▲▲
 // ── END ПРОВЕРКА НИК ↔ ID ЧЕРЕЗ /id ───────────────────────────────────────
 
 // Хоткей открытия меню МВД — настраивается установщиком через MENU_KEY (по умолчанию Alt+0)
