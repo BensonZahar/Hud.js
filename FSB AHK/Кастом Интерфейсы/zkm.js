@@ -106,10 +106,11 @@ function hlNode(cls,str,terms){
 		const end=m.index+m[0].length;
 		words.push({parts,join:!!(hit[end]&&hit[end-1])});
 	}
-	return openBlock(),createElementBlock("div",{key:"hl",class:[cls,"zkm-hl-text"]},words.map((w,i)=>
-		createBaseVNode("div",{key:i,class:["zkm-hl-word",{"zkm-hl-word_join":w.join}]},w.parts.map((p,j)=>
-			createBaseVNode("div",{key:j,class:p.on?"zkm-hl":"zkm-nohl"},toDisplayString(p.s),1)
-		))
+	return openBlock(),createElementBlock("div",{key:"hl",class:normalizeClass([cls,"zkm-hl-text"])},words.map((w,i)=>
+		createBaseVNode("div",{key:i,class:normalizeClass(["zkm-hl-word",{"zkm-hl-word_join":w.join}])},[
+			...w.parts.map((p,j)=>createBaseVNode("div",{key:j,class:p.on?"zkm-hl":"zkm-nohl"},toDisplayString(p.s),1)),
+			w.join?createBaseVNode("div",{key:"sp",class:"zkm-hl zkm-hl-space"}):createCommentVNode("",true)
+		])
 	),-2);
 }
 
@@ -156,7 +157,11 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 			// ─── Подзаголовок: табы + кнопки ─────────────────────────────
 			createBaseVNode("div",{class:"zkm__subheader"},[
 				lawsOnly?(openBlock(),createElementBlock("div",{key:"brand",class:"zkm-brand"},[
-					createBaseVNode("div",{class:"zkm-brand__title",innerHTML:$options.titleHtml},null,8,["innerHTML"]),
+					createBaseVNode("div",{class:"zkm-brand__title"},[
+						createBaseVNode("div",{class:"zkm-brand__name"},"KONST"),
+						createBaseVNode("div",{class:"zkm-brand__accent"},"AHK"),
+						createBaseVNode("div",{class:"zkm-brand__version"},toDisplayString($data.version),1)
+					]),
 					createBaseVNode("div",{class:"zkm-brand__subtitle"},"Законы")
 				])):(openBlock(),createElementBlock("div",{key:"tabs",class:"laws-helper__tabs"},[
 					(openBlock(true),createElementBlock(Fragment,null,renderList($options.visibleTabs,(tab,i)=>(

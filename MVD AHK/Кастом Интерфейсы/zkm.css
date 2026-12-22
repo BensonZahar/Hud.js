@@ -624,4 +624,8 @@
 .zkm .zkm-hl-text{display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start}
 .zkm .zkm-hl-word{display:flex;flex-direction:row;flex-shrink:0;padding-right:0.45vh}
 .zkm .zkm-hl{background:#ffb110;color:#0c0a06;border-radius:0.19vh;text-shadow:none}
-.zkm .zkm-hl-word_join{background:linear-gradient(90deg,#0000 calc(100% - 0.45vh),#ffb110 calc(100% - 0.45vh))}
+.zkm .zkm-hl-word_join{padding-right:0}
+.zkm .zkm-hl-space{width:0.45vh;border-radius:0}
+.zkm .zkm-brand__title{display:flex;flex-direction:row;align-items:flex-end}
+.zkm .zkm-brand__accent{color:#f9b701;margin-left:0.65vh}
+.zkm .zkm-brand__version{color:#eeeee699;font-size:1.2vh;font-style:normal;font-weight:400;margin-left:0.74vh;text-transform:none}
