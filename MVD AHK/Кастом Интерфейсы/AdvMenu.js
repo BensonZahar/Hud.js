@@ -2,7 +2,7 @@ import{o as openBlock,c as createElementBlock}from"./index.js";
 // Вызов адвоката только на родных интерфейсах игры:
 // окна — обычные серверные диалоги (addDialogInQueue), таймер — своя HUD-карточка в стиле этих окон.
 const DLG=7710;
-const CHAT="/n"; // ТЕСТ: потом вернуть "/d"
+const CHAT="/d";
 
 const STAGES={
     accept:{title:"Ожидание ответа",timer:"Принятие вызова",sec:300,yes:"Адвокат принял вызов",no:"Адвокат не принял",next:"arrival",

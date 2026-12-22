@@ -1,24 +1,21 @@
 /* ══════════════════════════════════════════════════════════════════
-   zkm.css — Laws Helper, переработан под Modal/Window дизайн-систему
+   zkmМВД.css — Laws Helper МВД, переработан под Modal/Window дизайн-систему
    Репозиторий: BensonZahar/Hud.js
 
    Фон, рамка, скругление, свечение и граффити-паттерн теперь рисует
-   сам <Modal colorType="ORANGE"> (см. zkm.js — корневой элемент).
-   Здесь — только то, что специфично для zkm:
+   сам <Modal colorType="ORANGE"> (см. zkmМВД.js — корневой элемент).
+   Здесь — только то, что специфично для zkm МВД:
      · overrides размера и лэйаута Modal-карточки
      · строка заголовка (zkm__subheader: табы + кнопки)
-     · строка поиска
-     · тело с инлайн-статьями законов
+     · строка поиска + фильтры
+     · тело: ЗАКОНЫ (инлайн), РОЗЫСК, ШТРАФЫ, БИНДЕР
 
    Файл подключает загрузчик ("zkm (загрузчик).js") через fetch и
-   вставку <style id="zkm-style-remote"> — встроенные стили в zkm.js
+   вставку <style id="zkm-style-remote"> — встроенные стили в zkmМВД.js
    больше не создаются.
    ══════════════════════════════════════════════════════════════════ */
 
 /* ══ Backdrop: не блокируем клики по игровому HUD ══════════════ */
-/* .modal занимает весь экран (position:fixed;100vw;100vh). В NO_OVERLAY
-   оверлей скрыт, но сам .modal всё равно перехватывает pointer-events.
-   Ставим none на него и auto только на карточку (уже есть в Modal.css). */
 .zkm.modal{pointer-events:none}
 
 /* ══ Размер карточки ════════════════════════════════════════════ */
@@ -26,8 +23,6 @@
 @media (platform:mobile){.zkm .modal-container-wrapper{width:80vw;height:55vh}}
 
 /* ══ Лэйаут карточки: flex-колонка ════════════════════════════ */
-/* modal-container имеет padding:2.22vh из Modal.css (scoped),
-   убираем его — zkm сам управляет отступами в каждой зоне. */
 .zkm .modal-container{
     display:flex!important;
     flex-direction:column!important;
@@ -35,8 +30,6 @@
     overflow:hidden;
     padding:0!important
 }
-/* modal__content в Modal.css — только position:relative;z-index:1.
-   Превращаем в flex-колонку чтобы body забирал оставшееся место. */
 .zkm .modal__content{
     display:flex!important;
     flex-direction:column!important;
@@ -45,10 +38,8 @@
 }
 
 /* ══ Заголовок (рендерит Modal по пропу titleHtml) ════════════ */
-/* Курсор grab — тащим карточку за заголовок. */
 .zkm .modal__title{cursor:grab;flex-shrink:0;padding:1.11vh 1.67vh 0.93vh}
 .zkm .modal__title:active{cursor:grabbing}
-/* Версия — <span class="laws-helper__title-version"> внутри titleHtml */
 .laws-helper__title-version{
     color:#f4f1e166;
     font-family:"Open Sans",var(--fallback-font);
@@ -77,11 +68,9 @@
 }
 
 /* ══ Карточка во время перетаскивания ══════════════════════════ */
-/* Класс добавляется в JS на .modal-container-wrapper */
 .laws-helper_dragging{cursor:grabbing!important}
 
 /* ══ Скрытие меню зажатием Alt (hold 500ms) ═══════════════════ */
-/* Класс добавляется на this.$el — корневой .modal.zkm */
 .zkm.laws-helper_hidden{display:none!important}
 
 /* ══ Табы ══════════════════════════════════════════════════════ */
@@ -103,7 +92,7 @@
 @media (platform:pc){.laws-helper__tab:hover{color:#f4f1e1cc}}
 .laws-helper__tab_active{border-bottom:0.19vh solid #f9b701;color:#f9b701}
 
-/* ══ Кнопки-иконки ══════════════════════════════════════════════ */
+/* ══ Кнопки-иконки ═════════════════════════════════════════════ */
 .laws-helper__icon-btn{
     align-items:center;
     background:#ffffff0d;
@@ -128,7 +117,7 @@
 .laws-helper__close-btn{font-size:1.48vh;font-weight:700;letter-spacing:0}
 @media (platform:pc){.laws-helper__close-btn:hover{background:#e25544;border-color:#e25544;color:#fff}}
 
-/* ══ Строка поиска ══════════════════════════════════════════════ */
+/* ══ Строка поиска ═════════════════════════════════════════════ */
 .laws-helper__search{
     align-items:center;
     background:#ffffff05;
@@ -162,15 +151,21 @@
 }
 .laws-helper__search input::placeholder{color:#f4f1e166;font-weight:400}
 
-/* ══ Фильтр документов (Все/КоАП/УК/…) справа в строке поиска ═ */
+/* ══ Фильтр документов справа в строке поиска (таб ЗАКОНЫ) ════ */
+/* Фильтры — отдельный блок под поиском, две строки без переноса (прокрутка вбок и flex-wrap в игре ненадёжны) */
 .laws-helper__search-filters{
+    background:#ffffff05;
+    border-bottom:0.19vh solid #f4f1e11a;
     display:flex;
+    flex-direction:column;
     flex-shrink:0;
-    gap:0.37vh;
-    overflow-x:auto;
-    scrollbar-width:none
+    gap:0.56vh;
+    padding:0.74vh 1.67vh;
+    position:relative;
+    z-index:1
 }
-.laws-helper__search-filters::-webkit-scrollbar{display:none}
+.laws-helper__search-filters-row{align-items:flex-start;display:flex;gap:0.37vh}
+.laws-helper__search-filters-row .laws-helper__fine-filter-btn{flex-shrink:0}
 
 .laws-helper__fine-filter-btn{
     background:transparent;
@@ -187,7 +182,7 @@
 @media (platform:pc){.laws-helper__fine-filter-btn:hover{border-color:#f4f1e133;color:#f4f1e1cc}}
 .laws-helper__fine-filter-btn_active{border-color:#f4f1e133;color:#f4f1e1}
 
-/* Цвета активных фильтров по документу */
+/* Цвета активных фильтров по документу (таб ЗАКОНЫ) */
 .laws-helper__law-filter-btn_koap.laws-helper__fine-filter-btn_active{background:rgba(10,153,71,.1);border-color:rgba(10,153,71,.4);color:#0a9947}
 .laws-helper__law-filter-btn_uk.laws-helper__fine-filter-btn_active{background:rgba(226,85,68,.1);border-color:rgba(226,85,68,.4);color:#e25544}
 .laws-helper__law-filter-btn_proc.laws-helper__fine-filter-btn_active{background:rgba(100,149,237,.1);border-color:rgba(100,149,237,.4);color:#6495ed}
@@ -195,6 +190,15 @@
 .laws-helper__law-filter-btn_euss.laws-helper__fine-filter-btn_active{background:rgba(153,50,204,.1);border-color:rgba(153,50,204,.4);color:#9932cc}
 .laws-helper__law-filter-btn_zot.laws-helper__fine-filter-btn_active{background:rgba(217,164,6,.1);border-color:rgba(217,164,6,.4);color:#d9a406}
 .laws-helper__law-filter-btn_euvs.laws-helper__fine-filter-btn_active{background:rgba(43,168,160,.1);border-color:rgba(43,168,160,.4);color:#2ba8a0}
+.laws-helper__law-filter-btn_gostayna.laws-helper__fine-filter-btn_active{background:rgba(231,95,168,.1);border-color:rgba(231,95,168,.4);color:#e75fa8}
+.laws-helper__law-filter-btn_terror.laws-helper__fine-filter-btn_active{background:rgba(123,211,63,.1);border-color:rgba(123,211,63,.4);color:#7bd33f}
+.laws-helper__law-filter-btn_kontrol.laws-helper__fine-filter-btn_active{background:rgba(78,195,247,.1);border-color:rgba(78,195,247,.4);color:#4ec3f7}
+.laws-helper__law-filter-btn_neprik.laws-helper__fine-filter-btn_active{background:rgba(198,167,255,.1);border-color:rgba(198,167,255,.4);color:#c6a7ff}
+.laws-helper__law-filter-btn_ierarhiya.laws-helper__fine-filter-btn_active{background:rgba(212,163,115,.1);border-color:rgba(212,163,115,.4);color:#d4a373}
+
+/* Цвета активных фильтров ДПС/ППС (таб ШТРАФЫ) */
+.laws-helper__fine-filter-btn_dps.laws-helper__fine-filter-btn_active{background:rgba(10,153,71,.1);border-color:rgba(10,153,71,.4);color:#0a9947}
+.laws-helper__fine-filter-btn_pps.laws-helper__fine-filter-btn_active{background:rgba(249,183,1,.1);border-color:rgba(249,183,1,.4);color:#f9b701}
 
 /* ══ Тело ══════════════════════════════════════════════════════ */
 .laws-helper__body{
@@ -311,6 +315,222 @@
 .laws-helper__article-doc-tag_euss{background:rgba(153,50,204,.15);color:#9932cc}
 .laws-helper__article-doc-tag_zot{background:rgba(217,164,6,.15);color:#d9a406}
 .laws-helper__article-doc-tag_euvs{background:rgba(43,168,160,.15);color:#2ba8a0}
+.laws-helper__article-doc-tag_gostayna{background:rgba(231,95,168,.15);color:#e75fa8}
+.laws-helper__article-doc-tag_terror{background:rgba(123,211,63,.15);color:#7bd33f}
+.laws-helper__article-doc-tag_kontrol{background:rgba(78,195,247,.15);color:#4ec3f7}
+.laws-helper__article-doc-tag_neprik{background:rgba(198,167,255,.15);color:#c6a7ff}
+.laws-helper__article-doc-tag_ierarhiya{background:rgba(212,163,115,.15);color:#d4a373}
+
+/* ══ РОЗЫСК / ШТРАФЫ: двухколоночный лэйаут ═══════════════════ */
+.laws-helper__wanted-layout{display:flex;flex:1 1 auto;overflow:hidden;width:100%}
+
+/* Левая колонка — скроллируемый список статей */
+.laws-helper__laws-list{
+    border-right:0.19vh solid #f4f1e11a;
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    overflow-y:scroll
+}
+.laws-helper__laws-list::-webkit-scrollbar{width:1.11vh}
+.laws-helper__laws-list::-webkit-scrollbar-track{background:#ffffff1a;border-radius:0.19vh}
+.laws-helper__laws-list::-webkit-scrollbar-thumb{background:linear-gradient(0deg,#bcbcbd,#fff 75%);border-radius:0.19vh}
+
+/* Строка статьи */
+.laws-helper__article-row{
+    align-items:flex-start;
+    background:#ffffff0d;
+    border:0.19vh solid;
+    border-color:transparent transparent #f4f1e11a;
+    border-radius:0.37vh;
+    box-shadow:inset 0vh 0.93vh 1.48vh 0vh #ffffff0d;
+    cursor:pointer;
+    display:flex;
+    gap:1.11vh;
+    margin:0.37vh 0.74vh;
+    padding:1.11vh;
+    transition:background 0.15s ease
+}
+.laws-helper__article-row:first-child{margin-top:0.74vh}
+@media (platform:pc){.laws-helper__article-row:hover{background:#ffffff14}}
+.laws-helper__article-row_checked{background:#f9b70133;border-color:#f9b701;box-shadow:inset 0vh 0.93vh 1.48vh 0vh #ffffff0d}
+
+/* Чекбокс */
+.laws-helper__article-check{flex-shrink:0;margin-top:0.19vh;padding-top:0.1vh}
+.laws-helper__checkbox{
+    align-items:center;
+    background:transparent;
+    border:0.15vh solid #f4f1e133;
+    border-radius:0.22vh;
+    display:flex;
+    height:1.48vh;
+    justify-content:center;
+    overflow:hidden;
+    transition:all 0.12s ease;
+    width:1.48vh
+}
+.laws-helper__checkbox_checked{background:#f9b701;border-color:#f9b701}
+.laws-helper__checkbox-svg{align-items:center;display:flex;height:100%;justify-content:center;width:100%}
+.laws-helper__checkbox-svg svg{height:0.93vh;width:0.93vh}
+
+/* Метаданные строки статьи */
+.laws-helper__article-num{color:#f4f1e166;flex-shrink:0;font-size:1.3vh;font-weight:600;margin-top:0.09vh;min-width:3.5vh}
+.laws-helper__article-type{border-radius:0.22vh;flex-shrink:0;font-size:1.11vh;font-weight:700;letter-spacing:0.04vh;margin-top:0.15vh;padding:0.19vh 0.56vh}
+.laws-helper__article-type_ук{background:rgba(226,85,68,.13);color:#e25544}
+.laws-helper__article-type_коап{background:rgba(249,183,1,.13);color:#f9b701}
+.laws-helper__article-type_дпс{background:rgba(10,153,71,.13);color:#0a9947}
+.laws-helper__article-type_ппс{background:rgba(249,183,1,.1);color:#f9b701cc}
+.laws-helper__article-info{flex:1 1 auto}
+.laws-helper__article-title{color:#f4f1e1cc;font-size:1.3vh;font-weight:600;line-height:1.4}
+.laws-helper__article-note{color:#f4f1e199;font-size:1.2vh;line-height:1.4;margin-top:0.28vh}
+.laws-helper__article-term{color:#f4f1e166;flex-shrink:0;font-size:1.2vh;font-weight:600;margin-top:0.09vh;white-space:nowrap}
+.laws-helper__article-revoke-badge{background:rgba(226,85,68,.15);border-radius:0.22vh;color:#e25544;flex-shrink:0;font-size:1.02vh;font-weight:700;letter-spacing:0.02vh;margin-top:0.15vh;padding:0.19vh 0.46vh;white-space:nowrap}
+
+/* Фильтр ДПС/ППС внутри левой колонки (таб ШТРАФЫ) */
+.laws-helper__fine-filter{
+    align-items:center;
+    border-bottom:0.19vh solid #f4f1e11a;
+    display:flex;
+    flex-shrink:0;
+    gap:0.46vh;
+    padding:0.74vh 1.11vh
+}
+
+/* ══ Правая панель (ВЫДАЧА РОЗЫСКА / ВЫДАЧА ШТРАФА) ═══════════ */
+.laws-helper__wanted-panel{
+    border-left:0.19vh solid #f4f1e11a;
+    box-sizing:border-box;
+    display:flex;
+    flex-direction:column;
+    flex-shrink:0;
+    overflow:hidden;
+    padding:1.48vh 1.67vh;
+    width:27vh
+}
+.laws-helper__wanted-title{
+    color:#f4f1e1cc;
+    font-family:"Open Sans Condensed","Open Sans",var(--fallback-font);
+    font-size:1.3vh;
+    font-style:italic;
+    font-weight:700;
+    letter-spacing:0.09vh;
+    margin-bottom:0.56vh;
+    text-transform:uppercase
+}
+.laws-helper__wanted-title-line{background:#e25544;border-radius:0.19vh;height:0.19vh;margin-bottom:1.11vh;width:100%}
+.laws-helper__fine-title-line{background:#0a9947!important}
+
+/* Пустое состояние правой панели */
+.laws-helper__wanted-empty{align-items:center;display:flex;flex-direction:column;flex:0 0 auto;gap:0;justify-content:flex-start;padding-top:0.56vh}
+.laws-helper__wanted-star-icon{display:none}
+.laws-helper__wanted-empty-text{display:flex;flex-direction:column;gap:0.19vh;text-align:center}
+.laws-helper__wanted-empty-text span{color:#f4f1e166;font-size:0.93vh;line-height:1.3}
+
+/* Список выбранных статей в правой панели */
+.laws-helper__wanted-selected-list{display:flex;flex:0 1 auto;flex-direction:column;gap:0.37vh;margin-bottom:0.74vh;min-height:0;overflow-y:auto}
+.laws-helper__wanted-selected-list::-webkit-scrollbar{width:0.28vh}
+.laws-helper__wanted-selected-list::-webkit-scrollbar-thumb{background:#f4f1e11a;border-radius:0.19vh}
+.laws-helper__wanted-sel-item{align-items:center;border-bottom:0.09vh solid #f4f1e10d;display:flex;gap:0.56vh;padding:0.37vh 0}
+.laws-helper__wanted-sel-num{color:#f9b701;font-size:1.11vh;font-weight:700}
+.laws-helper__wanted-sel-title{color:#f4f1e1cc;flex:1 1 auto;font-size:1.11vh;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.laws-helper__wanted-sel-term{color:#f4f1e166;font-size:1.11vh;font-weight:600;white-space:nowrap}
+.laws-helper__fine-sel-amount{color:#0a9947;font-size:1.11vh;font-weight:600;white-space:nowrap}
+
+/* Итоговые строки */
+.laws-helper__wanted-stars-row{align-items:baseline;display:flex;flex-shrink:0;gap:0.56vh;justify-content:space-between;margin-top:auto;padding-top:1.11vh}
+.laws-helper__wanted-stars-label{color:#f4f1e166;font-size:1.11vh;font-weight:600;letter-spacing:0.04vh}
+.laws-helper__wanted-stars-value{color:#f9b701;font-size:1.67vh;font-weight:700}
+.laws-helper__wanted-stars-value_capped{color:#e25544}
+.laws-helper__fine-total{color:#0a9947;font-size:1.48vh;font-weight:700}
+
+/* ID нарушителя */
+.laws-helper__wanted-id-label{color:#f4f1e166;flex-shrink:0;font-size:1.11vh;font-weight:700;letter-spacing:0.07vh;margin-bottom:0.56vh;margin-top:1.11vh;text-transform:uppercase}
+.laws-helper__wanted-id-input{
+    -webkit-appearance:none;
+    background:#ffffff0d;
+    border:0.19vh solid #f4f1e11a;
+    border-radius:0.37vh;
+    box-shadow:inset 0vh 0.93vh 1.48vh 0vh #ffffff0d;
+    box-sizing:border-box;
+    color:#f4f1e1;
+    flex-shrink:0;
+    font-family:"Open Sans",Arial,sans-serif;
+    font-size:1.3vh;
+    font-weight:600;
+    outline:none;
+    padding:0.74vh 0.93vh;
+    transition:border-color 0.15s ease;
+    width:100%
+}
+.laws-helper__wanted-id-input::placeholder{color:#f4f1e166;font-weight:400}
+
+/* Кнопки действий */
+.laws-helper__wanted-btns{display:flex;flex-shrink:0;gap:0.56vh;margin-top:0.93vh}
+.laws-helper__wanted-btn{
+    border:0.19vh solid;
+    border-radius:0.37vh;
+    cursor:pointer;
+    flex:1 1 auto;
+    font-family:"Open Sans",Arial,sans-serif;
+    font-size:0.93vh;
+    font-weight:700;
+    letter-spacing:0.01vh;
+    padding:0.74vh 0.19vh;
+    text-align:center;
+    transition:opacity 0.15s ease;
+    white-space:nowrap
+}
+@media (platform:pc){.laws-helper__wanted-btn:hover{opacity:0.8}}
+.laws-helper__wanted-btn_clear{background:#ffffff0d;border-color:#f4f1e11a;color:#f4f1e1cc}
+.laws-helper__wanted-btn_issue{background:rgba(226,85,68,.15);border-color:rgba(226,85,68,.5);color:#e25544}
+@media (platform:pc){.laws-helper__wanted-btn_issue:hover{background:rgba(226,85,68,.25);opacity:1}}
+.laws-helper__fine-btn_issue{
+    background:rgba(10,153,71,.15);
+    border:0.19vh solid rgba(10,153,71,.5);
+    border-radius:0.37vh;
+    color:#0a9947;
+    cursor:pointer;
+    flex:1 1 auto;
+    font-family:"Open Sans",Arial,sans-serif;
+    font-size:0.93vh;
+    font-weight:700;
+    letter-spacing:0.01vh;
+    padding:0.74vh 0.19vh;
+    text-align:center;
+    transition:opacity 0.15s ease;
+    white-space:nowrap
+}
+@media (platform:pc){.laws-helper__fine-btn_issue:hover{background:rgba(10,153,71,.25);opacity:1}}
+
+/* Чекбокс изъятия ВУ */
+.laws-helper__fine-revoke{
+    align-items:center;
+    border-radius:0.19vh;
+    cursor:pointer;
+    display:flex;
+    flex-shrink:0;
+    gap:0.46vh;
+    margin-top:0.19vh;
+    padding:0.19vh 0.37vh;
+    transition:all 0.12s ease
+}
+@media (platform:pc){.laws-helper__fine-revoke:not(.laws-helper__fine-revoke_disabled):hover{border-color:#f4f1e133}}
+.laws-helper__fine-revoke_active{background:rgba(226,85,68,.12);border-color:rgba(226,85,68,.5)}
+.laws-helper__fine-revoke_disabled{cursor:not-allowed;opacity:0.4}
+.laws-helper__fine-revoke .laws-helper__checkbox_checked{background:#e25544;border-color:#e25544}
+.laws-helper__fine-revoke-label{color:#f4f1e1cc;font-size:0.93vh;font-weight:700;letter-spacing:0;text-transform:uppercase;white-space:nowrap}
+.laws-helper__fine-revoke_active .laws-helper__fine-revoke-label{color:#e25544}
+
+/* Текст загрузки/ошибки в левой колонке */
+.laws-helper__reader-empty-text{color:#f4f1e166;font-family:"Open Sans",var(--fallback-font);font-size:1.11vh;font-style:italic;margin:1.85vh;text-align:center}
+
+/* ── Ужатие правой панели ШТРАФЫ (fine-title-line есть только там) ── */
+/* Строка "СУММА ШТРАФА": меньший отступ сверху */
+.laws-helper__fine-title-line ~ .laws-helper__wanted-stars-row{padding-top:0.37vh}
+/* Метка "ID НАРУШИТЕЛЯ": меньшие отступы */
+.laws-helper__fine-title-line ~ .laws-helper__wanted-id-label{margin-top:0.56vh;margin-bottom:0.19vh}
+/* Поле ID: меньший padding сверху/снизу */
+.laws-helper__fine-title-line ~ .laws-helper__wanted-id-input{padding-top:0.46vh;padding-bottom:0.46vh}
 
 /* ══ HASSLE UNREAL FIX: карточка законов строго по центру экрана ═══════
    В Hassle Unreal окно (Modal → DialogSurface) в Gameface уезжало в левый
@@ -340,3 +560,111 @@
         margin:-27.5vh 0 0 -40vw!important
     }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   ЧИТАЕМОСТЬ + ОФОРМЛЕНИЕ КАК НА ФОРУМЕ
+   ══════════════════════════════════════════════════════════════════ */
+
+/* Родной фон Window Modal (свечение, граффити, рамка) остаётся.
+   Текст поднят выше тёмного слоя, иначе он снова станет серым. */
+.zkm.modal .modal-container,
+.zkm.modal .modal__content{position:relative;z-index:2}
+
+/* Таб «Законы» — большое окно */
+.zkm.zkm_big.modal .modal-container-wrapper{width:60vw;height:82vh;margin:-41vh 0 0 -30vw!important}
+@media (platform:mobile){.zkm.zkm_big.modal .modal-container-wrapper{width:92vw;height:88vh;margin:-44vh 0 0 -46vw!important}}
+
+/* Кнопки и подписи в палитре Window, без серого */
+.zkm .laws-helper__tab{color:#eeeee6;font-size:1.57vh}
+.zkm .laws-helper__tab_active{color:#ffb110}
+.zkm .laws-helper__fine-filter-btn{color:#eeeee6;font-size:1.39vh}
+.zkm .laws-helper__search input{font-size:1.67vh}
+.zkm .laws-helper__search input::placeholder{color:#eeeee699}
+
+/* Текст законов */
+.zkm .laws-helper__laws-inline-wrap{padding:1.85vh 2.78vh 2.78vh}
+.zkm .laws-helper__inline-doc-header{justify-content:center;border-bottom-color:#eeeee61a;padding-bottom:1.3vh;margin-bottom:1.85vh}
+.zkm .laws-helper__inline-doc-title{color:#fff;font-size:2.04vh;text-transform:uppercase}
+.zkm .laws-helper__article-doc-tag{font-size:1.3vh}
+.zkm .zkm-law-chapter,
+.zkm .laws-helper__inline-article-head,
+.zkm .laws-helper__inline-article-text{font-family:"Trebuchet MS","Hassle Open Sans","Open Sans",var(--fallback-font)}
+.zkm .zkm-law-chapter{color:#fff;flex-shrink:0;font-size:1.94vh;font-weight:700;text-align:center;margin:0.93vh 0 2.22vh}
+.zkm .laws-helper__inline-article{flex-shrink:0;margin-bottom:1.11vh;padding:1.3vh 1.67vh 0.74vh;background:#eeeee60d;border:0.09vh solid #eeeee61a;border-radius:0.93vh}
+.zkm .laws-helper__inline-article-head{display:flex;flex-direction:row;align-items:flex-start;color:#fff;font-size:1.67vh;font-weight:700;line-height:1.5;margin-bottom:0.56vh}
+.zkm .laws-helper__inline-article-num{color:#ffb110;flex-shrink:0;margin-right:0.65vh}
+.zkm .laws-helper__inline-article-title{flex:1 1 0;min-width:0}
+.zkm .laws-helper__inline-article-text{display:flex;flex-direction:column;color:#eeeee6;font-size:1.57vh;line-height:1.55;white-space:normal}
+.zkm .zkm-law-line{display:flex;flex-direction:row;align-items:flex-start;flex-shrink:0;margin-bottom:0.56vh}
+.zkm .zkm-law-mark{color:#fff;flex-shrink:0;font-weight:700;margin-right:0.74vh}
+.zkm .zkm-law-body{flex:1 1 0;min-width:0}
+.zkm .zkm-law-line_item{padding-left:1.85vh}
+.zkm .zkm-law-line_note .zkm-law-mark{color:#41a85f}
+.zkm .zkm-law-line_penalty{margin-top:0.56vh}
+.zkm .zkm-law-line_penalty .zkm-law-mark{color:#e04b49}
+
+/* Поиск справа в шапке (таб «Законы») */
+.zkm .zkm__header-actions .laws-helper__search{
+    background:#eeeee60d;border:0.09vh solid #eeeee633;border-radius:0.93vh;
+    cursor:text;width:42vh;height:3.7vh;padding:0 1.11vh
+}
+.zkm .zkm__header-actions .laws-helper__search input{flex:1 1 0;min-width:0;width:100%}
+
+/* Шапка таба «Законы»: заголовок и подзаголовок как в Window Modal */
+.zkm.zkm_big .zkm__subheader{padding-top:0.56vh}
+.zkm .zkm-brand{display:flex;flex-direction:column;flex-shrink:0}
+.zkm .zkm-brand__title{
+    color:#eeeee6;font-family:"Hassle Open Sans Condensed","Open Sans Condensed",var(--fallback-font);
+    font-size:2.41vh;font-style:italic;font-weight:700;line-height:1.2;text-transform:uppercase;
+    text-shadow:0 0.09vh 0.74vh #0c0a0666
+}
+.zkm .zkm-brand__subtitle{color:#eeeee6;font-size:1.48vh;font-weight:600;margin-top:0.37vh}
+
+/* Подсветка найденного */
+.zkm .zkm-hl-text{display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start}
+.zkm .zkm-hl-word{display:flex;flex-direction:row;flex-shrink:0;padding-right:0.45vh}
+.zkm .zkm-hl{background:#ffb110;color:#0c0a06;border-radius:0.19vh;text-shadow:none}
+.zkm .zkm-hl-word_join{padding-right:0}
+.zkm .zkm-hl-space{width:0.45vh;border-radius:0}
+.zkm .zkm-brand__title{display:flex;flex-direction:row;align-items:flex-end}
+.zkm .zkm-brand__accent{color:#f9b701;margin-left:0.65vh}
+.zkm .zkm-brand__version{color:#eeeee699;font-size:1.2vh;font-style:normal;font-weight:400;margin-left:0.74vh;text-transform:none}
+
+/* Фильтры документов — один ряд на всю ширину */
+.zkm .laws-helper__search-filters{flex-direction:row;gap:0.37vh}
+.zkm .laws-helper__search-filters-row{flex:8 1 auto}
+.zkm .laws-helper__search-filters-row:last-child{flex:5 1 auto}
+.zkm .laws-helper__search-filters .laws-helper__fine-filter-btn{flex:1 1 auto;text-align:center;justify-content:center;padding:0.56vh 0.46vh}
+
+/* Розыск и штрафы в дизайне «Законов» */
+.zkm .laws-helper__laws-list{border-right-color:#eeeee61a;padding:1.11vh 1.67vh}
+.zkm .laws-helper__article-row{flex-shrink:0;margin:0 0 0.93vh;padding:1.3vh 1.67vh;background:#eeeee60d;border:0.09vh solid #eeeee61a;border-radius:0.93vh;box-shadow:none}
+.zkm .laws-helper__article-row_checked{background:#3e3322;border-color:#ffb110}
+.zkm .laws-helper__checkbox{width:1.85vh;height:1.85vh;border-color:#eeeee699}
+.zkm .laws-helper__checkbox_checked{border-color:#ffb110}
+.zkm .laws-helper__article-num{color:#ffb110;font-size:1.67vh;font-weight:700;min-width:5vh}
+.zkm .laws-helper__article-type{font-size:1.3vh}
+.zkm .laws-helper__article-info{flex:1 1 0;min-width:0}
+.zkm .laws-helper__article-title{color:#fff;font-size:1.67vh;font-weight:700}
+.zkm .laws-helper__article-note{color:#eeeee6;font-size:1.48vh}
+.zkm .laws-helper__article-term{color:#eeeee6;font-size:1.57vh;font-weight:700}
+.zkm .laws-helper__fine-filter{border-bottom:none;padding:1.11vh 1.67vh 0}
+.zkm .laws-helper__fine-filter .laws-helper__fine-filter-btn{flex:1 1 0;text-align:center;justify-content:center;padding:0.56vh}
+.zkm .laws-helper__wanted-panel{width:40vh;border-left-color:#eeeee61a;padding:1.85vh}
+.zkm .laws-helper__wanted-title{color:#fff;font-size:2.04vh}
+.zkm .laws-helper__wanted-empty-text span{color:#eeeee6;font-size:1.48vh}
+.zkm .laws-helper__wanted-selected-list{flex:1 1 0;min-height:0;overflow-y:scroll}
+.zkm .laws-helper__wanted-sel-item{align-items:flex-start;flex-shrink:0;padding:0.93vh 1.11vh;margin-bottom:0.56vh;background:#eeeee60d;border:0.09vh solid #eeeee61a;border-radius:0.74vh}
+.zkm .laws-helper__wanted-sel-num{color:#ffb110;font-size:1.48vh}
+.zkm .laws-helper__wanted-sel-title{color:#eeeee6;font-size:1.48vh;flex:1 1 0;white-space:normal}
+.zkm .laws-helper__wanted-sel-term{color:#eeeee6;font-size:1.48vh}
+.zkm .laws-helper__fine-sel-amount{font-size:1.48vh}
+.zkm .laws-helper__wanted-stars-label{color:#eeeee6;font-size:1.48vh}
+.zkm .laws-helper__wanted-stars-value{font-size:2.22vh}
+.zkm .laws-helper__fine-total{font-size:2.04vh}
+.zkm .laws-helper__wanted-id-label{color:#eeeee6;font-size:1.39vh}
+.zkm .laws-helper__wanted-id-input{flex-shrink:0;font-size:1.85vh;background:#eeeee60d;border:0.09vh solid #eeeee633;border-radius:0.93vh;box-shadow:none}
+.zkm .laws-helper__wanted-btn{font-size:1.48vh;padding:1.11vh;border-radius:0.93vh}
+.zkm .laws-helper__fine-revoke-label{color:#eeeee6;font-size:1.39vh}
+.zkm .laws-helper__body,.zkm .laws-helper__wanted-layout{min-height:0;min-width:0}
+.zkm .laws-helper__laws-list{flex:1 1 0;min-width:0;min-height:0}
