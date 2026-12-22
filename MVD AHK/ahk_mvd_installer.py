@@ -705,7 +705,7 @@ def _find_hwnd(user32, title):
     return found[0] if found else None
 
 
-def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0):
+def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0, shape=None):
     """Размер и центр — по формуле Hassle Launcher (getMainWindowBounds):
     монитор под курсором, центр рабочей области, на больших экранах крупнее."""
     try:
@@ -730,13 +730,17 @@ def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0):
         if launcher_scale:
             size = (mon.right - mon.left + mon.bottom - mon.top) / s
             k = min(max(1.0, size / 3000), (work_w / s - 32) / 944, (work_h / s - 32) / 594)
+        if shape:
+            base_w, base_h = shape['base']
         w, h = int(base_w * k * s), int(base_h * k * s)
         x = work.left + (work_w - w) // 2
         y = work.top + (work_h - h) // 2
         user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
         user32.SetWindowPos(hwnd, None, x, y, w, h, 0x0014)   # NOZORDER | NOACTIVATE
-        if radius:                      # скруглённые углы карточки загрузки
+        if shape:
+            _set_shape(hwnd, shape, w, h)
+        elif radius:                    # скруглённые углы карточки загрузки
             gdi32 = ctypes.WinDLL('gdi32')
             gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
             user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
@@ -837,8 +841,54 @@ def _assets_url():
     return f"{GAME_UI_RAW}/{_quote('Экран установки')}/assets/"
 
 
+# ❄ Новогоднее оформление лежит отдельно: MVD AHK/winter.js. Нет файла — всё как обычно.
+_winter_cache = None
+
+
+def _add_winter(html: str) -> str:
+    global _winter_cache
+    if _winter_cache is None:
+        try:
+            r = requests.get(f"{GITHUB_RAW}/winter.js", timeout=5)
+            r.raise_for_status()
+            _winter_cache = r.content.decode('utf-8')
+        except Exception:
+            _winter_cache = ''
+    if not _winter_cache:
+        return html
+    return html.replace('</body>', '<script>' + _winter_cache + '</script></body>', 1)
+
+
+def _winter_shape(key):
+    # Форма окна под снежные шапки (первая строка winter.js). None — обычное окно.
+    line = (_winter_cache or '').split('\n', 1)[0]
+    if not line.startswith('//SHAPE=') or time.localtime().tm_mon not in (12, 1, 2):
+        return None
+    return json.loads(line[8:])[key]
+
+
+def _set_shape(hwnd, shape, w, h):
+    # Скруглённое окно плюс силуэты шапок, выступающие за верх (как у лаунчера).
+    user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
+    gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+    gdi32.CreatePolygonRgn.restype = ctypes.c_void_p
+    gdi32.CombineRgn.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int]
+    gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+    user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
+    f = w / shape['base'][0]
+    px, top = shape['pad']
+    d = int(2 * shape['r'] * f)
+    rgn = gdi32.CreateRoundRectRgn(int(px * f), int(top * f), w - int(px * f) + 1, h + 1, d, d)
+    for pts in shape['polys']:
+        arr = (wintypes.POINT * len(pts))(*[wintypes.POINT(int(x * f), int(y * f)) for x, y in pts])
+        part = gdi32.CreatePolygonRgn(arr, len(pts), 2)      # WINDING
+        gdi32.CombineRgn(rgn, rgn, part, 2)                  # RGN_OR
+        gdi32.DeleteObject(part)
+    user32.SetWindowRgn(hwnd, rgn, True)
+
+
 def _splash_html():
-    return (_SPLASH_HTML.replace('__ART_JS__', _ART_JS)
+    return _add_winter(_SPLASH_HTML.replace('__ART_JS__', _ART_JS)
             .replace('__ICON__', _SPLASH_LOGO_ICON)
             .replace('__ASSETS__', _assets_url()))
 
@@ -1138,7 +1188,7 @@ def fetch_html(on_progress=None) -> str:
 
     resp = requests.get(f"{GITHUB_RAW}/index.html", timeout=15)
     resp.raise_for_status()
-    html = resp.text
+    html = _add_winter(resp.text)
 
     # Кладём index.html в отдельную temp-папку (а не файл со случайным именем),
     # чтобы рядом с ним лежал index.css и относительная ссылка
@@ -3355,7 +3405,26 @@ class InstallerAPI:
         if self._window: self._window.minimize()
 
     def toggle_fullscreen_app(self):
-        if self._window: self._window.toggle_fullscreen()
+        if not self._window:
+            return
+        shape = getattr(self, '_shape', None)
+        if not shape:
+            self._window.toggle_fullscreen()
+            return
+        self._full = not getattr(self, '_full', False)
+        user32 = ctypes.WinDLL('user32')
+        hwnd = _find_hwnd(user32, 'AHK Installer')
+        if self._full:                       # на весь экран: без поля и без обрезки
+            user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
+            user32.SetWindowRgn(hwnd, None, True)
+        self._window.toggle_fullscreen()
+        self._window.evaluate_js("document.documentElement.classList.toggle('window-maximized', %s)"
+                                 % ('true' if self._full else 'false'))
+        if not self._full:
+            time.sleep(0.2)
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            _set_shape(hwnd, shape, rect.right - rect.left, rect.bottom - rect.top)
 
     def open_url(self, url):
         import webbrowser
@@ -3382,14 +3451,16 @@ def _open_installer(splash, cursor, state):
     )
     api._window = w
     _splash_status(splash, 100, 'Запуск...')
-    _show_centered(w, 'AHK Installer', 944, 594, cursor)
+    api._shape = _winter_shape('main')
+    _show_centered(w, 'AHK Installer', 944, 594, cursor, shape=api._shape)
 
 
 def _boot(splash, hwid, state):
     """Выполняется после запуска GUI: карточка загрузки → проверка доступа → нужное окно."""
     try:
         cursor = _cursor_point()
-        _show_centered(splash, _SPLASH_TITLE, _SPLASH_W, _SPLASH_H, cursor, radius=_SPLASH_RADIUS)
+        _show_centered(splash, _SPLASH_TITLE, _SPLASH_W, _SPLASH_H, cursor, radius=_SPLASH_RADIUS,
+                       shape=_winter_shape('splash'))
         splash.evaluate_js('start()')
         authorized = _check_access(splash, hwid)
         if state['closed']:

@@ -2854,5 +2854,41 @@ addEventListener('resize',fit);fit();})();
   });
 })();
 </script>
+<style>
+/* Панель АХК — дизайн панели серверов Hassle Launcher */
+#ahkPanel{position:relative;z-index:2;flex:0 0 43.8vh;min-width:43.8vh;margin:4vh 0;box-sizing:border-box;border:.2vh solid rgba(238,238,230,.1);border-radius:2vh;background:linear-gradient(186deg,rgba(238,238,230,.05) 50.11%,rgba(238,238,230,.02) 126.7%);backdrop-filter:blur(2vh);-webkit-app-region:no-drag}
+.window:not(:has(#page-insert.active)) #ahkPanel{display:none}
+.ahk-body{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:2vh}
+.ahk-head{color:#fff;font:600 2.9062vh/1.3 'Open Sans',sans-serif}
+.ahk-head span{margin-right:.53vh;background:linear-gradient(168deg,#f9b701 -73.4%,#fda02f 58.52%,#ff9446 126.58%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.ahk-label{margin:2.1vh 0 .8vh;color:#68ce7e;text-shadow:0 0 2.7vh rgba(104,206,126,.6);font:italic 700 2.3vh/2.7vh 'Open Sans Condensed',sans-serif;text-transform:uppercase}
+.ahk-list{flex:1;min-height:0;overflow:auto;margin:0 -.5vh;padding:.5vh}
+#ahkPanel .ahk-card{position:relative;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:2vh;width:100%;height:5.3vh;min-height:0;margin:0 0 1.3vh;padding:0;box-sizing:border-box;border:.2vh solid rgba(238,238,230,.02);border-radius:.7vh;background:rgba(238,238,230,.05);color:#eeeee6;font:700 2vh/2.7vh 'Open Sans',sans-serif;text-transform:uppercase;filter:drop-shadow(0 .2vh .2vh rgba(0,0,0,.32));cursor:pointer;transition:background .25s,border-color .25s}
+#ahkPanel .ahk-card::after{content:'';position:absolute;inset:-.4vh;border:.2vh solid #ffb110;border-radius:1.1vh;opacity:0;pointer-events:none;transition:opacity .25s}
+#ahkPanel .ahk-card:hover{background:rgba(238,238,230,.1)}
+#ahkPanel .ahk-card.active{background:rgba(255,177,16,.2);border-color:rgba(255,177,16,.2)}
+#ahkPanel .ahk-card.active::after{opacity:1}
+.ahk-num{display:flex;align-items:center;justify-content:center;align-self:stretch;flex-shrink:0;width:5.3vh;margin:-.2vh 0 -.2vh -.2vh;border-radius:.7vh 0 0 .7vh;background:rgba(238,238,230,.05);font:800 2.7vh/4vh 'Open Sans Condensed',sans-serif}
+.ahk-foot{padding-top:1.1vh;border-top:.2vh solid rgba(238,238,230,.05);color:rgba(238,238,230,.6);text-decoration:none;font:italic 700 1.7vh/2.7vh 'Open Sans Condensed',sans-serif;text-transform:uppercase}
+</style>
+<script>
+(function(){
+  var win=document.querySelector('.window');
+  var btns=['mvd','fsb','fsin','pravo','gang'].map(function(d){return document.getElementById('dept-'+d);}).filter(Boolean);
+  if(!win||!btns.length)return;
+  var old=btns[0].closest('.dept-selector').parentNode;
+  var panel=document.createElement('aside'); panel.id='ahkPanel';
+  panel.innerHTML='<div class="ahk-body"><div class="ahk-head"><span>AHK</span>Installer</div><div class="ahk-label">АХК фракций</div><div class="ahk-list"></div><a class="ahk-foot" href="#">Канал @ahk_konstt</a></div>';
+  btns.forEach(function(b,i){
+    var icon=b.querySelector('svg'); if(icon)icon.remove();
+    b.insertAdjacentHTML('afterbegin','<span class="ahk-num">'+(i+1)+'</span>');
+    b.classList.add('ahk-card');
+    panel.querySelector('.ahk-list').appendChild(b);
+  });
+  panel.querySelector('.ahk-foot').onclick=function(e){e.preventDefault(); if(window.pywebview&&pywebview.api)pywebview.api.open_url('https://t.me/ahk_konstt');};
+  old.style.display='none';
+  win.insertBefore(panel,win.querySelector('.main'));
+})();
+</script>
 </body>
 </html>
