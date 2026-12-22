@@ -1,9 +1,10 @@
-import{r as resolveComponent,b as createVNode,a as createBaseVNode,F as Fragment,h as renderList,n as normalizeClass,e as createTextVNode,t as toDisplayString,f as createCommentVNode,w as withCtx,T as Transition,_ as _export_sfc}from"./index.js";
+import{r as resolveComponent,o as openBlock,c as createElementBlock,b as createVNode,a as createBaseVNode,F as Fragment,h as renderList,n as normalizeClass,e as createTextVNode,t as toDisplayString,f as createCommentVNode,w as withCtx,T as Transition,_ as _export_sfc}from"./index.js";
 // render написан вручную, без patchFlag у большинства узлов, поэтому блочная
 // оптимизация Vue ломала обновление (insertBefore of null при поиске).
 // Отключаем её: каждое обновление сравнивает всё дерево.
-const openBlock=()=>{};
-const createElementBlock=(type,props,children,flag,dyn)=>createVNode(type,props,children,flag,dyn);
+// Имена свои: openBlock/createElementBlock уже объявляет загрузчик.
+const noBlock=()=>{};
+const plainEl=(type,props,children,flag,dyn)=>createVNode(type,props,children,flag,dyn);
 
 import{M as ModalComponent,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
 
@@ -99,7 +100,7 @@ function hlNode(cls,str,terms){
 	for(const t of terms)for(let i=norm.indexOf(t);i!==-1;i=norm.indexOf(t,i+t.length)){
 		hit.fill(true,i,i+t.length);any=true;
 	}
-	if(!any)return openBlock(),createElementBlock("div",{key:"plain",class:cls},toDisplayString(str),-2);
+	if(!any)return noBlock(),plainEl("div",{key:"plain",class:cls},toDisplayString(str),-2);
 	const words=[];
 	for(const m of str.matchAll(/\S+/g)){
 		const parts=[];
@@ -111,7 +112,7 @@ function hlNode(cls,str,terms){
 		const end=m.index+m[0].length;
 		words.push({parts,join:!!(hit[end]&&hit[end-1])});
 	}
-	return openBlock(),createElementBlock("div",{key:"hl",class:normalizeClass([cls,"zkm-hl-text"])},words.map((w,i)=>
+	return noBlock(),plainEl("div",{key:"hl",class:normalizeClass([cls,"zkm-hl-text"])},words.map((w,i)=>
 		createBaseVNode("div",{key:i,class:normalizeClass(["zkm-hl-word",{"zkm-hl-word_join":w.join}])},[
 			...w.parts.map((p,j)=>createBaseVNode("div",{key:j,class:p.on?"zkm-hl":"zkm-nohl"},toDisplayString(p.s),1)),
 			w.join?createBaseVNode("div",{key:"sp",class:"zkm-hl zkm-hl-space"}):createCommentVNode("",true)
@@ -120,7 +121,7 @@ function hlNode(cls,str,terms){
 }
 
 function renderLawText(text,terms){
-	return createElementBlock("div",{key:"text",class:"laws-helper__inline-article-text"},parseLawLines(text).map((ln,i)=>
+	return plainEl("div",{key:"text",class:"laws-helper__inline-article-text"},parseLawLines(text).map((ln,i)=>
 		createBaseVNode("div",{key:i,class:"zkm-law-line zkm-law-line_"+ln.type},[
 			ln.mark?createBaseVNode("div",{key:"m",class:"zkm-law-mark"},toDisplayString(ln.mark),1):createCommentVNode("",true),
 			ln.text?hlNode("zkm-law-body",ln.text,terms):createCommentVNode("",true)
@@ -135,7 +136,7 @@ function renderLawText(text,terms){
 //  (ЗАКОНЫ / РОЗЫСК / ШТРАФЫ / БИНДЕР).
 // ══════════════════════════════════════════════════════════════════
 function renderSearch(tabKey,$data){
-	return openBlock(),createElementBlock("div",{key:"search",class:"laws-helper__search"},[
+	return noBlock(),plainEl("div",{key:"search",class:"laws-helper__search"},[
 		createBaseVNode("span",{class:"laws-helper__search-icon",innerHTML:SVG_SEARCH}),
 		createBaseVNode("input",{
 			type:"text",
@@ -163,16 +164,16 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 		default:withCtx(()=>[
 			// ─── Подзаголовок: табы + кнопки ─────────────────────────────
 			createBaseVNode("div",{class:"zkm__subheader"},[
-				single?(openBlock(),createElementBlock("div",{key:"brand",class:"zkm-brand"},[
+				single?(noBlock(),plainEl("div",{key:"brand",class:"zkm-brand"},[
 					createBaseVNode("div",{class:"zkm-brand__title"},[
 						createBaseVNode("div",{class:"zkm-brand__name"},"KONST"),
 						createBaseVNode("div",{class:"zkm-brand__accent"},"AHK"),
 						createBaseVNode("div",{class:"zkm-brand__version"},toDisplayString($data.version),1)
 					]),
 					createBaseVNode("div",{class:"zkm-brand__subtitle"},toDisplayString(subtitle),1)
-				])):(openBlock(),createElementBlock("div",{key:"tabs",class:"laws-helper__tabs"},[
-					(openBlock(true),createElementBlock(Fragment,null,renderList($options.visibleTabs,(tab,i)=>(
-						openBlock(),createElementBlock("div",{
+				])):(noBlock(),plainEl("div",{key:"tabs",class:"laws-helper__tabs"},[
+					(noBlock(true),plainEl(Fragment,null,renderList($options.visibleTabs,(tab,i)=>(
+						noBlock(),plainEl("div",{
 							class:normalizeClass(["laws-helper__tab",{"laws-helper__tab_active":i===$data.currentTab}]),
 							key:tab.key,
 							onClick:$event=>$options.selectTab(i)
@@ -192,7 +193,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 			// Фильтр по документу — только для таба ЗАКОНЫ. Отдельным блоком под поиском, две строки без переноса
 			// (flex-wrap и прокрутка вбок в игре работают ненадёжно).
 			currentTabKey==="laws"
-				?(openBlock(),createElementBlock("div",{key:"law-filters",class:"laws-helper__search-filters"},[
+				?(noBlock(),plainEl("div",{key:"law-filters",class:"laws-helper__search-filters"},[
 						createBaseVNode("div",{class:"laws-helper__search-filters-row"},[
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="all"}]),
@@ -255,15 +256,15 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 			createBaseVNode("div",_hoisted_body,[
 				// ─── ТАБ: ЗАКОНЫ ──────────────────────────────────────────
 				currentTabKey==="laws"
-					?(openBlock(),createElementBlock("div",{key:"laws",class:"laws-helper__laws-inline-wrap"},[
+					?(noBlock(),plainEl("div",{key:"laws",class:"laws-helper__laws-inline-wrap"},[
 						$data.lawsLoading
-							?(openBlock(),createElementBlock("div",{key:"loading",class:"laws-helper__inline-empty"},"Загрузка законов..."))
+							?(noBlock(),plainEl("div",{key:"loading",class:"laws-helper__inline-empty"},"Загрузка законов..."))
 							:$data.lawsLoadError
-								?(openBlock(),createElementBlock("div",{key:"error",class:"laws-helper__inline-empty"},"Не удалось загрузить законы. Проверьте соединение."))
+								?(noBlock(),plainEl("div",{key:"error",class:"laws-helper__inline-empty"},"Не удалось загрузить законы. Проверьте соединение."))
 								:$options.filteredLawDocuments.length===0
-									?(openBlock(),createElementBlock("div",{key:"empty",class:"laws-helper__inline-empty"},"Ничего не найдено."))
-									:(openBlock(true),createElementBlock(Fragment,null,renderList($options.filteredLawDocuments,(doc)=>(
-										openBlock(),createElementBlock("div",{key:doc.id,class:"laws-helper__inline-doc"},[
+									?(noBlock(),plainEl("div",{key:"empty",class:"laws-helper__inline-empty"},"Ничего не найдено."))
+									:(noBlock(true),plainEl(Fragment,null,renderList($options.filteredLawDocuments,(doc)=>(
+										noBlock(),plainEl("div",{key:doc.id,class:"laws-helper__inline-doc"},[
 											createBaseVNode("div",{class:"laws-helper__inline-doc-header"},[
 												createBaseVNode("div",{
 													class:normalizeClass(["laws-helper__article-doc-tag","laws-helper__article-doc-tag_"+doc.id])
@@ -284,18 +285,18 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													doc.title
 												),1)
 											]),
-											(openBlock(true),createElementBlock(Fragment,null,renderList(doc.articles,(art,artIndex)=>(
-												openBlock(),createElementBlock("div",{key:art.id,class:"laws-helper__inline-article"},[
+											(noBlock(true),plainEl(Fragment,null,renderList(doc.articles,(art,artIndex)=>(
+												noBlock(),plainEl("div",{key:art.id,class:"laws-helper__inline-article"},[
 													art.chapter&&art.chapter!==doc.articles[artIndex-1]?.chapter
-														?(openBlock(),createElementBlock("div",{key:"chapter",class:"zkm-law-chapter"},toDisplayString(art.chapter),1))
+														?(noBlock(),plainEl("div",{key:"chapter",class:"zkm-law-chapter"},toDisplayString(art.chapter),1))
 														:createCommentVNode("",true),
 													createBaseVNode("div",{class:"laws-helper__inline-article-head"},[
 														createBaseVNode("div",{class:"laws-helper__inline-article-num"},"Статья "+toDisplayString(art.num)+".",1),
 														hlNode("laws-helper__inline-article-title",art.title,searchTerms($data.search))
 													]),
 													art.text
-														?(openBlock(),renderLawText(art.text,searchTerms($data.search)))
-														:(openBlock(),createElementBlock("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
+														?(noBlock(),renderLawText(art.text,searchTerms($data.search)))
+														:(noBlock(),plainEl("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
 												])
 											)),128))
 										])
@@ -303,14 +304,14 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					]))
 				// ─── ТАБ: РОЗЫСК ──────────────────────────────────────────
 				:currentTabKey==="wanted"
-					?(openBlock(),createElementBlock("div",{key:"wanted",class:"laws-helper__wanted-layout"},[
+					?(noBlock(),plainEl("div",{key:"wanted",class:"laws-helper__wanted-layout"},[
 						createBaseVNode("div",{class:"laws-helper__laws-list"},[
 							$data.articlesLoading
-								?(openBlock(),createElementBlock("div",{key:"loading",class:"laws-helper__reader-empty-text"},"Загрузка статей..."))
+								?(noBlock(),plainEl("div",{key:"loading",class:"laws-helper__reader-empty-text"},"Загрузка статей..."))
 								:$data.articlesLoadError
-									?(openBlock(),createElementBlock("div",{key:"error",class:"laws-helper__reader-empty-text"},"Не удалось загрузить статьи. Проверьте соединение."))
-									:(openBlock(true),createElementBlock(Fragment,null,renderList($options.filteredArticles,(art)=>(
-										openBlock(),createElementBlock("div",{
+									?(noBlock(),plainEl("div",{key:"error",class:"laws-helper__reader-empty-text"},"Не удалось загрузить статьи. Проверьте соединение."))
+									:(noBlock(true),plainEl(Fragment,null,renderList($options.filteredArticles,(art)=>(
+										noBlock(),plainEl("div",{
 											key:art.id,
 											class:normalizeClass(["laws-helper__article-row",{"laws-helper__article-row_checked":$data.selectedArticles.includes(art.id)}]),
 											onClick:$event=>$options.toggleArticle(art.id)
@@ -320,7 +321,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													class:normalizeClass(["laws-helper__checkbox",{"laws-helper__checkbox_checked":$data.selectedArticles.includes(art.id)}])
 												},[
 													$data.selectedArticles.includes(art.id)
-														?(openBlock(),createElementBlock("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
+														?(noBlock(),plainEl("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
 														:createCommentVNode("",true)
 												],2)
 											]),
@@ -330,7 +331,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
 												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
-												art.note?(openBlock(),hlNode("laws-helper__article-note",/^примечание/i.test(art.note)?art.note:"Примечание: "+art.note,searchTerms($data.search))):createCommentVNode("",true)
+												art.note?(noBlock(),hlNode("laws-helper__article-note",/^примечание/i.test(art.note)?art.note:"Примечание: "+art.note,searchTerms($data.search))):createCommentVNode("",true)
 											]),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.term),1)
 										],10,["onClick"])
@@ -340,7 +341,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 							createBaseVNode("div",{class:"laws-helper__wanted-title"},"ВЫДАЧА РОЗЫСКА"),
 							createBaseVNode("div",{class:"laws-helper__wanted-title-line"}),
 							$data.selectedArticles.length===0
-								?(openBlock(),createElementBlock("div",{key:"empty",class:"laws-helper__wanted-empty"},[
+								?(noBlock(),plainEl("div",{key:"empty",class:"laws-helper__wanted-empty"},[
 									createBaseVNode("div",{class:"laws-helper__wanted-star-icon",innerHTML:SVG_STAR}),
 									createBaseVNode("div",{class:"laws-helper__wanted-empty-text"},[
 										createBaseVNode("span",null,"Список нарушений пуст."),
@@ -348,9 +349,9 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 										createBaseVNode("span",null,"чтобы добавить в розыск.")
 									])
 								]))
-								:(openBlock(),createElementBlock("div",{key:"list",class:"laws-helper__wanted-selected-list"},[
-									(openBlock(true),createElementBlock(Fragment,null,renderList($options.selectedArticleObjects,(art)=>(
-										openBlock(),createElementBlock("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
+								:(noBlock(),plainEl("div",{key:"list",class:"laws-helper__wanted-selected-list"},[
+									(noBlock(true),plainEl(Fragment,null,renderList($options.selectedArticleObjects,(art)=>(
+										noBlock(),plainEl("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-num"},toDisplayString(art.num),1),
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-title"},toDisplayString(art.title),1),
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-term"},toDisplayString(art.term),1)
@@ -385,7 +386,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					]))
 				// ─── ТАБ: ШТРАФЫ ──────────────────────────────────────────
 				:currentTabKey==="fines"
-					?(openBlock(),createElementBlock("div",{key:"fines",class:"laws-helper__wanted-layout"},[
+					?(noBlock(),plainEl("div",{key:"fines",class:"laws-helper__wanted-layout"},[
 						createBaseVNode("div",{class:"laws-helper__laws-list"},[
 							// Фильтр по типу (ДПС / ППС)
 							createBaseVNode("div",{class:"laws-helper__fine-filter"},[
@@ -403,11 +404,11 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 								},"ППС",10,["onClick"])
 							]),
 							$data.articlesLoading
-								?(openBlock(),createElementBlock("div",{key:"loading",class:"laws-helper__reader-empty-text"},"Загрузка статей..."))
+								?(noBlock(),plainEl("div",{key:"loading",class:"laws-helper__reader-empty-text"},"Загрузка статей..."))
 								:$data.articlesLoadError
-									?(openBlock(),createElementBlock("div",{key:"error",class:"laws-helper__reader-empty-text"},"Не удалось загрузить статьи. Проверьте соединение."))
-									:(openBlock(true),createElementBlock(Fragment,null,renderList($options.filteredKoapArticles,(art)=>(
-										openBlock(),createElementBlock("div",{
+									?(noBlock(),plainEl("div",{key:"error",class:"laws-helper__reader-empty-text"},"Не удалось загрузить статьи. Проверьте соединение."))
+									:(noBlock(true),plainEl(Fragment,null,renderList($options.filteredKoapArticles,(art)=>(
+										noBlock(),plainEl("div",{
 											key:art.id,
 											class:normalizeClass(["laws-helper__article-row",{"laws-helper__article-row_checked":$data.selectedFineArticles.includes(art.id)}]),
 											onClick:$event=>$options.toggleFineArticle(art.id)
@@ -417,7 +418,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													class:normalizeClass(["laws-helper__checkbox",{"laws-helper__checkbox_checked":$data.selectedFineArticles.includes(art.id)}])
 												},[
 													$data.selectedFineArticles.includes(art.id)
-														?(openBlock(),createElementBlock("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
+														?(noBlock(),plainEl("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
 														:createCommentVNode("",true)
 												],2)
 											]),
@@ -427,9 +428,9 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
 												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
-												art.note?(openBlock(),hlNode("laws-helper__article-note",art.note,searchTerms($data.search))):createCommentVNode("",true)
+												art.note?(noBlock(),hlNode("laws-helper__article-note",art.note,searchTerms($data.search))):createCommentVNode("",true)
 											]),
-											art.revoke?(openBlock(),createElementBlock("div",{key:"revoke-badge",class:"laws-helper__article-revoke-badge"},"ВУ")):createCommentVNode("",true),
+											art.revoke?(noBlock(),plainEl("div",{key:"revoke-badge",class:"laws-helper__article-revoke-badge"},"ВУ")):createCommentVNode("",true),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1)
 										],10,["onClick"])
 									)),128))
@@ -439,7 +440,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 							createBaseVNode("div",{class:"laws-helper__wanted-title"},"ВЫДАЧА ШТРАФА"),
 							createBaseVNode("div",{class:"laws-helper__wanted-title-line laws-helper__fine-title-line"}),
 							$data.selectedFineArticles.length===0
-								?(openBlock(),createElementBlock("div",{key:"empty",class:"laws-helper__wanted-empty"},[
+								?(noBlock(),plainEl("div",{key:"empty",class:"laws-helper__wanted-empty"},[
 									createBaseVNode("div",{class:"laws-helper__wanted-star-icon",innerHTML:SVG_RECEIPT}),
 									createBaseVNode("div",{class:"laws-helper__wanted-empty-text"},[
 										createBaseVNode("span",null,"Список нарушений пуст."),
@@ -447,9 +448,9 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 										createBaseVNode("span",null,"чтобы добавить в штраф.")
 									])
 								]))
-								:(openBlock(),createElementBlock("div",{key:"list",class:"laws-helper__wanted-selected-list"},[
-									(openBlock(true),createElementBlock(Fragment,null,renderList($options.selectedFineArticleObjects,(art)=>(
-										openBlock(),createElementBlock("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
+								:(noBlock(),plainEl("div",{key:"list",class:"laws-helper__wanted-selected-list"},[
+									(noBlock(true),plainEl(Fragment,null,renderList($options.selectedFineArticleObjects,(art)=>(
+										noBlock(),plainEl("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-num"},toDisplayString(art.num),1),
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-title"},toDisplayString(art.title),1),
 											createBaseVNode("span",{class:"laws-helper__fine-sel-amount"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1)
@@ -471,7 +472,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 									class:normalizeClass(["laws-helper__checkbox","laws-helper__fine-revoke-checkbox",{"laws-helper__checkbox_checked":$options.fineCanRevoke&&$data.fineWithRevoke}])
 								},[
 									($options.fineCanRevoke&&$data.fineWithRevoke)
-										?(openBlock(),createElementBlock("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
+										?(noBlock(),plainEl("span",{key:"chk",class:"laws-helper__checkbox-svg",innerHTML:SVG_CHECK}))
 										:createCommentVNode("",true)
 								],2),
 								createBaseVNode("span",{class:"laws-helper__fine-revoke-label"},"С ИЗЪЯТИЕМ ВОД. УДОСТ.")
@@ -497,7 +498,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 						])
 					]))
 				// ─── ОСТАЛЬНЫЕ ТАБЫ (БИНДЕР) ──────────────────────────────
-				:(openBlock(),createElementBlock("div",{key:"other",class:"laws-helper__content"},[
+				:(noBlock(),plainEl("div",{key:"other",class:"laws-helper__content"},[
 					createBaseVNode("div",{innerHTML:$options.currentContent})
 				]))
 			])
