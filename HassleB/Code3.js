@@ -1,3571 +1,3584 @@
-// ╔══════════════════════════════════════════════════════════════════════╗
-// ║  Code3.js — ПОМОЩНИК ЛИЦЕНЗЁРА (Правительство) для HassleB          ║
-// ║  Порт функций Лицензёра из pravo.js. Работает рядом с Code.js/Code2.js║
-// ║                                                                      ║
-// ║  Что есть:                                                           ║
-// ║   • панель Interactions: «Лицензёр: меню» / «Перевыдать» / «Выдать»  ║
-// ║   • пункт «Выдача лицензии» в радиальном меню игрока (PlayerInter.)  ║
-// ║   • «Круговое меню»: меню игрока сразу открывает выбор лицензии      ║
-// ║   • диалоги: ввод ID → тип лицензии → /givelic <ID> <тип> <цена>     ║
-// ║   • авто-перевыдача (/cancel + повтор) с учётом антифлуда сервера    ║
-// ║   • «Просьба о чае» и авто-ответы игроку (штрафы, запрет, нет денег) ║
-// ║   • /code3 — вкл/выкл режим «в консоли только логи Code3» (логи      ║
-// ║     Code.js и Code2.js скрываются; /code3 on · /code3 off)           ║
-// ║   • /dahk — меню лицензёра; /givelic и /givelic <ID> показывают наши ║
-// ║     диалоги поверх штатной команды                                   ║
-// ║   • кнопка «Ответ» у входящих SMS → «Место» / «Ценовая политика»     ║
-// ║   • Telegram: «Ответ» под входящим SMS (ответ SMS), на карточке      ║
-// ║     «Идёт разговор» (сразу после того как вы ответили на звонок) и  ║
-// ║     под сообщениями собеседника в разговоре — входящий или          ║
-// ║     исходящий звонок (текст прямо в разговор, без /p);              ║
-// ║     «Круговое меню» и                                                ║
-// ║     «Просьба о чае» в меню «Лицензёр» (как в игре)                   ║
-// ║                                                                      ║
-// ║   • проверка ник ↔ ID через серверный /id перед /givelic (v1.17):    ║
-// ║     ID не тот / игрока нет → выдача отменяется, ник берётся с сервера ║
-// ║   • v1.19: список игроков (PlayersOnline) УДАЛЁН полностью —         ║
-// ║     ID по нику и проверка идут только через серверный /id            ║
-// ║   • v1.21: Telegram пишет, УШЁЛ ли запрос на покупку (ответ сервера  ║
-// ║     «Вы предложили…»), а если висит прошлое предложение («Используйте ║
-// ║     /cancel…») — предупреждает и даёт кнопку «Отменить» (/cancel)    ║
-// ║   • v1.22: в Telegram при успешном предложении — полный текст        ║
-// ║     сервера «Вы предложили…» (точный шаблон из offer.pwn)            ║
-// ║   • v1.23: Telegram ловит «Вы предложили <ник> купить у Вас…» и шлёт  ║
-// ║     полный текст (запрос ушёл); метка времени [чч:мм:сс] игнорируется ║
-// ║   • v1.24: после покупки/«уже есть» кнопка «Перевыдать» пропадает    ║
-// ║     (игра, Telegram, старые сообщения игрока); итог предложения      ║
-// ║     больше не теряется при двух выдачах подряд и сбое правки         ║
-// ║   • v1.25: мини-апп «Игроки рядом» УДАЛЁН (кнопка «📱 Мини-апп»,     ║
-// ║     /nearapp); статистика вынесена в MiniApp/Stats.js (Load.js)      ║
-// ║                                                                      ║
-// ║  Чего НЕТ (специально): авто-снаряжение, «Повседневная», хоткеи,     ║
-// ║  мышь/колесо, перетаскивание окон.                                   ║
-// ║                                                                      ║
-// ║  Доступно только в правительственном скине со званием «Лицензёр».    ║
-// ║  Звание берётся из профиля, который уже грузит Code.js               ║
-// ║  (window._hassleLoadPlayerProfile) — своего загрузчика профиля нет.  ║
-// ║                                                                      ║
-// ║  Настройки (необязательно): window.CODE3_OPTS = { ... } или          ║
-// ║  USER_CONFIGS[<пользователь>].CODE3 = { ... } в List.js. Ключи — в   ║
-// ║  объекте OPTS ниже.                                                  ║
-// ╚══════════════════════════════════════════════════════════════════════╝
-try { (function () {
+// Code2.js — продолжение Code.js в отдельном файле
+// eval'ится изнутри Code.js — имеет доступ ко всем его переменным напрямую
 
-// ── Повторная загрузка: сначала снимаем всё, что поставил прошлый запуск ──
-if (typeof window.__code3Cleanup === 'function') { try { window.__code3Cleanup(); } catch (e) {} }
-
-var VERSION = 'code3 v1.25';
-var _dead = false;          // true после cleanup — «старые» обёртки становятся прозрачными
-var _undo = [];
-function onUndo(fn) { _undo.push(fn); }
-window.__code3Cleanup = function () {
-    _dead = true;
-    while (_undo.length) { try { _undo.pop()(); } catch (e) {} }
-    window.__code3Cleanup = null;
+// Устаревшая копия (после /reload запущена новая Code.js) — её хуки/таймеры ничего не обрабатывают.
+// __hassleStale() объявлена в Code.js (Code2 eval'ится изнутри него); без неё — поведение как раньше.
+const __c2Stale = function () {
+    try { return typeof __hassleStale === 'function' && __hassleStale(); } catch (e) { return false; }
 };
 
-function log() { try { console.log.apply(console, ['[CODE3]'].concat([].slice.call(arguments))); } catch (e) {} }
-function warn() { try { console.warn.apply(console, ['[CODE3]'].concat([].slice.call(arguments))); } catch (e) {} }
+// ╔══════════════════════════════════════════════════════════╗
+// ║  MODULE: DIALOG MONITOR v2.1                             ║
+// ║  Описание: Перехват серверных диалогов игры и управление ║
+// ║             ими через Telegram.                          ║
+// ║             Типы: LIST, TABLIST, INPUT, PASSWORD, MSGBOX ║
+// ║  Зависимости: config, displayName, uniqueId, debugLog,   ║
+// ║               sendToTelegram, deleteMessage,             ║
+// ║               answerCallbackQuery, createButton,         ║
+// ║               processUpdates, setSharedLastUpdateId      ║
+// ║                                                          ║
+// ║  НОВОЕ в v2.1:                                           ║
+// ║  1. Захват parsed[6/7] → paginate[0/1] (серв. пагинация)║
+// ║  2. Захват priority (3-й аргумент addDialogInQueue)      ║
+// ║  3. Захват parsed[8] → prefillValue (для INPUT)          ║
+// ║  4. dlgBuildText: ID, priority, кнопки, prefill,        ║
+// ║     subtitle/info, статус серверной пагинации            ║
+// ║  5. dlgBuildKeyboard: кнопки ◀️/▶️ серверной пагинации  ║
+// ║  6. dlgSrvPaginate: OnMultiDialogClickNavigButton        ║
+// ║  7. Полный debugLog: все поля + каждый item по строке   ║
+// ╚══════════════════════════════════════════════════════════╝
 
-// ══════════════════════════ НАСТРОЙКИ ══════════════════════════
-var OPTS = (function () {
-    var o = {
-        LICENSOR_HELPER: true,   // главный выключатель всего помощника
-        PANEL: true,             // кнопки в панели Interactions
-        AUTO_REISSUE: true,      // «Перевыдать» (/cancel + повтор последнего /givelic)
-        AUTO_REPLIES: true,      // авто-сообщения игроку: штрафы / запрет на оружие / нет денег / уже есть
-        TEA_ASK: false,          // «Просьба о чае» по умолчанию (переключается в меню)
-        TEA_TEXT: '{nick}, на чай не найдётся? А то 10 процентов с лицензии, буду благодарен',
-        CIRCLE_LIC: false,       // «Круговое меню» по умолчанию (переключается в меню)
-        RADIAL_BTN: true,        // пункт «Выдача лицензии» в радиальном меню игрока
-        RADIAL_NATIVE: true,     // false — сразу запасная DOM-кнопка вместо пункта в круге
-        RADIAL_SLOT: 4,          // сектор 0..7 (0 сверху, по часовой; 4 — низ)
-        RADIAL_SIDE: 'left',     // 'right' — ставить справа от «Персонажа» (если RADIAL_SLOT не число)
-        RADIAL_LABELS: true,     // показывать ники над игроками, пока раскрыт выбор лицензии
-        RADIAL_LAYER_REVERSE: true,
-        RADIAL_LAYER_SHIFT: null,
-        RADIAL_ICON: '',         // своя иконка пункта: URL или data:image/...
-        CHAT_UNDIM: true,        // чат поверх затемнения круга, пока раскрыт выбор лицензии
-        SMS_BTN: true,           // кнопка «Ответ» у входящих SMS → «Место» / «Ценовая политика» (как в pravo.js)
-        SMS_TEXT: '',            // свой текст пункта «Место» (пусто = «Здравствуйте, нахожусь в правительстве [/gps - Правительство]»)
-        SMS_TEXT_PRICE: '',      // свой текст «Ценовой политики» (пусто = собирается из цен лицензий)
-        ID_CHECK: true,          // перед /givelic спрашиваем сервер «/id <ID>» и сверяем ник (false — как раньше, без проверки)
-        ID_CHECK_STRICT: false,  // true — если сервер на /id не ответил, выдачу отменяем; false — выдаём без проверки
-        ID_CHECK_TTL: 15000,     // мс: подтверждённая пара ник↔ID не перепроверяется (перевыдача подряд)
-        ID_CHECK_MS: 2500,       // мс: сколько ждать ответ сервера на /id
-        TRACE: true,             // полное логирование радиального меню / поиска ID (консоль + буфер: __code3.trace())
-        DEBUG: false
+
+// ==================== Все режимы ====================
+/* // ==================== TEST COMMANDS (ScreenNotification + GameText) ====================
+const originalSendChatInput = window.sendChatInputCustom || sendChatInput;
+window.sendChatInputCustom = function(e) {
+    const args = e.trim().split(" ");
+    // ===================== /test — ScreenNotification =====================
+    if (args[0] === "/test") {
+        try {
+            window.interface('ScreenNotification').add(
+                '[0, "Тест уведомления", "Это тестовый текст с переносом строки", "FF66FF", 5000]'
+            );
+            console.log('[TEST] ScreenNotification отправлен');
+        } catch (err) {
+            console.error('[TEST] Ошибка ScreenNotification:', err);
+        }
+        return;
+    }
+    // ===================== /test2 — GameText =====================
+    if (args[0] === "/test2") {
+        try {
+            window.interface('GameText').add(
+                '[0, "Большой GameText~n~~r~Красный~w~ и ~g~зелёный~w~ текст", 6000, 0, 0, 1, 1, 3.5]'
+            );
+            console.log('[TEST2] GameText отправлен');
+        } catch (err) {
+            console.error('[TEST2] Ошибка GameText:', err);
+        }
+        return;
+    }
+    // Для всех остальных команд — передаём дальше
+    if (typeof originalSendChatInput === 'function') {
+        originalSendChatInput(e);
+    }
+};
+sendChatInput = window.sendChatInputCustom;
+console.log('[TEST COMMANDS] /test и /test2 успешно загружены!');
+// ScreenNotification:
+// Формат: [позиция, "Заголовок", "Текст перенос", "ЦветHEX", время_мс]
+// Позиции:
+// 0 — Сверху (top)
+// 1 — Слева (left)
+// 2 — Снизу (bottom)
+// GameText:
+// Формат: [тип, "Текст~n~перенос~~r~цвет", длительность, offset, keyCode, force, звук, размер]
+// Типы (0-4):
+// 0 — Центр экрана (center-type)
+// 1 — Верх экрана (top-type)
+// 2 — Справа внизу (right-type)
+// 3 — Низ экрана (bottom-type)
+// 4 — Центр + ожидание клавиши (key-type)
+// Цвета: ~r~красный ~y~жёлтый ~g~зелёный ~b~синий ~p~фиолетовый ~w~белый ~o~оранжевый
+*/
+
+// ==================== DIALOG MONITOR MODULE v2.1 ====================
+// Перехват серверных диалогов игры и управление ими через Telegram
+// Расположение: в самом конце Code.js (после // END HB MENU SYSTEM)
+//
+// ИСПРАВЛЕНИЯ v2:
+// 1. TABLIST_HEADERS (style=5): первая строка — заголовок, не кнопка
+// 2. <t> (разделитель колонок) → " │ " для читаемого отображения
+// 3. HTML-теги в тексте диалога — текст сохраняется, тег удаляется
+// 4. Защита от краша: проверка dlg.active перед dlgRespond
+// 5. Пустой info для INPUT-диалогов — исправлен парсинг HTML
+//
+// НОВОЕ v2.1:
+// 6. Захват paginate[0/1] из parsed[6/7] — серверная навигация
+// 7. Захват priority из аргумента addDialogInQueue
+// 8. Захват prefillValue из parsed[8] (предзаполнение INPUT)
+// 9. Полный текст сообщения: ID, приоритет, subtitle, кнопки, prefill
+// 10. Кнопки ◀️/▶️ серверной пагинации в клавиатуре Telegram
+// 11. dlgSrvPaginate() → OnMultiDialogClickNavigButton
+// 12. Подробный debugLog: все поля + items построчно
+// ==================================================================
+
+// ── Константы ──────────────────────────────────────────────────
+const DIALOG_STYLE = {
+    MSGBOX:          0,
+    INPUT:           1,
+    LIST:            2,
+    PASSWORD:        3,
+    TABLIST:         4,
+    TABLIST_HEADERS: 5
+};
+
+// Window.js TYPES: ["text","input","list_normal","input_private","list_title","list_title","image"]
+// Соответствие style → имя типа как в Window.js
+const DLG_WINDOW_TYPE_NAMES = {
+    0: 'text',
+    1: 'input',
+    2: 'list_normal',
+    3: 'input_private',
+    4: 'list_title',
+    5: 'list_title',
+    6: 'image'
+};
+
+const DLG_ITEMS_PER_PAGE = 8;  // Элементов списка на одну страницу (клиентская пагинация)
+const DLG_LABEL_MAX_LEN  = 24; // Макс. длина подписи кнопки
+
+// Диапазон HB-диалогов — не трогаем
+const DLG_HB_MIN = 900;
+const DLG_HB_MAX = 913;
+
+// ── Состояние диалога ─────────────────────────────────────────
+const dlg = {
+    active:        false,
+    dialogId:      null,
+    style:         null,
+    title:         '',
+    info:          '',         // subtitle / подзаголовок (parsed[3])
+    contentText:   '',         // FIX v2: текст для INPUT/MSGBOX/PASSWORD (из content)
+    headers:       [],         // заголовки колонок TABLIST_HEADERS
+    items:         [],         // строки списка
+    button1:       '',         // parsed[4]
+    button2:       '',         // parsed[5]
+    tgMsgs:        [],         // [{chatId, messageId}]
+    page:          0,          // текущая страница клиентской пагинации
+    awaitingInput: false,
+
+    // ── v2.1: новые поля ───────────────────────────────────────
+    paginate:      [false, false],  // [canPrev, canNext] — сервер-сайд навигация (parsed[6/7])
+    priority:      0,               // приоритет диалога (3-й аргумент addDialogInQueue)
+    prefillValue:  '',              // предзаполнение для INPUT/PASSWORD (parsed[8])
+};
+// Для Code.js (тихий скан /find для званий): пока открыт любой другой диалог — свой /find не запускаем, чтобы его не перебить
+window._hassleDlgBusy = function () { return !!dlg.active; };
+
+// ── Вспомогательные функции ───────────────────────────────────
+
+/**
+ * Очищает текст от цветовых кодов игры и HTML-тегов,
+ * сохраняя текстовое содержимое.
+ * FIX v2: <t> → " │ ", <br>/<p> → перенос строки, текст из тегов сохраняется
+ */
+function dlgStripColors(text) {
+    return (text || '')
+        .replace(/<t>/gi, ' │ ')              // Разделитель колонок tablist
+        .replace(/\{[A-Fa-f0-9]{6}\}/g, '')   // {RRGGBB} цветовые коды игры
+        .replace(/<br\s*\/?>/gi, '\n')         // <br> → перенос
+        .replace(/<\/p>/gi, '\n')              // </p> → перенос
+        .replace(/<p[^>]*>/gi, '')             // Убираем открывающий <p ...>
+        .replace(/<[^>]+>/g, '')               // Все остальные HTML-теги
+        .replace(/\n{3,}/g, '\n\n')            // Схлопываем лишние переносы
+        .trim();
+}
+
+/** Экранирует HTML для Telegram HTML-разметки */
+function dlgHtml(text) {
+    return (text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+/** Иконка типа диалога */
+function dlgStyleIcon(style) {
+    const MAP = { 0: '📋', 1: '✏️', 2: '📜', 3: '🔐', 4: '📊', 5: '📊' };
+    return MAP[style] || '💬';
+}
+function dlgStyleName(style) {
+    const MAP = {
+        0: 'Сообщение', 1: 'Ввод текста', 2: 'Список',
+        3: 'Ввод пароля', 4: 'Таблица', 5: 'Таблица+Загол.'
     };
-    try { var g = window.CODE3_OPTS; if (g) for (var k in g) o[k] = g[k]; } catch (e) {}
-    try {
-        var u = window.USER_CONFIGS && window.USER_CONFIGS[window.CURRENT_USER];
-        var uo = u && u.CODE3;
-        if (uo) for (var k2 in uo) o[k2] = uo[k2];
-    } catch (e) {}
-    return o;
-})();
-function dbg() {
-    var a = [].slice.call(arguments);
-    if (OPTS.TRACE !== false) { try { tr.apply(null, ['dbg'].concat(a)); } catch (e) {} return; }   // dbg теперь пишется в трассировку всегда
-    if (!OPTS.DEBUG) return;
-    try { console.log.apply(console, ['[CODE3][dbg]'].concat(a)); } catch (e) {}
+    return MAP[style] || 'Диалог';
 }
 
-// ══════════════════════════ ТРАССИРОВКА (полное логирование радиального меню) ══════════════════════════
-// Каждая строка уходит в консоль «[CODE3][RM] …» и в кольцевой буфер (последние 600 событий, переживает перезагрузку скрипта).
-// «м12 +340мс» = номер открытия меню и миллисекунды с момента открытия. Одинаковые строки подряд (<1.5 с) схлопываются.
-// Смотреть из консоли:  __code3.trace(80)  ·  __code3.traceText(150)  ·  __code3.traceCopy()  ·  __code3.lastFail()  ·  __code3.diag()
-// Выключить: CODE3_OPTS = { TRACE: false }
-var TRACE_MAX = 600;
-var _trBuf = window.__code3Trace || (window.__code3Trace = []);
-var _trSeq = window.__code3TraceSeq || 0;
-var _rmSid = 0, _rmT0 = 0, _trPrev = '', _trPrevAt = 0, _trSkipped = 0, _trOnceKeys = {}, _lastFail = null;
-function tstr(v) {
-    try {
-        if (v === undefined) return 'undefined';
-        if (v === null) return 'null';
-        if (typeof v === 'string') return v;
-        if (typeof v === 'function') return 'fn';
-        if (v instanceof Error) return (v.name || 'Error') + ': ' + v.message;
-        return JSON.stringify(v);
-    } catch (e) { return String(v); }
-}
-function tpad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
-function tstamp(t) { var d = new Date(t); return tpad(d.getHours(), 2) + ':' + tpad(d.getMinutes(), 2) + ':' + tpad(d.getSeconds(), 2) + '.' + tpad(d.getMilliseconds(), 3); }
-function trEmit(body) {
-    var now = Date.now();
-    var line = '#' + (++_trSeq) + ' ' + tstamp(now) + (_rmSid ? ' м' + _rmSid + ' +' + (now - _rmT0) + 'мс' : '') + ' ' + body;
-    window.__code3TraceSeq = _trSeq;
-    _trBuf.push(line);
-    if (_trBuf.length > TRACE_MAX) _trBuf.splice(0, _trBuf.length - TRACE_MAX);
-    try { console.log('[CODE3][RM] ' + line); } catch (e) {}
-}
-function tr(tag) {
-    if (OPTS.TRACE === false) return;
-    try {
-        var parts = [];
-        for (var i = 1; i < arguments.length; i++) parts.push(tstr(arguments[i]));
-        var body = tag + (parts.length ? ' | ' + parts.join(' | ') : '');
-        var now = Date.now();
-        if (body === _trPrev && now - _trPrevAt < 1500) { _trSkipped++; _trPrevAt = now; return; }
-        if (_trSkipped) { trEmit('… предыдущая запись повторилась ещё ' + _trSkipped + ' раз(а)'); _trSkipped = 0; }
-        _trPrev = body; _trPrevAt = now;
-        trEmit(body);
-    } catch (e) {}
-}
-function trOnce(key) {   // не чаще одного раза за одно открытие меню
-    var k = _rmSid + ':' + key;
-    if (_trOnceKeys[k]) return;
-    _trOnceKeys[k] = 1;
-    tr.apply(null, [].slice.call(arguments, 1));
-}
-function nickInfo(n) {
-    if (n === undefined || n === null) return String(n);
-    var s = String(n), out = JSON.stringify(s) + ' (длина ' + s.length + ')';
-    if (/[^A-Za-z0-9_]/.test(s)) { var codes = []; for (var i = 0; i < s.length && i < 40; i++) codes.push(s.charCodeAt(i)); out += ' коды=[' + codes.join(',') + ']'; }
-    return out;
-}
-function stateInfo() {
-    var ready = false, gov = false, lic = false;
-    try { ready = licensorReady(); gov = isGovSkin(); lic = isLicensor(); } catch (e) {}
-    return 'скин=' + _skin + ' gov=' + gov + ' звание=' + JSON.stringify(_rank) + ' лицензёр=' + lic + ' ready=' + ready +
-        ' | круговое(STATE.circle)=' + STATE.circle + ' RADIAL_BTN=' + OPTS.RADIAL_BTN + ' NATIVE=' + OPTS.RADIAL_NATIVE + ' | мобайл=' + isMobile();
-}
-// Полный дамп в консоль сразу при провале (без ручных команд): причина, состояние, последние 60 событий
-function trFail(title, extra) {
-    if (OPTS.TRACE === false) return;
-    try {
-        var txt = '═══ ' + title + ' ═══\n' + (extra ? extra + '\n' : '') + stateInfo() + '\n--- последние события ---\n' + _trBuf.slice(-60).join('\n');
-        console.error('[CODE3][RM] ' + txt);
-    } catch (e) {}
-}
-// Начало нового открытия меню игрока: новая «сессия» трассировки + полный снимок состояния
-function rmBegin(params, nick) {
-    _rmSid++; _rmT0 = Date.now(); _trOnceKeys = {};
-    var raw = '';
-    try { raw = (typeof params === 'string') ? params : JSON.stringify(params); } catch (e) { raw = String(params); }
-    tr('═══ ОТКРЫТИЕ МЕНЮ ИГРОКА ═══', 'версия ' + VERSION);
-    tr('OPEN/params', raw.length > 400 ? raw.slice(0, 400) + '…(' + raw.length + ')' : raw);
-    tr('OPEN/ник', nickInfo(nick), 'NICK_RE=' + NICK_RE.test(nick));
-    tr('OPEN/состояние', stateInfo());
-}
+// ── Формирование текста и клавиатуры ─────────────────────────
 
-// Состояние, которое переживает перезагрузку скрипта
-var STATE = window.__code3State || (window.__code3State = { tea: !!OPTS.TEA_ASK, circle: !!OPTS.CIRCLE_LIC, last: null });
+function dlgBuildText() {
+    const totalPages = Math.ceil(dlg.items.length / DLG_ITEMS_PER_PAGE);
+    const startIdx   = dlg.page * DLG_ITEMS_PER_PAGE;
+    const endIdx     = Math.min(startIdx + DLG_ITEMS_PER_PAGE, dlg.items.length);
 
-if (typeof STATE.only !== 'boolean') STATE.only = false;   // режим «в консоли только логи Code3» (/code3)
+    // ── Заголовок блока ───────────────────────────────────────
+    let text = `🗔 <b>Диалог — ${displayName}</b>\n`;
+    text += `<i>${dlgStyleIcon(dlg.style)} ${dlgStyleName(dlg.style)}</i>`;
+    text += ` <code>style=${dlg.style} (${DLG_WINDOW_TYPE_NAMES[dlg.style] || '?'})</code>\n`;
 
-// ══════════════════════════ /code3: В КОНСОЛИ ТОЛЬКО ЛОГИ CODE3 ══════════════════════════
-// Игра перенаправляет console.log/info/warn/error/debug в свою консоль, и Code.js/Code2.js пишут туда же ([DEBUG], [INTERACTIONS],
-// [DBG3], [HB Menu]…). Пока STATE.only = true, пропускаем только вызовы, первый аргумент которых начинается с «[CODE3]»
-// (все наши логи именно такие), остальное отбрасываем. /code3 ещё раз — всё возвращается.
-var _conWrap = {};
-var CON_METHODS = ['log', 'info', 'warn', 'error', 'debug'];
-function isC3Line(args) { var a = args && args[0]; return typeof a === 'string' && /^\s*\[CODE3\]/.test(a); }
-function ensureConsoleFilter() {
-    if (_dead) return;
-    CON_METHODS.forEach(function (m) {
-        try {
-            var cur = console[m];
-            if (typeof cur !== 'function' || cur.__code3Filter === RUN) return;
-            var w = function () {
-                if (STATE.only && !_dead && !isC3Line(arguments)) return;
-                return cur.apply(this, arguments);
-            };
-            w.__code3Filter = RUN;
-            console[m] = w;
-            _conWrap[m] = { w: w, prev: cur };
-        } catch (e) {}
-    });
-}
-onUndo(function () { CON_METHODS.forEach(function (m) { try { var c = _conWrap[m]; if (c && console[m] === c.w) console[m] = c.prev; } catch (e) {} }); });
-function setOnly(v) {
-    STATE.only = !!v;
-    ensureConsoleFilter();
-    log(STATE.only ? 'режим «только логи Code3» ВКЛ — логи Code.js/Code2.js скрыты (/code3 — вернуть)' : 'режим «только логи Code3» ВЫКЛ — логи Code.js/Code2.js снова видны');
-    gtAdd(STATE.only ? '~g~/code3: Вкл~n~~w~В консоли только логи Code3' : '~r~/code3: Выкл~n~~w~Логи Code и Code2 снова видны', 3500, 3);
-    return STATE.only;
-}
+    // ── ID + приоритет ────────────────────────────────────────
+    text += `🆔 ID: <code>${dlg.dialogId}</code>`;
+    if (dlg.priority) text += `  📊 Приоритет: <code>${dlg.priority}</code>`;
+    text += `\n`;
+    text += `━━━━━━━━━━━━━━━━━━━━\n`;
 
-// ══════════════════════════ ОБЩИЕ ХЕЛПЕРЫ ══════════════════════════
-var GOV_SKINS = [57, 141, 147, 164, 165, 187, 208, 227, 16360];
-var LIC_TYPES = [
-    { name: 'Права',       type: 1, price: 10000 },
-    { name: 'Проф. права', type: 2, price: 40000 },
-    { name: 'Оружие',      type: 3, price: 85000 },
-    { name: 'Рыбалка',     type: 4, price: 40000 },
-    { name: 'Охота',       type: 5, price: 65000 }
-];
-var LIC_PHRASE = {
-    1: { nom: 'водительские права',     acc: 'водительские права' },
-    2: { nom: 'профессиональные права', acc: 'профессиональные права' },
-    3: { nom: 'лицензия на оружие',     acc: 'лицензию на оружие' },
-    4: { nom: 'лицензия на рыбалку',    acc: 'лицензию на рыбалку' },
-    5: { nom: 'лицензия на охоту',      acc: 'лицензию на охоту' }
-};
+    // ── Заголовок диалога ─────────────────────────────────────
+    if (dlg.title)  text += `📌 <b>${dlgHtml(dlg.title)}</b>\n`;
 
-function iface(name) { try { return (window.interface && window.interface(name)) || null; } catch (e) { return null; } }
-function isOpen(name) { try { return !!window.getInterfaceStatus(name); } catch (e) { return false; } }
-function isMobile() { return !!(window.App && window.App.isMobile); }
-function every(fn, ms) { var id = setInterval(fn, ms); onUndo(function () { clearInterval(id); }); return id; }
+    // ── Подзаголовок (info / subtitle) ───────────────────────
+    if (dlg.info)   text += `ℹ️ <i>${dlgHtml(dlg.info)}</i>\n`;
 
-// Ставит обёртку на window[prop]. Откат — только если поверх нас никто не обернул
-function hookProp(prop, factory) {
-    var prev = window[prop];
-    var mine = factory(prev);
-    window[prop] = mine;
-    onUndo(function () { if (window[prop] === mine) window[prop] = prev; });
-    return mine;
-}
-
-// Отправка серверу «сырого» события (минуя наши и чужие обёртки и проверку «чат открыт»)
-function srvSend(name, arg) {
-    var evt = (window.gm && window.gm.EVENT_EXECUTE_PUBLIC !== undefined) ? window.gm.EVENT_EXECUTE_PUBLIC : 0;
-    try { if (typeof window.sendClientEventHandle === 'function') { window.sendClientEventHandle(evt, name, arg); return true; } } catch (e) {}
-    try { if (typeof window.sendClientEvent === 'function') { window.sendClientEvent(evt, name, arg); return true; } } catch (e) {}
-    return false;
-}
-
-// GameText-уведомление: ~n~ перенос, ~r~ ~g~ ~y~ ~w~ ~b~ ~o~ ~d~ цвета; type 3 = низ экрана
-function gtAdd(text, duration, type) {
-    try {
-        var gt = iface('GameText');
-        if (gt && typeof gt.add === 'function') {
-            gt.add(JSON.stringify([type !== undefined ? type : 3, text, duration !== undefined ? duration : 3000, 0, 0, true, false, 2.0]));
-        }
-    } catch (e) {}
-}
-
-// ══════════════════════════ НИК ЦЕЛИ ══════════════════════════
-// Списка игроков движка (PlayersOnline / updatePlayerList) больше нет. И ID по нику, и проверка ник ↔ ID идут ТОЛЬКО через
-// серверную команду /id (см. ниже «ПРОВЕРКА НИК ↔ ID ЧЕРЕЗ СЕРВЕРНЫЙ /id»).
-// «1. Ник» → «Ник»: серверный «/id <ник>» отвечает нумерованным списком («1. Имя_Фамилия, ID: …»), а «/id <ID>» — без номера.
-// Номер списка (и возможный префикс-время «[21:30:27]») — не часть ника, поэтому режем его везде, где ник берётся из ответа сервера.
-function stripListPrefix(s) { return String(s === undefined || s === null ? '' : s).replace(/^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(?:\d+\s*[.)]\s*)?/, '').trim(); }
-function norm(s) { return stripListPrefix(s).split(' ').join('_').toLowerCase(); }
-var RUN = {};              // метка этого запуска (фильтр консоли /code3 отличает свои обёртки от обёрток прошлого запуска)
-var _lastResolve = null;   // что и как определили в последний раз (смотреть: __code3.diag().lastResolve)
-function noteResolve(nick, id, how) {
-    _lastResolve = { nick: nick, id: id, how: how, at: Date.now() };
-    log('ID цели:', nick, '→', id, '|', how);
-    tr('ID/НАЙДЕН', nickInfo(nick), '→ ID ' + id, 'как: ' + how);
-}
-// ── Ник цели ПОСЛЕДНЕЙ выдачи ──
-// ID в SA-MP переиспользуются, поэтому ник запоминаем в момент /givelic в STATE.last.rawNick: это ответ сервера на «/id <ID>»
-// (verifiedNick), а если сервер не ответил — ник из меню игрока (hintRaw). Ответы сервера («штрафы», «нет денег»…) приходят позже и
-// не содержат ника — берём запомненный.
-function lastRaw(id) {
-    var l = STATE.last;
-    return (l && l.nickFresh && String(l.targetId) === String(id) && l.rawNick) ? l.rawNick : null;
-}
-function refreshLastNick() {
-    var l = STATE.last; if (!l) return;
-    var rn = stripListPrefix(l.verifiedNick || l.hintRaw || '') || null;
-    l.rawNick = rn; l.nickFresh = true; l.nickAt = Date.now();
-    if (rn) l.nick = String(rn).split('_').join(' ');
-    tr('GIVE/ник цели', 'ID ' + l.targetId, 'ник: ' + (rn || '—'), 'источник: ' + (l.verifiedNick ? 'сервер (/id)' : (l.hintRaw ? 'меню игрока' : 'нет')));
-    var w = l._nw || []; l._nw = [];
-    for (var i = 0; i < w.length; i++) { try { w[i](l.rawNick); } catch (er) {} }
-}
-// cb(rawНик|null): сразу, если ник последней выдачи уже определён, иначе — как только определится
-function whenNick(id, cb) {
-    var l = STATE.last;
-    if (l && String(l.targetId) === String(id)) {
-        if (l.nickFresh) return cb(l.rawNick);
-        if (l._nw) { l._nw.push(cb); return; }
+    // ── Текст диалога (INPUT / MSGBOX / PASSWORD — из content) ─
+    if (dlg.contentText) {
+        text += `\n📝 ${dlgHtml(dlg.contentText)}\n`;
     }
-    cb(null);
+
+    // ── Предзаполнение для INPUT / PASSWORD ───────────────────
+    if (dlg.prefillValue &&
+        (dlg.style === DIALOG_STYLE.INPUT || dlg.style === DIALOG_STYLE.PASSWORD)) {
+        text += `✏️ Предзаполнение: <code>${dlgHtml(dlg.prefillValue)}</code>\n`;
+    }
+
+    // ── Кнопки (названия) ─────────────────────────────────────
+    if (dlg.button1 || dlg.button2) {
+        text += `\n🔘 `;
+        if (dlg.button1) text += `[${dlgHtml(dlg.button1)}]`;
+        if (dlg.button1 && dlg.button2) text += ` / `;
+        if (dlg.button2) text += `[${dlgHtml(dlg.button2)}]`;
+        text += `\n`;
+    }
+
+    // ── Статус серверной пагинации ────────────────────────────
+    if (dlg.paginate[0] || dlg.paginate[1]) {
+        const prev = dlg.paginate[0] ? '◀️ есть' : '— нет';
+        const next = dlg.paginate[1] ? '▶️ есть' : '— нет';
+        text += `📄 Серв. страницы: пред. ${prev} / след. ${next}\n`;
+    }
+
+    // ── Заголовки колонок (только для TABLIST_HEADERS) ────────
+    if (dlg.headers.length > 0) {
+        text += `\n📊 <b>${dlgHtml(dlg.headers.join(' │ '))}</b>\n`;
+    }
+
+    // ── Элементы списка с клиентской пагинацией ───────────────
+    if (dlg.items.length > 0) {
+        const pageLabel = totalPages > 1
+            ? ` (стр. ${dlg.page + 1}/${totalPages})`
+            : '';
+        text += `\n<b>Пункты [${dlg.items.length}]${pageLabel}:</b>\n`;
+        for (let i = startIdx; i < endIdx; i++) {
+            text += `${i + 1}. ${dlgHtml(dlg.items[i])}\n`;
+        }
+    }
+
+    // ── Подсказка для ввода ───────────────────────────────────
+    if (dlg.style === DIALOG_STYLE.INPUT || dlg.style === DIALOG_STYLE.PASSWORD) {
+        text += `\n💡 <i>Нажмите «Ввести», введите текст в ответном сообщении — он будет отправлен в диалог</i>`;
+    }
+
+    return text;
 }
 
-// ── ID по нику через сервер: «/id Имя_Фамилия» → «Имя_Фамилия, ID: N, уровень: …» ──
-var _idWhy = '';   // почему последний поиск не удался: none | timeout | flood | busy
-function srvWhy() {
-    return _idWhy === 'none' ? 'игрока с таким ником нет (маска/фейк-ник?)' : _idWhy === 'timeout' ? 'сервер не ответил на /id' : _idWhy === 'flood' ? 'антифлуд сервера, повторите' : _idWhy === 'busy' ? 'предыдущая проверка ещё идёт' : 'не удалось определить ID';
-}
-// cb(id|null) — id строкой; при неудаче причина в srvWhy()
-function resolveId(nick, cb) {
-    _idWhy = '';
-    lookupIdByNick(nick, function (res) {
-        if (_dead) return;
-        var id = null;
-        if (res.ok === true && res.id !== undefined && res.id !== null) { id = String(res.id); noteResolve(nick, id, 'сервер /id (' + (res.name || '') + ')'); }
-        else {
-            _idWhy = res.reason || 'timeout';
-            tr('ID/НЕ НАЙДЕН', nickInfo(nick), 'сервер /id: ' + _idWhy);
-            _lastFail = { at: new Date().toISOString(), nick: nick, why: srvWhy(), state: stateInfo(), trace: _trBuf.slice(-60) };
+function dlgBuildKeyboard() {
+    const uid = uniqueId;
+    const kb  = [];
+    const startIdx = dlg.page * DLG_ITEMS_PER_PAGE;
+    const endIdx   = Math.min(startIdx + DLG_ITEMS_PER_PAGE, dlg.items.length);
+
+    // ── LIST / TABLIST / TABLIST_HEADERS ───────────────────────
+    // FIX v2: dlg.items уже НЕ содержит строку заголовков — индексы верные
+    if (dlg.style === DIALOG_STYLE.LIST ||
+        dlg.style === DIALOG_STYLE.TABLIST ||
+        dlg.style === DIALOG_STYLE.TABLIST_HEADERS) {
+
+        for (let i = startIdx; i < endIdx; i += 2) {
+            const lbl1 = `${i + 1}. ${dlg.items[i].substring(0, DLG_LABEL_MAX_LEN)}`;
+            const row  = [createButton(lbl1, `dlg_item_${i}_${uid}`)];
+            if (i + 1 < endIdx) {
+                const lbl2 = `${i + 2}. ${dlg.items[i + 1].substring(0, DLG_LABEL_MAX_LEN)}`;
+                row.push(createButton(lbl2, `dlg_item_${i + 1}_${uid}`));
+            }
+            kb.push(row);
         }
-        try { cb(id); } catch (e) { warn('resolveId cb:', e); }
+
+        // ── Клиентская пагинация (по DLG_ITEMS_PER_PAGE) ──────
+        const totalPages = Math.ceil(dlg.items.length / DLG_ITEMS_PER_PAGE);
+        if (totalPages > 1) {
+            const nav = [];
+            if (dlg.page > 0)
+                nav.push(createButton('⬅️ Пред.', `dlg_page_${dlg.page - 1}_${uid}`, 'primary'));
+            nav.push(createButton(`📄 ${dlg.page + 1}/${totalPages}`, `dlg_noop_${uid}`));
+            if (dlg.page < totalPages - 1)
+                nav.push(createButton('➡️ След.', `dlg_page_${dlg.page + 1}_${uid}`, 'primary'));
+            kb.push(nav);
+        }
+
+        // ── v2.1: Серверная пагинация (OnMultiDialogClickNavigButton) ──
+        // Отдельный ряд, только если сервер сообщил о наличии страниц
+        if (dlg.paginate[0] || dlg.paginate[1]) {
+            const srvNav = [];
+            if (dlg.paginate[0])
+                srvNav.push(createButton('◀️ Пред. стр. (серв.)', `dlg_srv_prev_${uid}`, 'primary'));
+            if (dlg.paginate[0] && dlg.paginate[1])
+                srvNav.push(createButton('📋', `dlg_noop_${uid}`));
+            if (dlg.paginate[1])
+                srvNav.push(createButton('▶️ След. стр. (серв.)', `dlg_srv_next_${uid}`, 'primary'));
+            kb.push(srvNav);
+        }
+
+        // FIX: если button2 пустая — сервер всё равно показывает "Назад", добавляем fallback
+        const b2label = dlg.button2 || 'Назад';
+        kb.push([createButton(`❌ ${b2label}`, `dlg_btn2_${uid}`, 'danger')]);
+
+    // ── INPUT / PASSWORD ────────────────────────────────────────
+    } else if (dlg.style === DIALOG_STYLE.INPUT ||
+               dlg.style === DIALOG_STYLE.PASSWORD) {
+
+        const icon = dlg.style === DIALOG_STYLE.PASSWORD ? '🔐' : '✏️';
+        kb.push([createButton(`${icon} Ввести текст`, `dlg_input_${uid}`, 'primary')]);
+
+        // FIX: всегда показываем кнопку отмены, даже если button2 пустая
+        const cancelLabel = dlg.button2 || 'Назад';
+        kb.push([createButton(`❌ ${cancelLabel}`, `dlg_btn2_${uid}`, 'danger')]);
+
+    // ── MSGBOX ──────────────────────────────────────────────────
+    } else {
+        const btnRow = [];
+        if (dlg.button1) btnRow.push(createButton(`✅ ${dlg.button1}`, `dlg_btn1_${uid}`, 'success'));
+        // FIX: всегда показываем кнопку отмены, даже если button2 пустая
+        const cancelLabel = dlg.button2 || 'Закрыть';
+        btnRow.push(createButton(`❌ ${cancelLabel}`, `dlg_btn2_${uid}`, 'danger'));
+        if (btnRow.length) kb.push(btnRow);
+    }
+
+    return { inline_keyboard: kb };
+}
+
+// ── Telegram-операции ────────────────────────────────────────
+
+function dlgSendToTelegram() {
+    dlg.tgMsgs.forEach(({ chatId, messageId }) => deleteMessage(chatId, messageId));
+    dlg.tgMsgs = [];
+
+    const text     = dlgBuildText();
+    const keyboard = dlgBuildKeyboard();
+
+    // FIX: раньше был «голый» XHR в обход tgApi — без обработки 429 и общего backoff
+    config.chatIds.forEach(chatId => {
+        tgApi('sendMessage', {
+            chat_id:      chatId,
+            text:         text,
+            parse_mode:   'HTML',
+            reply_markup: JSON.stringify(keyboard)
+        }, data => {
+            try {
+                dlg.tgMsgs.push({ chatId, messageId: data.result.message_id });
+                debugLog(`[DLG] Отправлено в чат ${chatId}: msg ${data.result.message_id}`);
+            } catch (e) {}
+        });
     });
 }
 
-// ══════════════════════════ СКИН И ЗВАНИЕ ══════════════════════════
-var _skin = null, _rank = '', _rankTimer = null, _announced = false;
-
-function getStore() {
-    try { if (window.App && window.App.$store) return window.App.$store; } catch (e) {}
-    var names = ['Menu', 'Hud', 'MainMenu'];
-    for (var i = 0; i < names.length; i++) { var c = iface(names[i]); if (c && c.$store) return c.$store; }
-    return null;
+function dlgUpdateTelegram() {
+    const text     = dlgBuildText();
+    const keyboard = dlgBuildKeyboard();
+    dlg.tgMsgs.forEach(({ chatId, messageId }) => {
+        editMessageText(chatId, messageId, text, keyboard);
+    });
 }
-function readSkin() {
-    try { var st = getStore(); if (st && st.getters['player/skinId'] !== undefined) return Number(st.getters['player/skinId']); } catch (e) {}
-    return null;
-}
-function isGovSkin() { return GOV_SKINS.indexOf(_skin) !== -1; }
-function isLicensor() { return /лиценз[её]р/i.test(_rank || ''); }
-// Всё, что делает помощник, доступно только при выполнении трёх условий сразу
-function licensorReady() { return !!OPTS.LICENSOR_HELPER && isGovSkin() && isLicensor(); }
 
-// Звание берём из профиля Code.js (config.accountInfo.profile.rank). Если профиль уже загружен —
-// колбэк вызывается сразу; если нет — Code.js сам его догружает, мы просто ждём
-function pullRank(cb) {
-    var f = window._hassleLoadPlayerProfile;
-    if (typeof f !== 'function') { if (cb) cb(false); return; }
-    try {
-        f(function (p) {
-            if (_dead) return;
-            var r = (p && p.rank) ? String(p.rank) : '';
-            if (!r && _rank) { tr('RANK/пустой ответ профиля — оставляем прежнее звание', JSON.stringify(_rank)); if (cb) cb(true); return; }
-            if (r !== _rank) {
-                _rank = r;
-                log('звание:', r || '—', licensorReady() ? '→ помощник лицензёра активен' : '');
-                if (licensorReady() && !_announced) { _announced = true; gtAdd('~g~Помощник лицензёра~n~~w~Готов к работе', 3000, 3); }
-                updatePanel();
-            }
-            if (cb) cb(!!r);
+function dlgClose(showClosedMsg = true) {
+    if (!dlg.active) return;
+    dlg.active        = false;
+    dlg.awaitingInput = false;
+    if (showClosedMsg) {
+        // Закрыто из Telegram — редактируем сообщение в уведомление
+        dlg.tgMsgs.forEach(({ chatId, messageId }) => {
+            editMessageText(chatId, messageId,
+                `✅ <b>Диалог закрыт — ${displayName}</b>`, null);
         });
-    } catch (e) { if (cb) cb(false); }
-}
-function ensureRank() {
-    if (_rankTimer) { clearTimeout(_rankTimer); _rankTimer = null; }
-    if (!isGovSkin()) return;
-    var tries = 0;
-    (function step() {
-        if (_dead || !isGovSkin()) return;
-        pullRank(function (ok) {
-            if (_dead) return;
-            tries++;
-            if (!ok && tries < 8) _rankTimer = setTimeout(step, 5000 + tries * 2000);
+    } else {
+        // Закрыто в игре — удаляем сообщение из Telegram
+        dlg.tgMsgs.forEach(({ chatId, messageId }) => {
+            deleteMessage(chatId, messageId);
         });
-    })();
+    }
+    dlg.tgMsgs = [];
+    // FIX: закрываем Vue-компонент диалога в игре (иначе игра крашит)
+    try { window.closeLastDialog(); } catch(e) {}
+    debugLog('[DLG] Диалог завершён');
 }
-function onSkin(n) {
-    if (n === null || n === undefined || isNaN(n) || n === _skin) return;
-    _skin = n;
-    log('скин', n, isGovSkin() ? '— правительственный' : '— не правительственный');
-    ensureRank();
-    setTimeout(updatePanel, 150);
-}
-(function startSkinWatch() {
-    if (_dead) return;
-    var st = getStore();
-    if (!st || !st.state || !st.state.player) { setTimeout(startSkinWatch, 300); return; }
-    onSkin(readSkin());
+
+/**
+ * Отправляет ответ на диалог через sendClientEvent.
+ * FIX v2: Защита — проверяем dlg.active перед вызовом
+ */
+function dlgRespond(dialogId, response, listitem, inputText) {
+    // Если диалог уже закрыт — не отправляем
+    if (!dlg.active && response !== 0) {
+        debugLog(`[DLG] dlgRespond: диалог ${dialogId} уже не активен, пропускаем`);
+        sendToTelegram(
+            `⚠️ <b>Диалог уже закрыт, ответ не отправлен (${displayName})</b>`,
+            false, null);
+        return;
+    }
     try {
-        var un = st.watch(function (state) { return state.player.skinId; }, function (v) { onSkin(Number(v)); });
-        onUndo(function () { try { if (typeof un === 'function') un(); } catch (e) {} });
-    } catch (e) { warn('store.watch не удался, скин проверяется поллингом', e); every(function () { onSkin(readSkin()); }, 3000); }
-})();
-
-// ══════════════════════════ АНТИФЛУД И ОТПРАВКА ══════════════════════════
-// Зеркало серверного антифлуда: каждая команда/сообщение rate += 1000, затем rate -= прошедшее время.
-// rate >= 3000 → «Не флудите», команда НЕ выполняется; rate >= 6000 → кик. Перевыдача = /cancel + /givelic = 2 команды.
-var FLOOD_MAX = 3000, FLOOD_INC = 1000, FLOOD_MARGIN = 200;
-var _flood = { rate: 0, last: Date.now() };
-function floodDecay() { var n = Date.now(); _flood.rate = Math.max(0, _flood.rate - (n - _flood.last)); _flood.last = n; }
-function floodNote(n) { floodDecay(); _flood.rate += (n || 1) * FLOOD_INC; }
-function floodWait(n) { floodDecay(); var over = _flood.rate + n * FLOOD_INC - (FLOOD_MAX - FLOOD_MARGIN); return over > 0 ? Math.ceil(over) : 0; }
-function floodServerSaid(hard) { floodDecay(); _flood.rate = Math.max(_flood.rate, FLOOD_MAX + (hard ? 500 : 0)); }
-
-// Предыдущее звено цепочки sendChatInput (ставится в installHooks); наши команды идут мимо наших же перехватчиков
-var prevChat = null;
-function rawSend(text) {
-    floodNote(1);
-    try { if (typeof prevChat === 'function') return prevChat.call(window, text); } catch (e) {}
-    try { if (typeof window.sendChatInput === 'function') return window.sendChatInput(text); } catch (e) {}
-    try { if (typeof engine !== 'undefined') engine.trigger('SendChatInput', text); } catch (e) {}
-}
-
-// Обычный чат режется на части ≤ 83 символов (сервер отбрасывает длиннее), команды не режем
-var SAY_LIMIT = 83, SAY_GAP = 700;
-function splitSay(text, max) {
-    if (typeof text !== 'string') return [text];
-    if (text.charAt(0) === '/') return [text];
-    text = text.trim();
-    if (text.length <= max) return [text];
-    var parts = [], s = text;
-    while (s.length > max) {
-        var win = s.slice(0, max + 1), cut = -1, i, m;
-        var enders = ['. ', '! ', '? '];
-        for (m = 0; m < enders.length; m++) { i = win.lastIndexOf(enders[m]); if (i >= max * 0.4) cut = Math.max(cut, i + 1); }
-        if (cut === -1) { var commas = [', ', '; ']; for (m = 0; m < commas.length; m++) { i = win.lastIndexOf(commas[m]); if (i >= max * 0.4) cut = Math.max(cut, i + 1); } }
-        if (cut === -1) { i = win.lastIndexOf(' '); if (i > 0) cut = i; }
-        if (cut <= 0) cut = max;
-        parts.push(s.slice(0, cut).trim());
-        s = s.slice(cut).trim();
+        // Используем gm.EVENT_EXECUTE_PUBLIC как в Window.js, с fallback
+        const evtType = (window.gm && window.gm.EVENT_EXECUTE_PUBLIC !== undefined)
+            ? window.gm.EVENT_EXECUTE_PUBLIC
+            : 'server';
+        _dlgOrigSendClientEvent(evtType, 'OnDialogResponse',
+            dialogId, response, listitem, inputText || '');
+        debugLog(`[DLG] Ответ: id=${dialogId} resp=${response} item=${listitem} input="${inputText}"`);
+    } catch (err) {
+        debugLog(`[DLG] Ошибка ответа: ${err.message}`);
+        sendToTelegram(
+            `❌ <b>Ошибка ответа на диалог (${displayName}):</b>\n` +
+            `<code>${err.message.replace(/</g, '&lt;')}</code>`,
+            false, null);
     }
-    if (s) parts.push(s);
-    return parts.filter(Boolean);
-}
-var _sayQ = [], _sayBusy = false;
-function sayDrain() {
-    if (_dead) { _sayQ = []; _sayBusy = false; return; }
-    if (!_sayQ.length) { _sayBusy = false; return; }
-    _sayBusy = true;
-    var w = floodWait(1);
-    if (w > 0) { setTimeout(sayDrain, w + 5); return; }
-    rawSend(_sayQ.shift());
-    setTimeout(sayDrain, SAY_GAP);
-}
-function sendSay(text) {
-    splitSay(text, SAY_LIMIT).forEach(function (p) { _sayQ.push(p); });
-    if (!_sayBusy) sayDrain();
-}
-// Команда с ожиданием антифлуда (не раздуваем счётчик, если лимит исчерпан)
-function sendCmdPaced(text) {
-    (function go() {
-        if (_dead) return;
-        var w = floodWait(1);
-        if (w > 0) { setTimeout(go, w + 5); return; }
-        rawSend(text);
-    })();
 }
 
-// ══════════════════════════ ДИАЛОГИ ══════════════════════════
-// Наши диалоги 677/678/679 — только на клиенте: открываем через ОРИГИНАЛ игры (минуя монитор диалогов
-// Code2.js, чтобы они не зеркалились в Telegram), ответы перехватываем в sendClientEventCustom и серверу не шлём.
-var DLG_MENU = 677, DLG_ID = 678, DLG_TYPE = 679;
-function addDialog(params, content, prio) {
-    var f = window._hassleOrig_addDialogInQueue || window.addDialogInQueue;
-    if (typeof f !== 'function') { warn('addDialogInQueue недоступен'); return; }
-    return f.call(window, params, content, prio === undefined ? 0 : prio);
-}
-
-// ── Клавиатура Hassle: числовая раскладка «123», ники остаются видны, авто-подтверждение по «Send» ──
-var kbOurs = false, kbDialogId = null, kbTimer = null, kbDialogAt = 0;
-// Клавиатура у чата и у диалога ОДНА (Keyboard + window.currentKeyboardInput). Раньше kbDialogId залипал, если диалог ID закрыли
-// (Отмена/ESC/игра закрыла) — и следующая отправка чата/команды уходила как «ответ диалога 678»: открывалась выдача лицензии с этим текстом.
-// Теперь ввод считается ответом диалога, только если наш диалог ID РЕАЛЬНО открыт (.input-window, поле ввода внутри него); иначе это обычный ввод.
-function dlgInputVisible() {
+/**
+ * v2.1: Отправляет серверную навигацию (◀️/▶️ страницы от сервера).
+ * Соответствует Window.js onPaginateButton():
+ *   sendClientEvent(gm.EVENT_EXECUTE_PUBLIC, 'OnMultiDialogClickNavigButton', direction, dialogId, priority)
+ * @param {number} direction — 0 = назад, 1 = вперёд
+ */
+function dlgSrvPaginate(direction) {
+    if (!dlg.active) {
+        debugLog('[DLG] dlgSrvPaginate: диалог не активен');
+        return;
+    }
     try {
-        var ci = window.currentKeyboardInput;
-        if (ci && typeof ci.closest === 'function') return !!ci.closest('.input-window');
-        return !!document.querySelector('.input-window');
-    } catch (e) { return false; }
-}
-function kbDialogLive() { return !!kbDialogId && dlgInputVisible(); }   // диалог ID открыт → ввод его; нет → к диалогу не относится (без лимита по времени)
-function kbDialogDrop(why) { if (kbDialogId) { tr('KB/сброс диалога ID', why); } kbDialogId = null; }
-function sdlsOrig() { var f = window.setDrawLabelStatus; return (f && f.__orig) || f; }
-function kbEnsureHooks() {
-    var sd = window.setDrawLabelStatus;
-    if (typeof sd === 'function' && !sd.__code3) {
-        var origSd = sd;
-        var wsd = function (value) {
-            if (_dead || !kbOurs) return origSd.apply(this, arguments);
-            if (!value) {   // блокируем только скрытие ников, пока наша клавиатура реально открыта
-                var pauseOpen = isOpen('PauseMenu') || isOpen('MainMenu');
-                var kbVisible = !!document.querySelector('.keyboard-container');
-                if (kbVisible && !pauseOpen) return;
-                kbOurs = false;   // клавиатуры уже нет — флаг залип, сбрасываем
-            }
-            return origSd.apply(this, arguments);
-        };
-        wsd.__code3 = true; wsd.__orig = origSd;
-        window.setDrawLabelStatus = wsd;
-        onUndo(function () { if (window.setDrawLabelStatus === wsd) window.setDrawLabelStatus = origSd; });
-    }
-    var hk = window.hideKeyboard;
-    if (typeof hk === 'function' && !hk.__code3) {
-        var origHk = hk;
-        var whk = function () { kbOurs = false; return origHk.apply(this, arguments); };
-        whk.__code3 = true;
-        window.hideKeyboard = whk;
-        onUndo(function () { if (window.hideKeyboard === whk) window.hideKeyboard = origHk; });
+        const evtType = (window.gm && window.gm.EVENT_EXECUTE_PUBLIC !== undefined)
+            ? window.gm.EVENT_EXECUTE_PUBLIC
+            : 'server';
+        _dlgOrigSendClientEvent(evtType, 'OnMultiDialogClickNavigButton',
+            direction, dlg.dialogId, dlg.priority);
+        debugLog(
+            `[DLG] Серв. пагинация: direction=${direction}, ` +
+            `id=${dlg.dialogId}, priority=${dlg.priority}`
+        );
+        sendToTelegram(
+            `📄 <b>${direction === 0 ? '◀️ Предыдущая' : '▶️ Следующая'} страница — ${displayName}</b>\n` +
+            `<i>Сервер пришлёт обновлённый диалог...</i>`,
+            false, null
+        );
+    } catch (err) {
+        debugLog(`[DLG] Ошибка серв. пагинации: ${err.message}`);
+        sendToTelegram(
+            `❌ <b>Ошибка серверной пагинации (${displayName}):</b>\n` +
+            `<code>${err.message.replace(/</g, '&lt;')}</code>`,
+            false, null
+        );
     }
 }
-function scheduleKeyboardNumeric() {
-    kbEnsureHooks();
-    kbOurs = true;
-    if (kbTimer) clearInterval(kbTimer);
-    var a = 0;
-    kbTimer = setInterval(function () {
-        if (_dead) { clearInterval(kbTimer); kbTimer = null; return; }
-        a++;
-        try {
-            var cont = document.querySelector('.keyboard-container');   // рендерится только когда клавиатура видна
-            if (!cont) { if (a >= 30) { clearInterval(kbTimer); kbTimer = null; kbOurs = false; warn('клавиатура не появилась за 3 с'); } return; }
-            var switched = false;
-            // А: через interface('Keyboard')
-            try { var kb = iface('Keyboard'); if (kb && typeof kb.toggleNumbers === 'function') { if (!kb.isNumbers) kb.toggleNumbers(); switched = true; } } catch (e) {}
-            // Б: через Vue-инстанс элемента
-            if (!switched) {
-                try {
-                    var kbEl = document.querySelector('.keyboard');
-                    var vc = kbEl && (kbEl.__vueParentComponent || kbEl._vueParentComponent || kbEl.__vue__);
-                    var px = vc && (vc.proxy || vc);
-                    if (px && typeof px.toggleNumbers === 'function') { if (!px.isNumbers) px.toggleNumbers(); switched = true; }
-                } catch (e) {}
+
+// ── Хук addDialogInQueue ─────────────────────────────────────
+
+// FIX: сохраняем оригинал до первого патча.
+// hassleCleanupHooks() восстановит его перед каждой перезагрузкой,
+// поэтому здесь всегда будет «чистый» оригинал игры.
+if (typeof window.addDialogInQueue === 'function' && !window._hassleOrig_addDialogInQueue) {
+    window._hassleOrig_addDialogInQueue = window.addDialogInQueue;
+}
+const _dlgOrigAddDialogInQueue = window._hassleOrig_addDialogInQueue || window.addDialogInQueue;
+window.addDialogInQueue = function(dialogParams, content, priority) {
+    try {
+        // Bug fix: dialogParams может быть false (дефолтный параметр)
+        if (!dialogParams || typeof dialogParams !== 'string') {
+            return _dlgOrigAddDialogInQueue.call(this, dialogParams, content, priority);
+        }
+
+        const parsed   = JSON.parse(dialogParams.trim());
+        const dialogId = parseInt(parsed[0]);
+        const style    = parseInt(parsed[1]);
+
+        // HB-диалоги (900–913) — не трогаем
+        if (dialogId >= DLG_HB_MIN && dialogId <= DLG_HB_MAX) {
+            return _dlgOrigAddDialogInQueue.call(this, dialogParams, content, priority);
+        }
+
+        const title   = dlgStripColors(parsed[2] || '');
+        const info    = dlgStripColors(parsed[3] || '');
+        const button1 = dlgStripColors(parsed[4] || '');
+        const button2 = dlgStripColors(parsed[5] || '');
+
+        // v2.1: parsed[6/7] = paginate флаги от сервера (как в Window.js openParams[6/7])
+        const paginatePrev = !!(parsed[6]);
+        const paginateNext = !!(parsed[7]);
+
+        // v2.1: parsed[8] = prefillValue для INPUT (как в Window.js openParams[8])
+        const prefillValue = dlgStripColors(parsed[8] || '');
+
+        // v2.1: priority — третий аргумент addDialogInQueue (как в Window.js props.priority)
+        const dlgPriority = (typeof priority !== 'undefined' && priority !== null)
+            ? Number(priority) : 0;
+
+        // FIX: для INPUT/MSGBOX/PASSWORD — текст диалога хранится в content/stringParam
+        let contentText = '';
+        if (style === DIALOG_STYLE.INPUT ||
+            style === DIALOG_STYLE.MSGBOX ||
+            style === DIALOG_STYLE.PASSWORD) {
+            const rawContent = Array.isArray(content) ? content.join('') : String(content || '');
+            contentText = dlgStripColors(rawContent.split('<n>').join('\n')).trim();
+        }
+
+        // ── FIX v2: Разделяем заголовок и данные для TABLIST_HEADERS ──
+        let items   = [];
+        let headers = [];
+
+        if (content && (style === DIALOG_STYLE.LIST ||
+                        style === DIALOG_STYLE.TABLIST ||
+                        style === DIALOG_STYLE.TABLIST_HEADERS)) {
+
+            // Bug fix: content может быть массивом [], а не строкой
+            const contentStr = Array.isArray(content) ? content.join('<n>') : String(content);
+            const allItems = contentStr.split('<n>')
+                .map(dlgStripColors)
+                .filter(s => s.length > 0);
+
+            if (style === DIALOG_STYLE.TABLIST_HEADERS && allItems.length > 0) {
+                // Первая строка — заголовки колонок, НЕ делаем её кнопкой
+                headers = allItems[0]
+                    .split(' │ ')
+                    .map(h => h.trim())
+                    .filter(h => h.length > 0);
+                items = allItems.slice(1); // Данные начинаются со второй строки
+            } else {
+                items = allItems;
             }
-            // В: прямой клик по кнопке «123»
-            if (!switched) {
+        }
+
+        // ── Проверка выговоров (/find): диалог забирает модуль из Code.js и игре НЕ отдаётся ──
+        // Раньше здесь вызывался оригинал игры → /find рисовался в Vue (fade, курсор, скрытые ники),
+        // а затем откатывался — отсюда мерцание и «залипший» диалог. Стоит ДО обновления состояния dlg
+        // и до отправки в Telegram: ни то, ни другое для служебного /find не нужно.
+        if (window._warnCheckActive && typeof window._hassleWarnIntercept === 'function') {
+            let _warnConsumed = false;
+            try {
+                _warnConsumed = window._hassleWarnIntercept(dialogParams, content, priority);
+            } catch (e) {
+                debugLog('[DLG] Ошибка перехвата диалога выговоров: ' + e.message);
+            }
+            if (_warnConsumed) {
+                debugLog('[DLG] Диалог проверки выговоров обработан модулем — Vue/Telegram пропущены');
+                return; // НЕ вызываем _dlgOrigAddDialogInQueue — диалог не попадает в Vue
+            }
+        }
+        // ── END проверка выговоров ──────────────────────────────────────────────
+
+        // Если диалог содержит сообщение об авторизации/отключении — ставим флаг,
+        // чтобы подавить дублирующее уведомление "Вы были отключены от сервера"
+        const _dlgAllText = (title + ' ' + info + ' ' + contentText).toLowerCase();
+        // Блокировка аккаунта: сервер показывает диалог-сообщение и отключает. Шлём то же уведомление, что и при обычном отключении,
+        // но с текстом причины из диалога. Точный текст — new.pwn (LOGIN_STATE_CHECK_BAN), bans.pwn сам диалог не показывает; условие оставлено общим на случай других версий.
+        if (style === DIALOG_STYLE.MSGBOX &&
+            /(аккаунт[^.]{0,80}(заблокирован|забанен)|(заблокирован|забанен)[^.]{0,80}аккаунт|ip[-\s]?адрес[^.]{0,40}заблокирован)/i.test(_dlgAllText) &&
+            Date.now() - (window.__banNotifiedAt || 0) > 60000) {
+            window.__banNotifiedAt = Date.now();
+            window.__afterAuthDialog = true; window.__afterAuthDialogAt = Date.now(); // следующее «Вы были отключены от сервера» — следствие бана, второе уведомление не нужно
+            debugLog('[DLG] Обнаружена блокировка аккаунта');
+            // Текст диалога из new.pwn (LOGIN_STATE_CHECK_BAN): «Этот аккаунт заблокирован[ на N дней]», «Ник администратора: …», «Причина блокировки: …», «Дата и время: …»
+            const _banPlain = String(contentText || info || '');
+            const _banAdmin  = (_banPlain.match(/Ник администратора:\s*(.+)/i) || [])[1];
+            const _banReason = (_banPlain.match(/Причина блокировки:\s*(.+)/i) || [])[1];
+            const _banDate   = (_banPlain.match(/Дата (?:и время|блокировки):\s*(.+)/i) || [])[1];
+            const _banDur    = (_banPlain.match(/Длительность блокировки:\s*(.+)/i) || [])[1]; // только у блокировки по IP (authorization.pwn)
+            const _banIsIp   = /ip[-\s]?адрес[^.]{0,40}заблокирован/i.test(_banPlain);
+            const _banDays   = (_banPlain.match(/заблокирован\s+на\s+(\d+)\s+дн/i) || [])[1];
+            const _banInfo = (_banAdmin || _banReason)
+                ? `Срок: ${_banDur ? _banDur.trim() : (_banDays ? _banDays + ' дн.' : 'навсегда')}\n` +
+                  `Админ: ${(_banAdmin || '—').trim().replace(/</g, '&lt;')}\n` +
+                  `Причина: ${(_banReason || '—').trim().replace(/</g, '&lt;')}\n` +
+                  (_banDate ? `Дата и время: ${_banDate.trim()}\n` : '')
+                : '';
+            sendToTelegram(
+                `⛔ <b>${_banIsIp ? 'IP-адрес заблокирован' : 'Аккаунт заблокирован'} — отключение от сервера (${displayName})</b>\n` + _banInfo +
+                `<code>${(title + '\n' + (contentText || info)).trim().slice(0, 800).replace(/</g, '&lt;')}</code>`,
+                false,
+                { inline_keyboard: [
+                    [createButton("🔄 Отправить /rec 5", `send_rec_cmd_${uniqueId}`)],
+                    [createButton("⚙️ Управление", `show_controls_${uniqueId}`)]
+                ] }
+            );
+        }
+        if (_dlgAllText.includes('авторизац') || _dlgAllText.includes('отключены от сервера')) {
+            window.__afterAuthDialog = true; window.__afterAuthDialogAt = Date.now();
+            debugLog('[DLG] Диалог авторизации/отключения — флаг __afterAuthDialog установлен');
+        }
+
+        // Обновляем состояние
+        dlg.active        = true;
+        dlg.dialogId      = dialogId;
+        dlg.style         = style;
+        dlg.title         = title;
+        dlg.info          = info;
+        dlg.contentText   = contentText;
+        dlg.headers       = headers;
+        dlg.items         = items;
+        dlg.button1       = button1;
+        dlg.button2       = button2;
+        dlg.page          = 0;
+        dlg.awaitingInput = false;
+        // v2.1
+        dlg.paginate      = [paginatePrev, paginateNext];
+        dlg.priority      = dlgPriority;
+        dlg.prefillValue  = prefillValue;
+
+        // ── v2.1: Подробный debugLog — ВСЕ поля диалога ──────────────
+        debugLog(
+            `[DLG] ═══════════════ Диалог перехвачен ═══════════════\n` +
+            `  ID:          ${dialogId}\n` +
+            `  Style:       ${style} → ${dlgStyleName(style)} (${DLG_WINDOW_TYPE_NAMES[style] || '?'})\n` +
+            `  Priority:    ${dlgPriority}\n` +
+            `  Title:       "${title}"\n` +
+            `  Info/Sub:    "${info}"\n` +
+            `  ContentText: "${contentText.replace(/\n/g, '\\n')}"\n` +
+            `  Button1:     "${button1}"\n` +
+            `  Button2:     "${button2}"\n` +
+            `  Paginate:    prev=${paginatePrev}  next=${paginateNext}\n` +
+            `  PrefillVal:  "${prefillValue}"\n` +
+            `  Headers[${headers.length}]:  [${headers.join(' | ')}]\n` +
+            `  Items[${items.length}]: (следующие строки)`
+        );
+        // Логируем каждый item отдельной строкой
+        items.forEach((item, idx) => {
+            debugLog(`  [DLG]   item[${idx}]: "${item}"`);
+        });
+        debugLog(`[DLG] ════════════════════════════════════════════════`);
+
+        // ── Диалог "Точное время" от /c 60 — не даём попасть в Vue вообще ──────
+        if (title === "Точное время" && window._awaitC60Dialog) {
+            window._awaitC60Dialog = false;
+
+            // ── Режим «Отыгровка 27 мин»: извлекаем «Время в игре за час» ──
+            if (globalState.otygrovkaMode) {
                 try {
-                    var vals = cont.querySelectorAll('.keyboard-key__value');
-                    for (var i = 0; i < vals.length; i++) {
-                        if ((vals[i].textContent || '').trim() === '123') {
-                            if (vals[i].parentElement) { vals[i].parentElement.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); switched = true; }
+                    // Собираем все строки: info, contentText, items
+                    const allLines = [];
+                    if (info)        allLines.push(...info.split('\n'));
+                    if (contentText) allLines.push(...contentText.split('\n'));
+                    if (items && items.length > 0) allLines.push(...items);
+
+                    // ── Парсим «Время в игре за час» ────────────────────────
+                    let timeInHour = null;
+                    let initialMinutes = 0;
+                    for (const line of allLines) {
+                        if (line.includes('Время в игре за час')) {
+                            // Строка вида «Время в игре за час: │  │ 0 мин» или «Время в игре за час │ 0 мин»
+                            const parts = line.split('│');
+                            if (parts.length > 1) {
+                                timeInHour = parts[parts.length - 1].trim();
+                            } else {
+                                const colonIdx = line.indexOf(':');
+                                if (colonIdx !== -1) timeInHour = line.substring(colonIdx + 1).trim();
+                            }
+                            if (timeInHour !== null) {
+                                const mMatch = timeInHour.match(/(\d+)/);
+                                if (mMatch) initialMinutes = parseInt(mMatch[1], 10);
+                            }
                             break;
                         }
                     }
-                } catch (e) {}
-            }
-            if (!switched) warn('переключить клавиатуру на «123» не удалось');
-            // Ники над игроками — чтобы ввести нужный ID
-            try { var so = sdlsOrig(); if (typeof so === 'function') so.call(window, true); } catch (e) {}
-            // Перехват send() компонента клавиатуры: сами шлём OnDialogResponse (диалог не слушает синтетический Enter)
-            try {
-                var kbElH = document.querySelector('.keyboard');
-                var vcH = kbElH && (kbElH.__vueParentComponent || kbElH._vueParentComponent || kbElH.__vue__);
-                var ctxH = vcH && vcH.ctx;
-                if (ctxH && typeof ctxH.send === 'function' && !ctxH._code3SendHooked) {
-                    (function (orig) {
-                        ctxH.send = function () {
-                            var sv = (this && this.text != null) ? String(this.text) : ((window.currentKeyboardInput && window.currentKeyboardInput.value) || '');
-                            var sid = kbDialogId;
-                            if (sid && !kbDialogLive()) { kbDialogDrop('отправка при закрытом диалоге — это обычный ввод (чат/команда), не ответ диалога'); sid = null; }
-                            if (sid) kbDialogId = null;   // сброс ДО оригинала — Enter-fallback ниже увидит null и не задублирует
-                            orig.apply(this, arguments);
-                            if (sid && sv.trim() !== '') {
-                                setTimeout(function () { if (!_dead) window.sendClientEventCustom(0, 'OnDialogResponse', sid, 1, 0, sv); }, 0);
+
+                    // ── Парсим «Текущее время» (реальное, напр. «0:43») ─────
+                    let currentRealTime = null;
+                    for (const line of allLines) {
+                        if (line.includes('Текущее время') && !line.includes('Время в игре')) {
+                            const parts = line.split('│');
+                            if (parts.length > 1) {
+                                currentRealTime = parts[parts.length - 1].trim();
+                            } else {
+                                const colonIdx = line.indexOf(':');
+                                if (colonIdx !== -1) currentRealTime = line.substring(colonIdx + 1).trim();
                             }
-                            ctxH.send = orig;               // хук одноразовый
-                            ctxH._code3SendHooked = false;
-                        };
-                        ctxH._code3SendHooked = true;
-                    })(ctxH.send);
+                            break;
+                        }
+                    }
+
+                    globalState.otygrovkaTimeInHour  = timeInHour;
+                    globalState.otygrovkaCurrentTime = currentRealTime;
+
+                    const msgParts = [
+                        `🎭 <b>Отыгровка 27 мин — ${displayName}</b>`,
+                        `🕐 Текущее время: <b>${currentRealTime || '—'}</b>`,
+                        `⏱ Время в игре за час: <b>${timeInHour !== null ? timeInHour : 'не определено'}</b>`,
+                    ];
+
+                    // Если авто-режим — запускаем трекинг
+                    if (globalState.otygrovkaAuto) {
+                        const remaining = 27 - initialMinutes;
+                        if (remaining <= 0) {
+                            msgParts.push(`✅ Уже ≥27 мин — планируем выход в :59:20`);
+                        } else {
+                            msgParts.push(`▶️ Трекинг запущен: нужно ещё ~${remaining} мин`);
+                        }
+                        sendToTelegram(msgParts.join('\n'), false, null);
+                        // Запускаем трекинг с начальным значением из диалога
+                        startOtygrovkaTracking(initialMinutes);
+                    } else {
+                        // Просто информационный режим (без авто-цикла)
+                        sendToTelegram(msgParts.join('\n'), false, null);
+                    }
+
+                    debugLog(`[OTYGROVKA] Время за час: ${timeInHour} (${initialMinutes} мин), реальное время: ${currentRealTime}`);
+                } catch (e) {
+                    debugLog(`[OTYGROVKA] Ошибка парсинга времени: ${e.message}`);
                 }
-            } catch (e) { warn('send() hook:', e); }
-            clearInterval(kbTimer); kbTimer = null;
-        } catch (e) { warn('клавиатура:', e); }
-        if (a >= 30 && kbTimer) { clearInterval(kbTimer); kbTimer = null; kbOurs = false; }
-    }, 100);
+                // После считывания флаг ожидания диалога сбрасывается — c 60 был один раз
+                globalState.otygrovkaMode = false;
+            }
+            // ── END Отыгровка ──────────────────────────────────────────────────
+
+            // Отвечаем серверу напрямую (response=0 = закрыть)
+            dlgRespond(dialogId, 0, -1, '');
+            dlgClose(false);
+            debugLog('[DLG] "Точное время" — ответ серверу без показа диалога');
+            return; // НЕ вызываем _dlgOrigAddDialogInQueue — диалог не попадает в Vue
+        }
+        // ── END ────────────────────────────────────────────────────────────────
+
+        // ── Авто-закрытие диалога "Время на авторизацию ограничено" ───────────
+        // Появляется когда висим на экране авторизации и время истекло.
+        // Закрываем ТОЛЬКО если autoLoginConfig.enabled=false — т.е. мы сами
+        // намеренно ушли на авторизацию (строй, отыгровка, ручной выход и т.д.)
+        // Если autoLogin включён — диалог пришёл в неожиданный момент, не трогаем.
+        if (style === DIALOG_STYLE.MSGBOX &&
+            _dlgAllText.includes('авторизацию ограничено') &&
+            !autoLoginConfig.enabled) {
+            debugLog('[DLG] ⚡ Авто-закрытие: диалог авторизации (тайм-аут, autoLogin=ВЫКЛ) — Vue/Telegram пропущены');
+            try { dlgRespond(dialogId, 1, -1, ''); } catch(e) {}  // Симулируем нажатие "Закрыть"
+            dlg.active = false;
+            dlg.tgMsgs = [];
+            try { window.closeLastDialog(); } catch(e) {}
+            return; // НЕ вызываем _dlgOrigAddDialogInQueue — диалог не попадает в Vue
+        }
+        // ── END авто-закрытие авторизации ─────────────────────────────────────
+
+        dlgSendToTelegram();
+
+    } catch (err) {
+        debugLog(`[DLG] Ошибка перехвата addDialogInQueue: ${err.message}`);
+    }
+
+    return _dlgOrigAddDialogInQueue.call(this, dialogParams, content, priority);
+};
+
+// ── Хук sendClientEvent — фиксируем закрытие диалогов из игры ─
+// Сохраняем ОРИГИНАЛЬНЫЙ sendClientEvent ДО любых замен
+const _dlgOrigSendClientEvent = sendClientEvent;
+
+// FIX: сохраняем оригинал sendClientEventCustom до первого патча.
+// hassleCleanupHooks() восстановит его перед каждой перезагрузкой.
+if (typeof window.sendClientEventCustom === 'function' && !window._hassleOrig_sendClientEventCustom) {
+    window._hassleOrig_sendClientEventCustom = window.sendClientEventCustom;
 }
-onUndo(function () { if (kbTimer) { clearInterval(kbTimer); kbTimer = null; } kbOurs = false; });
-// Запасной путь: синтетический Enter от keyboard.send() (isTrusted=false) — если хук send() не встал
+const _dlgOrigSCE = window._hassleOrig_sendClientEventCustom || window.sendClientEventCustom;
+window.sendClientEventCustom = function(event, ...args) {
+    if (args[0] === 'OnDialogResponse') {
+        const respondedId = parseInt(args[1]);
+        if ((respondedId < DLG_HB_MIN || respondedId > DLG_HB_MAX) &&
+            dlg.active && dlg.dialogId === respondedId) {
+            // Игрок сам ответил в игре — закрываем без Telegram-уведомления
+            dlgClose(false);
+        }
+    }
+    // Безопасный вызов оригинала — используем сохранённый sendClientEvent
+    if (typeof _dlgOrigSCE === 'function') {
+        return _dlgOrigSCE.call(this, event, ...args);
+    }
+    return _dlgOrigSendClientEvent.call(this, event, ...args);
+};
+// FIX: обновляем глобальный sendClientEvent чтобы хук закрытия диалога работал.
+// Рекурсии нет — внутри хука используется _dlgOrigSendClientEvent, а не sendClientEvent.
+sendClientEvent = window.sendClientEventCustom;
+
+// ── Обработчик Telegram-коллбэков ────────────────────────────
+
+function handleDialogTgCallback(data, chatId, messageId, callbackQueryId) {
+    const uid = uniqueId;
+
+    if (!dlg.active && !data.startsWith(`dlg_noop_`)) {
+        sendToTelegram(
+            `⚠️ <b>Нет активного диалога (${displayName})</b>\n` +
+            `<i>Диалог уже закрыт или ещё не открыт</i>`,
+            false, null);
+        return; // answerCallbackQuery уже вызван выше в processUpdates
+    }
+
+    // ── Button1 ───────────────────────────────────────────────
+    if (data.startsWith(`dlg_btn1_${uid}`)) {
+        const btn = dlg.button1;
+        // FIX: listitem=-1 для не-списочных диалогов (как делает Window.js)
+        dlgRespond(dlg.dialogId, 1, -1, '');
+        sendToTelegram(`✅ <b>«${dlgHtml(btn)}» нажата (${displayName})</b>`, false, null);
+        dlgClose();
+
+    // ── Button2 (отмена) ──────────────────────────────────────
+    } else if (data.startsWith(`dlg_btn2_${uid}`)) {
+        const btn = dlg.button2 || 'Назад';
+        // FIX: listitem=-1 для отмены (как делает Window.js)
+        dlgRespond(dlg.dialogId, 0, -1, '');
+        sendToTelegram(`❌ <b>«${dlgHtml(btn)}» нажата (${displayName})</b>`, false, null);
+        dlgClose();
+
+    // ── Выбор элемента списка ─────────────────────────────────
+    } else if (data.startsWith(`dlg_item_`)) {
+        const match = data.match(/^dlg_item_(\d+)_/);
+        if (match) {
+            const idx      = parseInt(match[1]);
+            const itemName = dlg.items[idx] || '';
+            // FIX v2: idx уже правильный listitem (заголовок отделён при парсинге)
+            dlgRespond(dlg.dialogId, 1, idx, itemName);
+            sendToTelegram(
+                `✅ <b>Выбран пункт ${idx + 1}: «${dlgHtml(itemName.substring(0, 60))}» (${displayName})</b>`,
+                false, null);
+            dlgClose();
+        }
+
+    // ── Клиентская пагинация (внутри одного вызова диалога) ───
+    } else if (data.startsWith(`dlg_page_`)) {
+        const match = data.match(/^dlg_page_(\d+)_/);
+        if (match) {
+            dlg.page = parseInt(match[1]);
+            dlgUpdateTelegram();
+        }
+
+    // ── v2.1: Серверная пагинация ◀️ — предыдущая страница ───
+    } else if (data.startsWith(`dlg_srv_prev_${uid}`)) {
+        dlgSrvPaginate(0);
+        dlgClose(false); // сервер пришлёт новый диалог через addDialogInQueue
+
+    // ── v2.1: Серверная пагинация ▶️ — следующая страница ────
+    } else if (data.startsWith(`dlg_srv_next_${uid}`)) {
+        dlgSrvPaginate(1);
+        dlgClose(false); // сервер пришлёт новый диалог через addDialogInQueue
+
+    // ── Запрос ввода текста (INPUT / PASSWORD) ────────────────
+    } else if (data.startsWith(`dlg_input_${uid}`)) {
+        // FIX v2: Проверяем активность диалога
+        if (!dlg.active) {
+            sendToTelegram(
+                `⚠️ <b>Диалог уже закрыт, ввод недоступен (${displayName})</b>`,
+                false, null);
+            return; // answerCallbackQuery уже вызван выше в processUpdates
+        }
+
+        dlg.awaitingInput = true;
+        const isPass = dlg.style === DIALOG_STYLE.PASSWORD;
+        const prompt =
+            `✉️ ${isPass ? 'Введите пароль' : 'Введите текст'} для диалога ` +
+            `<b>"${dlgHtml(dlg.title)}"</b> (${displayName}):\n` +
+            `🔑 DLG_UID: ${uid}`;
+
+        sendToTelegram(prompt, false, { force_reply: true });
+
+    // ── Noop (счётчик страниц) ────────────────────────────────
+    } else if (data.startsWith(`dlg_noop_${uid}`)) {
+        // Ничего не делаем
+    }
+    // answerCallbackQuery уже вызван выше в processUpdates
+}
+
+// ── Обёртка processUpdates ────────────────────────────────────
+
+const _dlgOrigProcessUpdates = processUpdates;
+
+processUpdates = function(updates) {
+    const passThrough = [];
+
+    for (const update of updates) {
+        let consumed = false;
+
+        let updateChatId = null;
+        if (update.message)             updateChatId = update.message.chat.id;
+        else if (update.callback_query) updateChatId = update.callback_query.message.chat.id;
+
+        if (updateChatId && !config.chatIds.includes(String(updateChatId))) {
+            passThrough.push(update);
+            continue;
+        }
+
+        // ── Текстовые сообщения: ввод для диалога ──────────────
+        if (update.message && !consumed) {
+            const msgText   = update.message.text ? update.message.text.trim() : '';
+            const msgChatId = update.message.chat.id;
+
+            /** Вспомогательная функция отправки ввода в диалог */
+            function processDlgInput(text) {
+                dlg.awaitingInput = false;
+
+                // FIX v2: Проверяем активность диалога перед ответом
+                if (dlg.active && dlg.dialogId !== null) {
+                    dlgRespond(dlg.dialogId, 1, 0, text);
+                    sendToTelegram(
+                        `✅ <b>Текст отправлен в диалог (${displayName}):</b>\n` +
+                        `<code>${dlgHtml(text)}</code>`,
+                        false, null);
+                    dlgClose();
+                } else {
+                    sendToTelegram(
+                        `⚠️ <b>Диалог уже закрыт, текст не отправлен (${displayName})</b>\n` +
+                        `<i>Возможно, диалог закрылся до получения ответа</i>`,
+                        false, null);
+                    dlg.awaitingInput = false;
+                    dlgClose(false);
+                }
+
+                config.lastUpdateId = update.update_id;
+                setSharedLastUpdateId(config.lastUpdateId);
+            }
+
+            // Вариант 1: стандартный reply (Android/Desktop)
+            if (update.message.reply_to_message && msgText && dlg.awaitingInput) {
+                const replyText = update.message.reply_to_message.text || '';
+                if (replyText.includes(`DLG_UID: ${uniqueId}`)) {
+                    processDlgInput(msgText);
+                    consumed = true;
+                }
+            }
+
+        }
+
+        // ── Callback-query: dlg_* ───────────────────────────────
+        if (!consumed && update.callback_query) {
+            const cbData      = update.callback_query.data;
+            const cbChatId    = update.callback_query.message.chat.id;
+            const cbMessageId = update.callback_query.message.message_id;
+            const cbQueryId   = update.callback_query.id;
+
+            if (cbData.startsWith('dlg_')) {
+                const isOurs =
+                    cbData.endsWith(`_${uniqueId}`) ||
+                    cbData.includes(`_${uniqueId}_`);
+
+                answerCallbackQuery(cbQueryId); // FIX: подтверждаем сразу (дубли отсекаются внутри)
+                if (isOurs) {
+                    handleDialogTgCallback(cbData, cbChatId, cbMessageId, cbQueryId);
+                } else {
+                    answerCallbackQuery(cbQueryId);
+                }
+
+                config.lastUpdateId = update.update_id;
+                setSharedLastUpdateId(config.lastUpdateId);
+                consumed = true;
+            }
+        }
+
+        if (!consumed) passThrough.push(update);
+    }
+
+    if (passThrough.length > 0) {
+        _dlgOrigProcessUpdates(passThrough);
+    }
+};
+
+debugLog('[DLG] Dialog Monitor v2.1 загружен. Полный лог + серверная пагинация ◀️/▶️.');
+// ==================== END DIALOG MONITOR MODULE v2 ====================
+// ==================== END DIALOG MONITOR MODULE v2 ====================
+
+// ╔══════════════════════════════════════════════════════════╗
+// ║  MODULE: ЗАВОД — авто-производство на заводе             ║
+// ║  Описание: Перехватывает команды /zon и /zoff в чате     ║
+// ║             игры (не Telegram). В режиме ВКЛ:            ║
+// ║             1) автоматически нажимает кнопку             ║
+// ║                «Начать производство» при её появлении     ║
+// ║             2) автоматически заполняет интерфейс         ║
+// ║                токарного станка (Turner) по максимуму    ║
+// ║  Зависимости: debugLog, window.openInterface,            ║
+// ║               window.sendChatInput                       ║
+// ╚══════════════════════════════════════════════════════════╝
+// START ZAVOD MODULE //
 (function () {
-    function onKey(e) {
-        if ((e.key !== 'Enter' && e.keyCode !== 13) || e.isTrusted) return;
-        var sid = kbDialogId;
-        if (!sid) return;
-        if (!kbDialogLive()) { kbDialogDrop('Enter при закрытом диалоге — обычный ввод'); return; }
-        kbDialogId = null;
-        var sv = (window.currentKeyboardInput && window.currentKeyboardInput.value) || '';
-        if (sv.trim() !== '') setTimeout(function () { if (!_dead) window.sendClientEventCustom(0, 'OnDialogResponse', sid, 1, 0, sv); }, 0);
-    }
-    document.addEventListener('keydown', onKey, true);
-    onUndo(function () { document.removeEventListener('keydown', onKey, true); });
-})();
-every(function () {   // диалог ID не появился за 3 с или уже закрыт (ESC/игра) — сбросить, чтобы не перехватить чат
-    if (kbDialogId && Date.now() - kbDialogAt > 3000 && !dlgInputVisible()) kbDialogDrop('диалога ID нет на экране');   // 3 с — даём диалогу появиться; пока он открыт — висит сколько угодно
-}, 500);
-// Страховка как в pravo.js: ESC тоже сбрасывает флаг «наша клавиатура»
-(function () {
-    function onEsc(e) { if (e.keyCode === 27) kbOurs = false; }
-    window.addEventListener('keyup', onEsc);
-    onUndo(function () { window.removeEventListener('keyup', onEsc); });
-})();
+    'use strict';
 
-// ── Диалог 678: ввод ID игрока ──
-function showIdInput() {
-    kbDialogId = DLG_ID; kbDialogAt = Date.now();
-    scheduleKeyboardNumeric();
-    addDialog('[678,1,"Выдача лицензии","Введите ID игрока:","Далее","Отмена",0,0]', '', 0);
-}
-// ── Диалог 679: выбор типа лицензии ──
-var giveTarget = -1, giveNick = '', giveExact = false;
-// Ник для показа: «Имя_Фамилия» → «Имя Фамилия» (из подсказки, иначе ник последней выдачи)
-function nickDisp(id, hint) {
-    var n = stripListPrefix(hint) || lastRaw(id);
-    return n ? stripListPrefix(n).split('_').join(' ') : '';
-}
-function showTypeDialog(id, nickHint, exact) {
-    giveTarget = id;
-    nickHint = stripListPrefix(nickHint);
-    giveNick = nickHint || '';
-    giveExact = !!exact;   // ID введён вручную
-    var nk = nickDisp(id, nickHint);
-    var list = 'Выберите тип лицензии:<n>';
-    LIC_TYPES.forEach(function (t, i) { list += (i + 1) + '. ' + t.name + '  [' + t.price.toLocaleString('ru-RU') + ' ₽]<n>'; });
-    addDialog('[679,4,"Выдача лицензии | ID: ' + id + (nk ? ' | ' + nk : '') + '","","Выдать","Отмена",0,0]', list, 0);
-}
-// ── Диалог 677: меню лицензёра ──
-var menuItems = [];
-var skipIntReopen = false;   // как _pravoSkipIntReopen: меню открыто кнопкой панели — панель поверх диалога не возвращаем
-function onOff(v) { return v ? '{00FF00}Вкл' : '{FF0000}Выкл'; }
-function showLicMenu() {
-    if (!licensorReady()) {
-        gtAdd('~r~Лицензёр~n~~w~Нужен правительственный скин и звание Лицензёр', 3500, 3);
-        return;
-    }
-    menuItems = [{ id: 'givelic', name: 'Выдача лицензии' },
-                 { id: 'circle',  name: 'Круговое меню | ' + onOff(STATE.circle) },
-                 { id: 'tea',     name: 'Просьба о чае | ' + onOff(STATE.tea) }];
-    if (OPTS.AUTO_REISSUE && STATE.last && !STATE.last.done) {
-        menuItems.push({ id: 'reissue', name: 'Авто-перевыдача | {00FF00}' + STATE.last.name + ' [ID: ' + STATE.last.targetId + ']' + ((nickDisp(STATE.last.targetId) || STATE.last.nick) ? ' ' + (nickDisp(STATE.last.targetId) || STATE.last.nick) : '') });
-    }
-    var list = 'Помощник лицензёра<n>';
-    menuItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
-    addDialog('[677,4,"ПРАВИТЕЛЬСТВО | Лицензёр","","Выбрать","Отмена",0,0]', list, 0);
-    // Hassle: панель Interactions остаётся/возвращается поверх диалога (если он открыт не её кнопкой)
-    if (!skipIntReopen) setTimeout(function () { if (!_dead) updatePanel(); }, 0);
-    skipIntReopen = false;
-}
-function toggleTea() {
-    STATE.tea = !STATE.tea;
-    gtAdd(STATE.tea ? '~g~Просьба о чае~n~~w~Вкл: после выдачи лицензии напишу игроку в /n' : '~r~Просьба о чае~n~~w~Выкл', STATE.tea ? 4000 : 3000, 3);
-}
-function toggleCircle() {
-    STATE.circle = !STATE.circle;
-    gtAdd(STATE.circle ? '~g~Круговое меню~n~~w~Вкл: при открытии меню игрока сразу откроется выдача лицензии'
-                       : '~r~Круговое меню~n~~w~Выкл: меню игрока открывается как обычно', STATE.circle ? 4000 : 3000, 3);
-}
-
-// Обработка ответов на наши диалоги. true = обработано (серверу не передаём)
-function onDialogResponse(args) {
-    var id = parseInt(args[1]);
-    if (id !== DLG_MENU && id !== DLG_ID && id !== DLG_TYPE) return false;
-    var btn = Number(args[2]), li = parseInt(args[3]);
-    if (id === DLG_MENU) {
-        if (btn !== 1) { setTimeout(updatePanel, 0); return true; }   // отмена — возвращаем панель
-        var it = menuItems[li];
-        if (!it) return true;
-        if (it.id === 'givelic') setTimeout(showIdInput, 0);
-        else if (it.id === 'circle') { toggleCircle(); setTimeout(showLicMenu, 0); }
-        else if (it.id === 'tea')    { toggleTea();    setTimeout(showLicMenu, 0); }
-        else if (it.id === 'reissue') { doReissue(); setTimeout(showLicMenu, 0); }
-        return true;
-    }
-    if (id === DLG_ID) {
-        kbDialogId = null;   // диалог закрыт (любой кнопкой) — клавиатура больше не «его»
-        if (btn === 1) {
-            var inputId = String(args[4] || '').trim();
-            if (inputId) setTimeout(function () { showTypeDialogChecked(inputId); }, 0);
-        } else setTimeout(updatePanel, 0);   // отмена
-        return true;
-    }
-    // DLG_TYPE
-    if (btn !== 1) setTimeout(updatePanel, 0);
-    else if (li >= 0 && li < LIC_TYPES.length) giveByIndex(giveTarget, li, giveNick, giveExact);
-    giveTarget = -1; giveNick = ''; giveExact = false;
-    return true;
-}
-
-// ══════════════════════════ ПРОВЕРКА НИК ↔ ID ЧЕРЕЗ СЕРВЕРНЫЙ /id ══════════════════════════
-// /givelic принимает только ID и ничего не знает про ник. ID в SA-MP переиспользуются, поэтому ID по нику узнаём у сервера «/id <ник>»,
-// а прямо перед выдачей спрашиваем у сервера «/id <ID>» (он отвечает
-// «Ник, ID: N, уровень: …» или «Такого игрока нет») и сверяем ник. Совпало → выдаём; нет → отмена и подсказка,
-// у кого сейчас этот ID. Ответ сервера — единственный источник истины.
-var ID_LINE_RE = /^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(?:\d+\s*[.)]\s*)?(.*?),\s*ID:\s*(\d+),\s*уровень:/;   // «[время] N. Ник, ID: …» → группа 1 = Ник (без номера списка)
-var _idq = null;                                   // идущая проверка: { id, want, cb, timer, sentAt }
-var _idOk = { id: null, name: '', at: 0 };         // последняя подтверждённая серверная пара ник↔ID
-onUndo(function () { if (_idq) { clearTimeout(_idq.timer); _idq = null; } });
-function sameNick(name, want) {
-    var raw = stripListPrefix(name).toLowerCase();
-    want = stripListPrefix(want).split(' ').join('_').toLowerCase();
-    if (raw === want) return true;
-    var t = raw.split(/\s+/);
-    return t.length > 1 && t[t.length - 1] === want;   // перед ником стоит префикс (время и т.п.)
-}
-function whenFloodFree(n, fn) {                    // ждём, пока антифлуд пропустит n команд подряд
-    (function go() {
-        if (_dead) return;
-        var w = floodWait(n);
-        if (w > 0) { setTimeout(go, w + 5); return; }
-        fn();
-    })();
-}
-function idCheckFinish(res) {
-    var q = _idq; if (!q) return;
-    clearTimeout(q.timer); _idq = null;
-    tr('ID/ПРОВЕРКА', 'ID ' + q.id, 'ждали ник: ' + (q.want || '—'), 'итог: ' + (res.ok === true ? 'СОВПАЛО' : res.ok === false ? 'ОТКАЗ ' + res.reason : 'нет ответа ' + res.reason), res.name ? 'сервер назвал: ' + res.name : '', 'за ' + (q.sentAt ? Date.now() - q.sentAt : 0) + 'мс');
-    try { q.cb(res); } catch (e) { warn('idCheck cb:', e); }
-}
-// cb({ok:true,name} | {ok:false,reason:'mismatch'|'none'|'busy',name?} | {ok:null,reason:'timeout'|'flood'})
-function verifyTarget(id, nick, cb) {
-    if (OPTS.ID_CHECK === false) return cb({ ok: true, skipped: true, name: '' });
-    id = String(id).trim();
-    var want = nick ? norm(nick) : '';
-    var ttl = Number(OPTS.ID_CHECK_TTL) || 0;
-    if (_idOk.id === id && Date.now() - _idOk.at < ttl && (!want || sameNick(_idOk.name, want))) {
-        tr('ID/ПРОВЕРКА', 'ID ' + id, 'уже подтверждён сервером ' + (Date.now() - _idOk.at) + 'мс назад', _idOk.name);
-        return cb({ ok: true, cached: true, name: _idOk.name });
-    }
-    if (_idq) return cb({ ok: false, reason: 'busy' });   // предыдущая проверка ещё идёт (двойной тап)
-    _idq = { id: id, want: want, cb: cb, timer: null, sentAt: 0 };
-    var q = _idq;
-    whenFloodFree(2, function () {                        // /id + следующая команда не должны упереться в «Не флудите»
-        if (_idq !== q) return;
-        q.sentAt = Date.now();
-        q.timer = setTimeout(function () { if (_idq === q) idCheckFinish({ ok: null, reason: 'timeout' }); }, Number(OPTS.ID_CHECK_MS) || 2500);
-        rawSend('/id ' + id);
-    });
-}
-// cb({ok:true,id,name} | {ok:false,reason:'none'|'busy'} | {ok:null,reason:'timeout'|'flood'})
-function lookupIdByNick(nick, cb) {
-    var want = norm(nick || '');
-    if (!want) return cb({ ok: false, reason: 'none' });
-    var ttl = Number(OPTS.ID_CHECK_TTL) || 0;
-    if (_idOk.id !== null && Date.now() - _idOk.at < ttl && sameNick(_idOk.name, want)) {   // сервер только что сам назвал эту пару
-        tr('ID/ПОИСК', nickInfo(nick), 'из подтверждения сервера ' + (Date.now() - _idOk.at) + 'мс назад', 'ID ' + _idOk.id);
-        return cb({ ok: true, id: _idOk.id, name: _idOk.name, cached: true });
-    }
-    if (_idq) return cb({ ok: false, reason: 'busy' });
-    _idq = { id: null, byNick: true, want: want, cb: cb, timer: null, sentAt: 0 };
-    var q = _idq;
-    whenFloodFree(2, function () {
-        if (_idq !== q) return;
-        q.sentAt = Date.now();
-        q.timer = setTimeout(function () { if (_idq === q) idCheckFinish({ ok: null, reason: 'timeout' }); }, Number(OPTS.ID_CHECK_MS) || 2500);
-        rawSend('/id ' + stripListPrefix(nick).split(' ').join('_'));
-    });
-}
-function idCheckOnChat(clean) {
-    var q = _idq; if (!q || !q.sentAt) return;
-    var m = ID_LINE_RE.exec(clean);
-    if (q.byNick) {   // ищем ID по нику: берём строку с ТОЧНО этим ником (частичные совпадения игнорируем)
-        if (m) {
-            var nm = stripListPrefix(m[1]);
-            if (sameNick(nm, q.want)) { _idOk = { id: m[2], name: nm, at: Date.now() }; idCheckFinish({ ok: true, id: m[2], name: nm }); }
-        } else if (clean.indexOf('Такого игрока нет') !== -1) idCheckFinish({ ok: false, reason: 'none' });
-        else if (clean.indexOf('Не флудите') !== -1 || clean.indexOf('Пожалуйста, подождите несколько секунд') !== -1) idCheckFinish({ ok: null, reason: 'flood' });
-        return;
-    }
-    if (m) {
-        if (m[2] !== q.id) return;                         // строка про другого игрока
-        var name = stripListPrefix(m[1]);
-        if (!q.want || sameNick(name, q.want)) { _idOk = { id: q.id, name: name, at: Date.now() }; idCheckFinish({ ok: true, name: name }); }
-        else { _idOk = { id: null, name: '', at: 0 }; idCheckFinish({ ok: false, reason: 'mismatch', name: name }); }
-        return;
-    }
-    if (clean.indexOf('Такого игрока нет') !== -1) { _idOk = { id: null, name: '', at: 0 }; idCheckFinish({ ok: false, reason: 'none' }); }
-    else if (clean.indexOf('Не флудите') !== -1 || clean.indexOf('Пожалуйста, подождите несколько секунд') !== -1) idCheckFinish({ ok: null, reason: 'flood' });
-}
-// true — можно слать /givelic. Иначе уже показано уведомление.
-function idGuardPass(res, id, nick) {
-    if (res.ok === true) return true;
-    var who = nick ? stripListPrefix(nick).split('_').join(' ') : '';
-    if (res.ok === false) {
-        if (res.reason === 'busy') return false;
-        if (res.reason === 'none') gtAdd('~r~ID ' + id + '~n~~w~Игрока с таким ID нет — выдача отменена', 4500, 3);
-        else gtAdd('~r~Не тот игрок~n~~w~ID ' + id + ' сейчас у ' + stripListPrefix(res.name).split('_').join(' ') + (who ? ', а нужен ' + who : '') + ' — выдача отменена', 6000, 3);
-        return false;
-    }
-    if (OPTS.ID_CHECK_STRICT) { gtAdd('~r~Проверка /id~n~~w~Сервер не ответил — выдача отменена', 4000, 3); return false; }
-    gtAdd('~y~Проверка /id~n~~w~Сервер не ответил — выдаю без проверки', 2500, 3);
-    return true;
-}
-// ID введён вручную: сначала узнаём у сервера, чей он, и показываем ник в заголовке диалога выбора типа
-function showTypeDialogChecked(id) {
-    id = String(id).trim();
-    if (!/^\d+$/.test(id)) { gtAdd('~r~Выдача лицензии~n~~w~ID должен быть числом', 3000, 3); setTimeout(showIdInput, 0); return; }
-    verifyTarget(id, '', function (res) {
-        if (_dead) return;
-        if (res.ok === true) return showTypeDialog(id, res.name || '', true);
-        if (res.ok === false && res.reason !== 'busy') { idGuardPass(res, id, ''); setTimeout(showIdInput, 0); return; }
-        showTypeDialog(id, '', true);   // сервер не ответил — как раньше, без ника
-    });
-}
-
-// ══════════════════════════ ВЫДАЧА ЛИЦЕНЗИИ И ПЕРЕВЫДАЧА ══════════════════════════
-// Шлёт /givelic <ID> <тип> <цена>, запоминает данные для перевыдачи и авто-ответов
-function giveByIndex(targetId, idx, nickHint, exact) {
-    var c = LIC_TYPES[idx];
-    if (!c || targetId === null || targetId === undefined || targetId === '') return false;
-    var tid = targetId;
-    nickHint = stripListPrefix(nickHint);
-    verifyTarget(tid, nickHint, function (res) {   // сверка ник ↔ ID у сервера (/id) — только потом /givelic
-        if (_dead) return;
-        if (!idGuardPass(res, tid, nickHint)) { setTimeout(updatePanel, 0); return; }
-        whenFloodFree(1, function () {
-            if (_dead) return;
-            var vn = (res.ok === true && !res.skipped && res.name) ? res.name : null;
-            var hint = nickHint || vn || '';
-            var cmd = '/givelic ' + tid + ' ' + c.type + ' ' + c.price;
-            var nk = nickDisp(tid, hint);
-            log('отправка:', cmd, '| ник:', nk || '—');
-            tr('GIVE/отправка', cmd, 'ID ' + tid, 'ник: ' + (nk || '—'), 'тип: ' + c.name, vn ? 'проверено /id' : 'без проверки');
-            rawSend(cmd);
-            STATE.last = { targetId: tid, type: c.type, price: c.price, name: c.name, nick: nk, at: Date.now(), rawNick: null, nickFresh: false, _nw: [], hintRaw: hint || null, verifiedNick: vn };
-            refreshLastNick();
-            setTimeout(updatePanel, 0);
-        });
-    });
-    return true;
-}
-// ── Висит ли наше исходящее предложение (offer.pwn: SendPlayerOffer занимает слот O_OUTCOMIG_PLAYER только после успешного «Вы предложили…») ──
-// Отказ по штрафам / деньгам / дальности слот НЕ занимает — тогда /cancel перед перевыдачей не нужен. Слот освобождают: покупка, отказ, истечение (15 с на решение), /cancel.
-var _offerOut = null;   // { at, ttl } — когда сервер подтвердил наше предложение
-var _reissueCancelAt = 0;     // когда перевыдача отправила служебный /cancel (Telegram-модуль не показывает на него ответ сервера)
-var _reissueNoCancelAt = 0;   // когда перевыдача ушла БЕЗ /cancel (если сервер всё же скажет «Используйте /cancel» — один автоповтор с отзывом)
-var _reissueRetryDone = false;
-function _c3OfferPending() { return !!(_offerOut && Date.now() - _offerOut.at <= _offerOut.ttl); }
-// ── Выдача завершена ──
-// «Вы выдали "<лицензия>" игроку <ник> за N руб» (покупатель нажал Y) или «У покупателя уже есть этот тип лицензии».
-// После этого «Перевыдать» этому игроку бессмысленно (сервер ответит «уже есть этот тип лицензии»): убираем её и в игре, и в Telegram.
-// «Выдать лицензию» (другую) остаётся. Сервер держит ОДНО исходящее предложение (offer.pwn: O_OUTCOMIG_PLAYER), поэтому итог всегда относится к последней выдаче.
-var C3_SOLD_RE = /^\s*Вы выдали\s+(?:лицензию\s+)?[«"“`'].+?[»"”`']\s+игроку\s/;
-function _c3DoneOnChat(c) {
-    var l = STATE.last; if (!l || l.done || !l.at) return;
-    var why = null;
-    if (C3_SOLD_RE.test(c)) { if (Date.now() - l.at <= 60000) why = 'куплено'; }          // покупатель решает 15 с + проверка штрафов
-    else if (/^\s*У покупателя уже есть этот тип лицензии/.test(c)) { if (Date.now() - l.at <= 20000) why = 'уже есть'; }
-    if (!why) return;
-    l.done = why; l.doneAt = Date.now();
-    tr('GIVE/готово', why, 'ID ' + l.targetId, 'тип: ' + l.name);
-    setTimeout(updatePanel, 0);
-    try { if (typeof window.__code3TgDone === 'function') window.__code3TgDone(l); } catch (eT) {}   // Telegram: убрать «Перевыдать» под старыми сообщениями игрока
-}
-function _c3OfferOnChat(clean) {
-    try { _c3DoneOnChat(String(clean).replace(/^\s*\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/, '')); } catch (eD) {}
-    var c = String(clean).replace(/^\s*\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/, '');
-    if (/^\s*Вы (?:предложили|сделали предложение)\s/.test(c)) {   // «- текст (Ник)[id]» (чат игроков) сюда не попадает — начинается с «-»
-        _offerOut = { at: Date.now(), ttl: /купить у\s+[Вв]ас\s+["«']?лицензи/i.test(c) ? 20000 : 45000 };   // лицензию покупатель решает 15 с
-    } else if (/^\s*(?:Вы выдали\s|Игрок не принял решение по Вашему предложению|Вы отозвали\s+св[оё]е|У Вас нет активных предложений)/.test(c) || /^\s*\S+\s+отказался от Вашего предложения/.test(c)) {
-        _offerOut = null;
-    }
-}
-var reissueTimer = null;
-function reissueSend() {
-    var d = STATE.last; if (!d) return;
-    var want = stripListPrefix(d.verifiedNick || d.hintRaw || d.rawNick || '');
-    verifyTarget(d.targetId, want, function (res) {   // ID мог сменить владельца с прошлой выдачи — перепроверяем (если подтверждение старше ID_CHECK_TTL)
-        if (_dead || STATE.last !== d) return;
-        if (!idGuardPass(res, d.targetId, want)) { setTimeout(updatePanel, 0); return; }
-        d.verifiedNick = (res.ok === true && !res.skipped && res.name) ? res.name : null;
-        whenFloodFree(2, function () {
-            if (_dead || STATE.last !== d) return;
-            var cmd = '/givelic ' + d.targetId + ' ' + d.type + ' ' + d.price;
-            d.at = Date.now();
-            d.done = null; d.doneAt = 0;   // новая попытка выдачи — прошлый итог больше не действует
-            var hang = _c3OfferPending();   // /cancel — только если предложение реально висит (после отказа по штрафам и т.п. слот свободен)
-            if (hang) { _reissueCancelAt = Date.now(); rawSend('/cancel'); }
-            else { _reissueNoCancelAt = Date.now(); _reissueRetryDone = false; }
-            rawSend(cmd);
-            refreshLastNick();
-            log('перевыдача:', hang ? '/cancel +' : 'без /cancel (предложение не висит):', cmd);
-            var rnk = nickDisp(d.targetId) || d.nick || '';
-            tr('GIVE/перевыдача', (hang ? '/cancel + ' : '') + cmd, 'ID ' + d.targetId, 'ник: ' + (rnk || '—'), 'тип: ' + d.name);
-            gtAdd('~g~Авто-перевыдача~n~~w~' + d.name + ' → ' + (rnk ? rnk + ' ' : '') + 'ID: ' + d.targetId + ' | ' + Number(d.price).toLocaleString('ru-RU') + ' ₽', 3000, 3);
-            setTimeout(updatePanel, 0);
-        });
-    });
-}
-// Из «тишины» уходит мгновенно; если лимит исчерпан — одна отложенная перевыдача в первый допустимый момент
-function reissueLic() {
-    if (!STATE.last) return false;
-    if (reissueTimer) return true;
-    var wait = floodWait(2);
-    if (wait <= 0) { reissueSend(); return true; }
-    gtAdd('~y~Антифлуд~n~~w~Перевыдача через ' + (wait / 1000).toFixed(1) + ' с', Math.min(wait + 300, 2500), 3);
-    var tick = function () {
-        reissueTimer = null;
-        if (_dead) return;
-        var w = floodWait(2);
-        if (w > 0) { reissueTimer = setTimeout(tick, w + 5); return; }
-        reissueSend();
+    // ── Состояние модуля ───────────────────────────────────────
+    const zavod = {
+        active: false,        // Режим включён?
+        prodInterval: null,   // Таймер поиска кнопки «Начать производство»
+        turnerInterval: null, // Таймер заполнения Turner
+        domObserver: null,    // MutationObserver для появления Turner в DOM
     };
-    reissueTimer = setTimeout(tick, wait + 5);
-    return true;
-}
-onUndo(function () { if (reissueTimer) { clearTimeout(reissueTimer); reissueTimer = null; } });
 
-// ══════════════════════════ ОТМЕНА ПРЕДЛОЖЕНИЯ (/cancel) ══════════════════════════
-// Серверный /cancel отзывает наше исходящее предложение. Нужен, когда /givelic не прошёл из-за прошлого предложения:
-// сервер отвечает «Используйте /cancel чтобы отозвать предыдущее предложение» (offer.pwn, SendPlayerOffer).
-var _cancelAt = 0;   // когда ушёл наш /cancel — по этому окну Telegram-модуль принимает ответ сервера («Вы отозвали…»)
-function cancelOffer() {
-    if (!licensorReady()) return false;
-    whenFloodFree(1, function () {
-        if (_dead) return;
-        _cancelAt = Date.now();
-        tr('CANCEL/отправка', '/cancel', STATE.last ? 'последняя цель: ID ' + STATE.last.targetId : 'выдач ещё не было');
-        rawSend('/cancel');
-        gtAdd('~g~Отмена предложения~n~~w~Отправлен /cancel', 2500, 3);
-    });
-    return true;
-}
-function doReissue() {
-    if (STATE.last && STATE.last.done) {
-        gtAdd('~y~Перевыдача не нужна~n~~w~' + (STATE.last.done === 'куплено' ? 'Игрок уже купил эту лицензию' : 'У игрока уже есть эта лицензия') + ' · для другой — «Выдать лицензию»', 3500, 3);
-        setTimeout(updatePanel, 0);
-        return;
-    }
-    if (!OPTS.AUTO_REISSUE) return;
-    if (!STATE.last) {
-        gtAdd('~r~Авто-перевыдача~n~~w~Нет данных — сначала выдайте лицензию через меню', 3500, 3);
-        setTimeout(updatePanel, 0);
-        return;
-    }
-    reissueLic();
-}
-
-// ══════════════════════════ ПАНЕЛЬ INTERACTIONS (кнопки вместо клавиш) ══════════════════════════
-var INT_MENU = 9900, INT_REISSUE = 9901, INT_GIVE = 9902;
-var intOpen = false;          // панель Interactions открыта нами (или с нашими пунктами)
-var lastServerItems = [];     // серверные пункты — чтобы не терять их при наших обновлениях
-
-function panelAllowed() { return !!OPTS.PANEL && licensorReady() && isMobile(); }
-function ownItems() {
-    if (!panelAllowed()) return [];
-    var items = [[INT_MENU, 'Лицензёр: меню']];
-    if (OPTS.AUTO_REISSUE && STATE.last && !STATE.last.done) {
-        var raw = lastRaw(STATE.last.targetId);
-        var who = raw ? stripListPrefix(raw).split('_').join(' ') : STATE.last.name;
-        items.push([INT_REISSUE, 'Перевыдать на ' + STATE.last.name + ': ' + who]);
-    }
-    items.push([INT_GIVE, 'Выдать лицензию']);
-    return items;
-}
-function isOwnType(tp) { return tp === INT_MENU || tp === INT_REISSUE || tp === INT_GIVE; }
-function parseServerItems(params) {
-    var out = [];
-    try {
-        var p = (typeof params === 'string') ? JSON.parse(params) : (params || []);
-        for (var k in p) {
-            var it = p[k];
-            var arr = Array.isArray(it) ? it : (it && it.type !== undefined ? [it.type, it.title] : null);
-            if (arr && !isOwnType(arr[0])) out.push(arr);
+    // ── Хук sendChatInput — перехват /zon и /zoff ─────────────
+    // Команды набираются в чате игры (не в Telegram):
+    //   /zon  → включить авто-завод
+    //   /zoff → выключить авто-завод
+    const _origChat = window.sendChatInput;
+    window.sendChatInput = function (input) {
+        if (typeof input === 'string') {
+            const cmd = input.trim().toLowerCase();
+            if (cmd === '/zon')  { _zavodOn();  return; } // не отправляем в игру
+            if (cmd === '/zoff') { _zavodOff(); return; }
         }
-    } catch (e) {}
-    return out;
-}
-// setInfo на экземпляре компонента: движок может вызвать его напрямую и затереть наш список
-function hookSetInfo() {
-    try {
-        var ic = iface('Interactions');
-        if (!ic || ic.__code3SetInfo || typeof ic.setInfo !== 'function') return false;
-        var orig = ic.setInfo;
-        ic.setInfo = function (raw) {
-            if (_dead || !panelAllowed()) return orig.apply(this, arguments);
-            var server = parseServerItems(raw);
-            if (server.length) lastServerItems = server;
-            return orig.call(this, ownItems().concat(server));
-        };
-        ic.__code3SetInfo = true;
-        return true;
-    } catch (e) { return false; }
-}
-// Показать/обновить панель. Если нам она больше не положена — закрыть (только если открывали мы)
-function updatePanel() {
-    if (_dead) return;
-    if (!panelAllowed()) {
-        if (intOpen) { intOpen = false; try { window.closeInterface('Interactions'); } catch (e) {} log('панель Interactions закрыта (условия не выполнены)'); }
-        return;
-    }
-    try {
-        var merged = ownItems().concat(lastServerItems);
-        var inst = iface('Interactions');
-        var already = intOpen && inst && isOpen('Interactions');
-        if (already) {
-            hookSetInfo();
-            inst.setInfo(JSON.stringify(merged));                 // без перезагрузки — нет мерцания
-        } else {
-            window.openInterface('Interactions', JSON.stringify(merged));   // наш wrapper сам смержит списки
-            intOpen = true;
-        }
-    } catch (e) { warn('обновление Interactions:', e); }
-}
-window.__code3UpdatePanel = updatePanel;
-
-function onInteractionsClick(tp) {
-    if (tp === INT_MENU) {
-        intOpen = false;
-        skipIntReopen = true;
-        try { window.closeInterface('Interactions'); } catch (e) {}
-        setTimeout(showLicMenu, 0);
-        return true;
-    }
-    if (tp === INT_REISSUE) { doReissue(); return true; }       // панель остаётся — обновится после выдачи
-    if (tp === INT_GIVE) {
-        intOpen = false;
-        try { window.closeInterface('Interactions'); } catch (e) {}
-        showIdInput();
-        return true;
-    }
-    return false;
-}
-
-// ══════════════════════════ КРУГОВОЕ МЕНЮ (PlayerInteraction → сразу выбор лицензии) ══════════════════════════
-var openPrev = null;   // предыдущее звено цепочки openInterface (ставится в installHooks)
-var NICK_RE = /^[^\s_]+(?:_[^\s_]+)+$/;   // «Имя_Фамилия» (2+ части через «_») — ник игрока
-// ══════════════════════════ ОПРЕДЕЛЕНИЕ ЦЕЛИ (ник) — с нуля ══════════════════════════
-// Источник истины — сам компонент PlayerInteraction (исходник: PlayerInteraction.js игры):
-//   • data.actionName — «Ivan Petrov» (игра делает split('_').join(' ') из params[0] и пишет «Взаимодействие с …»);
-//     сервер кладёт туда ник цели (GetPlayerNameEx), а для не-игрока (машина/дом/NPC) — пустую строку;
-//   • проп openParams — сырые params ПЕРВОГО открытия (при повторном ответе сервера НЕ обновляется — это «протухший» источник).
-// Читаем то, что реально нарисовано на экране, поэтому кнопка всегда относится к тому, чьё меню открыто.
-// Порядок: actionName → (если в сессии он уже был заполнен, пустой actionName = «не игрок») → openParams только
-// в первые 1.5с жизни компонента → DOM «.player-interaction__action» → ник из события openInterface/updateParams.
-var Target = (function () {
-    var ev = { nick: '', at: 0, src: '' };
-    function clean(raw) {
-        if (typeof raw !== 'string') return '';
-        var s = stripListPrefix(raw.replace(/\{[0-9A-Fa-f]{6,8}\}/g, '').replace(/\s+/g, ' '));
-        if (!s || /[{}\[\]"<>]/.test(s)) return '';
-        var parts = s.split(/[ _]+/).filter(Boolean);
-        return parts.length >= 2 ? parts.join('_') : '';
-    }
-    function looseParse(s) {
-        try { return JSON.parse(s); } catch (e1) {}
-        try { return JSON.parse(s.replace(/\r?\n/g, '\\n')); } catch (e2) {}
-        var m = /^\s*\[\s*"((?:[^"\\]|\\.)*)"/.exec(s);
-        if (m) { try { return [JSON.parse('"' + m[1].replace(/\r?\n/g, '\\n') + '"')]; } catch (e3) {} }
-        tr('TARGET/parse', 'не удалось разобрать params', String(s).slice(0, 160));
-        return null;
-    }
-    function first(p) {
-        try {
-            if (typeof p === 'string') p = looseParse(p);
-            if (p && typeof p === 'object') return p[0];
-        } catch (e) { tr('TARGET/parse ОШИБКА', e); }
-        return undefined;
-    }
-    function nickFromParams(params) { var f = first(params); return typeof f === 'string' ? clean(f) : ''; }
-    // что сейчас показывает компонент: { nick, src, known }; st — состояние сессии (sawAction, at)
-    function read(vm, st) {
-        var r = { nick: '', src: 'нет данных', known: false };
-        st = st || {};
-        try {
-            var an = vm && vm.actionName;
-            if (typeof an === 'string' && an) { st.sawAction = true; r.nick = clean(an); r.src = 'actionName'; r.known = true; return r; }
-            if (typeof an === 'string' && st.sawAction) { r.src = 'actionName пуст (был заполнен) → не игрок'; r.known = true; return r; }
-        } catch (e) {}
-        try {
-            var op = vm && vm.openParams;
-            if (op !== undefined && op !== null) {
-                var f = first(op);
-                if (typeof f === 'string') {
-                    var young = !st.at || Date.now() - st.at < 1500;
-                    if (young) { r.nick = clean(f); r.src = 'openParams'; r.known = true; return r; }
-                    r.src = 'actionName пуст, openParams устарел → не игрок'; r.known = true; return r;
-                }
-            }
-        } catch (e) {}
-        try {
-            var el = document.querySelector('.player-interaction__action');
-            var tx = el && (el.textContent || '');
-            if (tx) { var cn = clean(tx.replace(/^\s*Взаимодействие с\s*/i, '')); if (cn) { r.nick = cn; r.src = 'DOM'; r.known = true; return r; } }
-        } catch (e) {}
-        if (ev.at && ev.nick && Date.now() - ev.at < 5000) { r.nick = ev.nick; r.src = 'событие ' + ev.src; }
-        return r;
-    }
-    function event(params, src) {
-        ev = { nick: nickFromParams(params), at: Date.now(), src: src || '?' };
-        tr('TARGET/событие', ev.src, 'ник из params=' + nickInfo(ev.nick));
-    }
-    return {
-        clean: clean, nickFromParams: nickFromParams, read: read, event: event,
-        setNick: function (n, src) { ev = { nick: clean(String(n || '')), at: Date.now(), src: src || 'setNick' }; },
-        last: function () { return ev; }
+        return typeof _origChat === 'function' ? _origChat.apply(this, arguments) : undefined;
     };
-})();
-function parseNick(params) { return Target.nickFromParams(params); }
-var circle = { pending: false, timer: null };
-function circleDone(why) {
-    if (circle.pending || circle.timer) tr('CIRCLE/конец', why || '');
-    circle.pending = false; if (circle.timer) { clearTimeout(circle.timer); circle.timer = null; }
-}
-function circleCanIntercept(nick) {
-    var re = NICK_RE.test(nick), lr = licensorReady(), r = !!(STATE.circle && lr && re);
-    tr('CIRCLE/перехват?', r ? 'ДА — сразу выбор лицензии' : 'нет — откроется обычное меню', 'STATE.circle=' + STATE.circle, 'licensorReady=' + lr, 'NICK_RE=' + re);
-    return r;
-}
-// Не смогли определить цель — открываем обычное круговое меню
-function circleShowNormal(params, nick, why) {
-    tr('CIRCLE/обычное меню', 'причина: ' + (why || '?'), nickInfo(nick));
-    circleDone('showNormal');
-    try { openPrev.call(window, 'PlayerInteraction', params); } catch (e) { tr('CIRCLE/ОШИБКА', 'openPrev бросил', e); }
-    Radial.onOpen(params, false);
-}
-function circleHandle(nick, params) {
-    circle.pending = true;
-    tr('CIRCLE/старт', nickInfo(nick), 'страховочный таймер 3000мс');
-    if (circle.timer) clearTimeout(circle.timer);
-    circle.timer = setTimeout(function () {
-        if (circle.pending && !_dead) { tr('CIRCLE/ТАЙМЕР 3с', 'resolveId не ответил вовремя'); trFail('КРУГОВОЕ МЕНЮ: сработала страховка 3с', 'ник: ' + nickInfo(nick)); circleShowNormal(params, nick, 'сработала страховка 3с'); }
-    }, 3000);   // страховка
-    resolveId(nick, function (id) {
-        if (!circle.pending || _dead) { tr('CIRCLE/ответ resolveId ПРОИГНОРИРОВАН', 'pending=' + circle.pending, '_dead=' + _dead, 'id=' + id); return; }
-        if (id === null) { circleShowNormal(params, nick, 'ID не определён: ' + srvWhy()); gtAdd('~y~Круговое меню~n~~w~/id: ' + srvWhy() + ' — откроется обычное меню', 3000, 3); tr('CIRCLE/уведомление', 'обычное меню: ' + srvWhy()); return; }
-        circleDone('ID получен');
-        log('круговое меню: выдача лицензии →', nick, '| ID:', id);
-        tr('CIRCLE/выдача', nickInfo(nick), 'ID ' + id);
-        var sent = srvSend('MenuInt_OnCloseInterface', 0);   // сам компонент мы не открывали — сообщаем серверу, что меню «закрыто»
-        tr('CIRCLE/MenuInt_OnCloseInterface', 'отправлено=' + sent);
-        tr('CIRCLE/showTypeDialog', 'ID ' + id, 'ник ' + nick); showTypeDialog(id, nick);   // сразу, без паузы
-    });
-}
 
-// ══════════════════════════ ПУНКТ «ВЫДАЧА ЛИЦЕНЗИИ» В РАДИАЛЬНОМ МЕНЮ ИГРОКА ══════════════════════════
-// Пункт добавляется ПРЯМО В ДАННЫЕ компонента (vm.menu) как обычная категория: иконку рисует сама игра
-// (родной «Персонаж» + карточка-лицензия), по нажатию раскрывается выбор типа в кольце (Права / Проф. права /
-// Оружие / Рыбалка / Охота), выбор → меню закрывается → /givelic <ID> <тип> <цена>. Серверу лишнего не шлём.
-// Если встроиться в круг не удалось — запасная DOM-кнопка (открывает диалог выбора лицензии).
-var pickOn = false;   // выбор лицензии в кольце раскрыт (по нему включаются ники и подмена затемнения под чат)
-var Radial = (function () {
-    var ENTRY_ID = 'code3_lic', MASK_ID = 'code3LicMask', BTN_ID = 'code3-moblic-btn';
-    var TITLE = 'Выдача лицензии';
-    var SVG_NS = 'http://www.w3.org/2000/svg';
-    var lastNick = '', busy = false, capBox = null, warned = false;
-    var labelsOn = false, shiftOn = false;
+    // ── Хук openInterface — ловим открытие Turner и Interactions ─
+    const _origOpen         = window.openInterface;
+    const _origSetCursor    = window.setCursorStatus; // сохраняем заранее, один раз
+    window.openInterface = function (name) {
 
-    function notify(text) { gtAdd(text, 3000, 3); }
-    function piOpen() { return isOpen('PlayerInteraction'); }
-    function getVm() { return iface('PlayerInteraction'); }
+        // ════════════════════════════════════════════════════════════
+        //  PRE-CALL БЛОК — всё ниже выполняется ДО _origOpen(),
+        //  потому что именно во время его выполнения движок скрывает
+        //  HUD и блокирует движение игрока.
+        // ════════════════════════════════════════════════════════════
+        let _hudVm                = null;
+        let _savedHideHud         = null;
+        let _savedHideChat        = null;
+        let _cursorPatched        = false;
 
+        if (zavod.active && name === 'Turner') {
 
-    // Координаты сектора i (0 — верх, по часовой) — те же, что игра считает для кнопок категорий
-    function coordsFor(vm, slot) {
-        try { var ang = (vm.k * slot + Math.PI / 2) % (Math.PI * 2); return vm.getCoords(vm.innerRadius, ang); } catch (e) { return null; }
-    }
-    function scopeAttr(box) {
-        try {
-            var ref = box.querySelector('.player-interaction__item') || box;
-            for (var i = 0; i < ref.attributes.length; i++) if (ref.attributes[i].name.indexOf('data-v-') === 0) return ref.attributes[i].name;
-        } catch (e) {}
-        return 'data-v-96e76c6f';
-    }
-    function removeBtn() { var old = document.getElementById(BTN_ID); if (old && old.parentNode) old.parentNode.removeChild(old); }
-    // Закрываем как компонент: closeInterface + событие серверу
-    function closeMenu() {
-        tr('RADIAL/closeMenu', 'closeInterface + MenuInt_OnCloseInterface');
-        try { window.closeInterface('PlayerInteraction'); } catch (e) { tr('RADIAL/ОШИБКА', 'closeInterface бросил', e); }
-        var sent = srvSend('MenuInt_OnCloseInterface', 0);
-        tr('RADIAL/MenuInt_OnCloseInterface', 'отправлено=' + sent);
-    }
-    // ID цели по нику — только через сервер (/id), см. resolveId
+            // ── 1. Перехватываем setCursorStatus ─────────────────────
+            // Движок вызывает setCursorStatus(X, true) при открытии
+            // интерфейса — это блокирует WASD/мышь/камеру игрока.
+            // Временно подменяем: пропускаем любой вызов с true,
+            // чтобы игра не знала, что у нас открыт UI с курсором.
+            window.setCursorStatus = function (type, status) {
+                if (status === true || status === 1) {
+                    debugLog('[ЗАВОД] 🛡️ setCursorStatus("' + type + '", true) — заблокирован');
+                    return; // не передаём в игру — движение сохраняется
+                }
+                return typeof _origSetCursor === 'function'
+                    ? _origSetCursor.apply(this, arguments)
+                    : undefined;
+            };
+            _cursorPatched = true;
+            debugLog('[ЗАВОД] 🛡️ setCursorStatus патч активен');
 
-    // ══════════ НАТИВНЫЙ РЕЖИМ: пункт внутри vm.menu ══════════
-    function hasEntry(vm) { try { return vm.menu.some(function (m) { return m && m._code3Lic; }); } catch (e) { return false; } }
-    function ownIndex(vm) { try { for (var i = 0; i < vm.menu.length; i++) if (vm.menu[i] && vm.menu[i]._code3Lic) return i; } catch (e) {} return -1; }
-    function isOwnSelected(vm) { try { var m = vm.menu[vm.selectedOption]; return !!(m && m._code3Lic); } catch (e) { return false; } }
+            // ── 2. Перехватываем manualHideHud / manualHideChat ──────
+            // Движок (или его JS-обёртка) вызывает эти методы прямо на
+            // Vue-прокси HUD-компонента, добавляя класс hud-iface-hidden
+            // (opacity:0; visibility:hidden; pointer-events:none).
+            // Подменяем методы на no-op до вызова _origOpen.
+            try {
+                _hudVm = typeof window.interface === 'function'
+                    ? window.interface('Hud')
+                    : null;
+                if (_hudVm) {
+                    _savedHideHud  = _hudVm.manualHideHud;
+                    _savedHideChat = _hudVm.manualHideChat;
 
-    // Ники над игроками: PlayerInteraction открывается с hideLabels. Включаем их, пока раскрыт выбор лицензии
-    function setLabels(on) {
-        if (labelsOn === on) return;
-        labelsOn = on;
-        try { if (typeof window.setDrawLabelStatus === 'function') window.setDrawLabelStatus(on); dbg('ники:', on ? 'показаны' : 'скрыты'); } catch (er) { dbg('setLabels:', er); }
-    }
-    function syncLabels(vm) {
-        var pick = false;
-        try { pick = piOpen() && isOwnSelected(vm); } catch (er) {}
-        var prev = pickOn;
-        pickOn = pick;
-        if (pick !== prev) Chat.sync();   // подмена затемнения под чат — в этом же кадре
-        var want = OPTS.RADIAL_LABELS !== false && pick;
-        if (want === labelsOn) return;
-        if (want) { setLabels(true); return; }
-        if (piOpen()) setLabels(false); else labelsOn = false;   // закрыто — игра вернула ники сама
-    }
-    function releaseLabels() { if (!labelsOn) return; if (piOpen()) setLabels(false); else labelsOn = false; }
-
-    // Подпункты кольца — типы лицензий
-    function licOptions() {
-        var out = [];
-        for (var i = 0; i < LIC_TYPES.length; i++) out.push({ id: 'code3_lic_' + i, title: LIC_TYPES[i].name, _code3LicIdx: i });
-        // Сетка игры кладёт 1-й пункт правее всех и идёт справа налево — разворачиваем, чтобы слева направо было Права → … → Охота
-        if (OPTS.RADIAL_LAYER_REVERSE !== false) out.reverse();
-        return out;
-    }
-    function characterIndex(vm) {
-        try {
-            for (var i = 0; i < vm.menu.length; i++) {
-                var m = vm.menu[i];
-                if (m && !m._code3Lic && !m._code3Pad && (m.icon === 'Character' || m.title === 'Персонаж')) return i;
+                    _hudVm.manualHideHud  = function () {
+                        debugLog('[ЗАВОД] 🛡️ manualHideHud() заблокирован');
+                    };
+                    _hudVm.manualHideChat = function () {
+                        debugLog('[ЗАВОД] 🛡️ manualHideChat() заблокирован');
+                    };
+                    debugLog('[ЗАВОД] 🛡️ HUD-методы патч активен');
+                }
+            } catch (e) {
+                debugLog('[ЗАВОД] Ошибка патча HUD-методов: ' + e.message);
             }
-        } catch (e) {}
-        return -1;
-    }
-    function configuredSlot() { return (typeof OPTS.RADIAL_SLOT === 'number') ? OPTS.RADIAL_SLOT : 4; }
-    // Сдвиг внешнего слоя (типы лицензий) по кругу в секторах по 22.5°; работает только если удалось подменить угол подсветки
-    function layerShift() {
-        if (typeof OPTS.RADIAL_LAYER_SHIFT === 'number') return OPTS.RADIAL_LAYER_SHIFT;
-        return configuredSlot() === 4 ? 2 : 0;
-    }
-    function patchLayerRotation(vm) {
-        var ctx = vm.$ && vm.$.ctx;
-        if (!ctx) { dbg('layer shift: нет vm.$.ctx'); return false; }
-        var d = Object.getOwnPropertyDescriptor(ctx, 'hoveredLayerRotation');
-        if (!d || typeof d.get !== 'function') { dbg('layer shift: нет hoveredLayerRotation'); return false; }
-        if (d.get.__code3Shift) return true;
-        var og = d.get;
-        var ng = function () {
-            var r = og.apply(this, arguments);
-            try { var n = layerShift(); if (shiftOn && n && isOwnSelected(vm)) r -= n * (vm.k / 2) * 180 / Math.PI; } catch (er) {}
-            return r;
-        };
-        ng.__code3Shift = true;
-        Object.defineProperty(ctx, 'hoveredLayerRotation', { enumerable: d.enumerable, configurable: true, get: ng, set: d.set });
-        return true;
-    }
-    function targetSlot(vm, total) {
-        var len = vm.menu.length, want = configuredSlot();
-        if (typeof want === 'number' && want >= 0 && want < total) return want;
-        var ch = characterIndex(vm);
-        if (ch < 0) return len;
-        var right = (OPTS.RADIAL_SIDE === 'right');
-        var t = right ? (ch + 1) % total : (ch - 1 + total) % total;
-        if (t >= len) return t;
-        return right ? t : ch;
-    }
-    function relayout(vm, from) {
-        for (var i = from; i < vm.menu.length; i++) {
-            var m = vm.menu[i], c = coordsFor(vm, i);
-            if (!m || !c) continue;
-            m.x = c.x; m.y = c.y;
-            if (m.options && m.options.length) m.options = vm.setOptionsPositions(i, m.options);
-        }
-    }
-    function addEntry(vm) {
-        var total = vm.DEFAULT_MENU_COUNT || 8, len = vm.menu.length;
-        if (len >= total) return false;
-        var opts = licOptions();
-        if (!opts.length) return false;
-        var idx = targetSlot(vm, total);
-        if (idx < 0 || idx >= total) return false;
-        var c = coordsFor(vm, idx);
-        if (!c) return false;
-        var entry = { id: ENTRY_ID, icon: 'Character', title: TITLE, _code3Lic: true, x: c.x, y: c.y };
-        if (idx >= len) {   // сектор свободен: пустышки до него + сам пункт
-            var adds = [];
-            for (var p = len; p < idx; p++) {
-                var pc = coordsFor(vm, p);
-                if (!pc) return false;
-                adds.push({ id: 'code3_pad_' + p, title: '', options: [], _code3Pad: true, x: pc.x, y: pc.y });
-            }
-            entry.options = vm.setOptionsPositions(idx, opts);
-            adds.push(entry);
-            for (var a = 0; a < adds.length; a++) vm.menu.push(adds[a]);
-        } else {            // сектор занят категорией сервера: вставляем и сдвигаем остальные на один сектор
-            entry.options = vm.setOptionsPositions(idx, opts);
-            vm.menu.splice(idx, 0, entry);
-            relayout(vm, idx + 1);
-        }
-        return true;
-    }
-    function removeEntry(vm) {
-        try {
-            var first = -1;
-            for (var i = vm.menu.length - 1; i >= 0; i--) {
-                var m = vm.menu[i];
-                if (m && (m._code3Lic || m._code3Pad)) { vm.menu.splice(i, 1); first = i; }
-            }
-            if (first >= 0) relayout(vm, first);
-        } catch (e) {}
-    }
-    function openOwn(vm, t) {
-        var m = vm.menu[t];
-        tr('RADIAL/openOwn', 'раскрыт пункт «Выдача лицензии»', 'сектор=' + t, 'ник=' + nickInfo(lastNick));
-        if (!m) return;
-        vm.onSelectOption(m.id);   // как ответ сервера для обычной категории — выбираем локально
-        syncLabels(vm);
-    }
-    // Подменяем методы компонента — на случай, если игра вызовет их сама
-    function patchVm(vm) {
-        if (patchedVms && patchedVms.has(vm)) return true;
-        var oSel = vm.selectOption, oLay = vm.selectLayerOption, oTS = vm.onTouchStart, oTE = vm.onTouchEnd;
-        if (typeof oSel !== 'function' || typeof oLay !== 'function') return false;
-        vm.selectOption = function (e, t) {
-            try {
-                var m = vm.menu[t];
-                if (m && m._code3Lic) { if (!(e && e.target && e.target._prevClass === 'controls-button--text')) openOwn(vm, t); return; }
-            } catch (er) { dbg('selectOption:', er); }
-            return oSel.apply(this, arguments);
-        };
-        vm.selectLayerOption = function (i) {
-            try { if (isOwnSelected(vm)) { pickType(vm, i); return; } } catch (er) { dbg('selectLayerOption:', er); }
-            return oLay.apply(this, arguments);
-        };
-        // долгое нажатие на подпункт перетаскивает его в «избранное» и шлёт серверу его id — для нашего не нужно
-        if (typeof oTS === 'function') vm.onTouchStart = function () { if (isOwnSelected(vm)) return; return oTS.apply(this, arguments); };
-        if (typeof oTE === 'function') vm.onTouchEnd = function () { if (isOwnSelected(vm)) return; return oTE.apply(this, arguments); };
-        // Баг игры: угол подсветки сектора не приводится к 0..2π (для сектора 7 подсветка рисуется снизу) — нормализуем
-        var oGC = vm.getCoords;
-        if (typeof oGC === 'function') vm.getCoords = function (e, t) {
-            if (typeof t === 'number' && t >= Math.PI * 2) t = t % (Math.PI * 2);
-            return oGC.call(this, e, t);
-        };
-        // Сдвиг веера типов лицензий: позиции пунктов и подсветка считаются со сдвигом на layerShift() секторов
-        shiftOn = false;
-        try { shiftOn = patchLayerRotation(vm); } catch (er) { dbg('layer shift:', er); }
-        var oSOP = vm.setOptionsPositions, oOML = vm.onMouseOverLayer;
-        if (typeof oSOP === 'function') vm.setOptionsPositions = function (e, t) {
-            try {
-                var n = layerShift();
-                if (shiftOn && n && typeof e === 'number' && t && t.length && t[0] && typeof t[0]._code3LicIdx === 'number') {
-                    return oSOP.call(this, e + (vm.DEFAULT_FIRST_LAYER_SECTORS || 8) - n / 2, t);
-                }
-            } catch (er) { dbg('setOptionsPositions:', er); }
-            return oSOP.apply(this, arguments);
-        };
-        if (typeof oOML === 'function') vm.onMouseOverLayer = function (e) {
-            var r = oOML.apply(this, arguments);
-            try {
-                var n = layerShift();
-                if (shiftOn && n && isOwnSelected(vm)) {
-                    vm.$nextTick(function () {
-                        try {
-                            if (vm.hoveredLayerOption !== e || !isOwnSelected(vm)) return;
-                            var rad = vm.$refs.container.getBoundingClientRect().height / 2 + vm.convert(vm.defaultMenuGap);
-                            var s = Math.PI * 2 / ((vm.DEFAULT_FIRST_LAYER_SECTORS || 8) * 2);
-                            var a = s * (e + vm.selectedOption * 2 - n) + s / 2 + Math.PI * 3 / 8;
-                            a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-                            var c = vm.getCoords(rad, a);
-                            vm.hoveredLayerSectorX = +c.x;
-                            vm.hoveredLayerSectorY = +c.y;
-                        } catch (er2) { dbg('hover shift:', er2); }
-                    });
-                }
-            } catch (er) { dbg('onMouseOverLayer:', er); }
-            return r;
-        };
-        // Следим за selectedOption: «Назад»/выбор другой категории меняют его не через наши методы
-        {
-            try {
-                if (typeof vm.$watch === 'function') {
-                    try { vm.$watch('selectedOption', function () { syncLabels(vm); }, { flush: 'sync' }); }
-                    catch (er0) { vm.$watch('selectedOption', function () { syncLabels(vm); }); }
-                }
-            } catch (er) { dbg('watch selectedOption:', er); }
-        }
-        var ok = vm.selectOption !== oSel && vm.selectLayerOption !== oLay;
-        if (ok && patchedVms) patchedVms.add(vm);
-        return ok;
-    }
-    // Перехват кликов на контейнере (capture) — независимо от того, как шаблон вызывает методы
-    function stopEv(e) { try { e.stopPropagation(); e.preventDefault(); } catch (er) {} }
-    function onCapClick(e) {
-        try {
-            var v = getVm();
-            if (!v || !hasEntry(v)) return;
-            var t = e.target;
-            if (!t || !t.closest) return;
-            if (t.closest('[data-code3-lic-item]')) { stopEv(e); openOwn(v, ownIndex(v)); return; }   // клик по нашему пункту круга
-            if (isOwnSelected(v)) {                                                                    // подпункт нашей категории
-                var li = t.closest('.player-interaction-layer__item');
-                if (li && li.parentNode) {
-                    var all = li.parentNode.querySelectorAll('.player-interaction-layer__item');
-                    var pos = Array.prototype.indexOf.call(all, li);
-                    if (pos >= 0) { stopEv(e); pickType(v, ((v.pageOptions && v.pageOptions.startIndex) || 0) + pos); }
-                    return;
-                }
-            }
-            var inner = t.closest('.player-interaction__inner');
-            var h = v.hoveredOption;
-            if (inner && h !== null && h !== undefined && v.menu[h] && v.menu[h]._code3Lic && t._prevClass !== 'controls-button--text') { stopEv(e); openOwn(v, h); }
-        } catch (er) { dbg('capture click:', er); }
-    }
-    function onCapTouch(e) {
-        try {
-            var v = getVm();
-            if (!v || !isOwnSelected(v)) return;
-            var t = e.target;
-            if (t && t.closest && t.closest('.player-interaction-layer__item')) e.stopPropagation();
-        } catch (er) {}
-    }
-    function attachCapture(box) {
-        if (capBox === box) return;
-        detachCapture();
-        box.addEventListener('click', onCapClick, true);
-        box.addEventListener('touchstart', onCapTouch, true);
-        capBox = box;
-    }
-    function detachCapture() {
-        if (!capBox) return;
-        capBox.removeEventListener('click', onCapClick, true);
-        capBox.removeEventListener('touchstart', onCapTouch, true);
-        capBox = null;
-    }
 
-    // Иконка: берём родной <svg> «Персонажа» (его отрисовала игра) и дорисовываем карточку-лицензию
-    var CARD_D = 'M17.5 17.4H29A2.5 2.5 0 0 1 31.5 19.9V28.5A2.5 2.5 0 0 1 29 31H17.5A2.5 2.5 0 0 1 15 28.5V19.9A2.5 2.5 0 0 1 17.5 17.4Z' +
-        'M17 20.2H20.6V24.6H17ZM22.2 20.4H29.4V21.9H22.2ZM22.2 23.2H29.4V24.7H22.2ZM17 26.6H29.4V28.1H17Z';
-    function mk(tag, attrs) {
-        var el = document.createElementNS(SVG_NS, tag);
-        for (var k in attrs) el.setAttribute(k, attrs[k]);
-        return el;
-    }
-    function paintIcon(svg) {
-        var paths = svg.querySelectorAll('path');
-        if (OPTS.RADIAL_ICON) {
-            for (var q = 0; q < paths.length; q++) paths[q].style.display = 'none';
-            var im = mk('image', { x: '0', y: '0', width: '32', height: '32', href: OPTS.RADIAL_ICON });
-            im.setAttributeNS('http://www.w3.org/1999/xlink', 'href', OPTS.RADIAL_ICON);
-            svg.appendChild(im);
-            return;
-        }
-        var defs = mk('defs', {});
-        var mask = mk('mask', { id: MASK_ID, maskUnits: 'userSpaceOnUse', x: '0', y: '0', width: '32', height: '32' });
-        mask.appendChild(mk('rect', { width: '32', height: '32', fill: '#fff' }));
-        mask.appendChild(mk('rect', { x: '13.4', y: '15.6', width: '20', height: '17', rx: '4', fill: '#000' }));
-        defs.appendChild(mask);
-        svg.appendChild(defs);
-        for (var i = 0; i < paths.length; i++) paths[i].setAttribute('mask', 'url(#' + MASK_ID + ')');
-        svg.appendChild(mk('path', { 'fill-rule': 'evenodd', d: CARD_D }));
-    }
-    function decorate(vm) {
-        var box = document.querySelector('.player-interaction__container');
-        var idx = ownIndex(vm);
-        if (!box || idx < 0) return;
-        var el = box.querySelectorAll('.player-interaction__item')[idx];
-        if (!el || (el.textContent || '').indexOf(TITLE) < 0) return;   // элемент ещё не отрисован
-        var stale = box.querySelectorAll('[data-code3-lic-item]');
-        for (var s = 0; s < stale.length; s++) if (stale[s] !== el) stale[s].removeAttribute('data-code3-lic-item');
-        if (!el.hasAttribute('data-code3-lic-item')) el.setAttribute('data-code3-lic-item', '1');
-        var svg = el.querySelector('svg');
-        if (!svg || svg.hasAttribute('data-code3-lic')) return;
-        svg.setAttribute('data-code3-lic', '1');
-        try { paintIcon(svg); } catch (er) { dbg('иконка:', er); }
-    }
-
-    // ══════════ ЗАПАСНОЙ РЕЖИМ: отдельная кнопка-DOM поверх круга ══════════
-    var LIC_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="#e0bf3e"><defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32"><rect width="32" height="32" fill="#fff"/><rect x="13.4" y="15.6" width="20" height="17" rx="4" fill="#000"/></mask></defs><g mask="url(#m)"><path d="M24 8C24 12.4183 20.4183 16 16 16C11.5817 16 8 12.4183 8 8C8 3.58172 11.5817 0 16 0C20.4183 0 24 3.58172 24 8Z"/><path d="M26.0113 32H32C32 27.7565 30.3143 23.6869 27.3137 20.6863C24.3131 17.6857 20.2435 16 16 16C11.7565 16 7.68688 17.6857 4.68629 20.6863C1.68571 23.6869 0 27.7565 0 32H6.65881C7.17634 28.7259 8.34695 25.3575 10.3003 23.1111C9.45815 24.9955 8.58027 28.4528 9.12668 32L23.5435 32C24.0899 28.4528 23.212 24.9955 22.3698 23.1111C24.3232 25.3575 25.4938 28.7259 26.0113 32Z"/></g><path fill-rule="evenodd" d="' + CARD_D + '"/></svg>';
-    var LIC_ICON_URI = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LIC_ICON_SVG);
-    function buildIcon(sa) {
-        return '<img ' + sa + ' class="player-interaction__icon-lic" draggable="false" alt="" src="' + LIC_ICON_URI + '"' +
-            ' style="display:block;width:2.96vh;height:2.96vh;object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none">';
-    }
-    // Компонент строит секторы асинхронно (mounted + ответ сервера) — ждём готовности
-
-    // ═══════════ НОВЫЙ ДВИЖОК: состояние + опрос раз в 100 мс ═══════════
-    // Не зависит от того, увидели мы событие открытия или нет: каждый тик сравниваем то, что ДОЛЖНО быть в круге
-    // (пункт «Выдача лицензии», если цель — игрок и мы лицензёр), с тем, что ЕСТЬ, и чиним расхождение.
-    // Новый экземпляр компонента = новая сессия (игра создаёт PlayerInteraction заново при каждом открытии).
-    var patchedVms = (typeof WeakSet === 'function') ? new WeakSet() : null;
-    function emptyS() { return { vm: null, nick: '', src: '', mode: '', sig: '', stall: 0, decision: '', nativeFailedSig: null, at: 0, sawAction: false }; }
-    var S = emptyS();
-
-    function piBox() { return document.querySelector('.player-interaction__container'); }
-    function isReady(vm, box) {
-        try {
-            var last = vm && Array.isArray(vm.menu) && vm.menu.length ? vm.menu[vm.menu.length - 1] : null;
-            return !!(box && vm && vm.k != null && vm.innerRadius != null && last && typeof last.x === 'number');
-        } catch (e) { return false; }
-    }
-    function menuSig(vm) {
-        try { return vm.menu.length + ':' + vm.menu.map(function (m) { return m ? String(m.id) + '/' + (m.title || '') : '-'; }).join('|'); } catch (e) { return '?'; }
-    }
-    function whyNot(nick) {
-        if (!OPTS.RADIAL_BTN) return 'RADIAL_BTN=false';
-        if (!licensorReady()) return 'не лицензёр: скин=' + _skin + ' gov=' + isGovSkin() + ' звание=' + JSON.stringify(_rank);
-        if (!nick) return 'ник цели не определён (меню не игрока или компонент ещё не заполнен)';
-        if (!NICK_RE.test(nick)) return 'ник не похож на ник игрока: ' + JSON.stringify(nick);
-        return '';
-    }
-    function setDecision(d) {
-        if (S.decision === d) return;
-        S.decision = d;
-        tr('RADIAL/решение', d, 'ник=' + nickInfo(S.nick) + ' (' + S.src + ')');
-    }
-    function release(why) {
-        if (S.vm || S.mode || S.nick || pickOn) tr('RADIAL/release', why, 'режим=' + (S.mode || '—'), 'ник=' + nickInfo(S.nick));
-        if (pickOn) { pickOn = false; Chat.sync(); }
-        releaseLabels();
-        removeBtn();
-        detachCapture();
-        S = emptyS();
-        busy = false;
-    }
-    function cleanup() { release('cleanup'); }
-
-    function begin(vm) {
-        if (S.vm) release('компонент заменён новым');
-        S = emptyS();
-        S.vm = vm; S.at = Date.now();
-        busy = false;
-        if (!_rmT0 || Date.now() - _rmT0 > 4000) rmBegin('(событие open не видели — сессия начата по появлению компонента)', '');
-        tr('RADIAL/новая сессия', 'создан PlayerInteraction', 'пунктов=' + ((vm.menu && vm.menu.length) || 0), 'actionName=' + JSON.stringify(vm.actionName), 'openParams=' + (vm.openParams === undefined ? 'нет' : tstr(vm.openParams).slice(0, 120)));
-    }
-    function onTarget(vm, t) {
-        var prev = S.nick;
-        S.nick = t.nick; S.src = t.src; lastNick = t.nick;
-        tr('TARGET/цель', nickInfo(t.nick), 'источник=' + t.src, 'known=' + t.known);
-        if (prev && t.nick !== prev) {   // в уже открытом меню цель поменялась — старый пункт снимаем, соберём заново
-            tr('TARGET/СМЕНА ЦЕЛИ', prev + ' → ' + (t.nick || '—'));
-            try { removeEntry(vm); } catch (e) {}
-            S.mode = ''; S.nativeFailedSig = null; busy = false; S.decision = '';
-        }
-        var ev = Target.last();
-        if (ev.nick && t.nick && ev.nick !== t.nick && Date.now() - ev.at < 5000)
-            tr('TARGET/РАСХОЖДЕНИЕ', 'сервер открывал меню для ' + ev.nick + ', а на экране ' + t.nick + ' — берём то, что на экране');
-    }
-
-    function tryNative(vm, box) {
-        if (OPTS.RADIAL_NATIVE === false) { tr('RADIAL/native', 'выключен опцией RADIAL_NATIVE=false'); return false; }
-        try {
-            if (!Array.isArray(vm.menu) || typeof vm.onSelectOption !== 'function' || typeof vm.setOptionsPositions !== 'function') { tr('RADIAL/native', 'у компонента нет нужных методов'); return false; }
-            if (!patchVm(vm)) { tr('RADIAL/native', 'не удалось подменить методы компонента'); return false; }
-            if (!hasEntry(vm) && !addEntry(vm)) { tr('RADIAL/native', 'нет свободного сектора', 'пунктов=' + vm.menu.length, 'секторов=' + (vm.DEFAULT_MENU_COUNT || 8)); return false; }
-            removeBtn();
-            attachCapture(box);
-            S.mode = 'native'; S.sig = menuSig(vm);
-            tr('RADIAL/режим', 'native: пункт встроен в круг', 'слот=' + ownIndex(vm), 'ник=' + nickInfo(S.nick));
-            return true;
-        } catch (er) {
-            tr('RADIAL/native', 'ОШИБКА при встраивании', er);
-            try { removeEntry(vm); } catch (e2) {}
-            return false;
-        }
-    }
-    function ensureEntry(vm, box) {
-        if (S.mode === 'native') {
-            if (hasEntry(vm)) { attachCapture(box); return; }
-            tr('RADIAL/пункт пропал', 'меню пересобрано — возвращаем', menuSig(vm));
-            S.mode = '';
-        }
-        if (S.mode === 'dom') {
-            if (document.getElementById(BTN_ID)) return;
-            S.mode = '';
-        }
-        var sig = menuSig(vm);
-        if (S.nativeFailedSig !== sig) {
-            if (tryNative(vm, box)) return;
-            S.nativeFailedSig = sig;
-        }
-        if (!document.getElementById(BTN_ID)) injectDom(vm, box);
-    }
-    function tick() {
-        if (_dead) return;
-        var open = piOpen(), vm = open ? getVm() : null;
-        if (!open || !vm) { if (S.vm || S.mode || S.nick) release(open ? 'компонента нет' : 'меню закрыто'); return; }
-        if (vm !== S.vm) begin(vm);
-        var t = Target.read(vm, S);
-        if (t.nick !== S.nick || t.src !== S.src) onTarget(vm, t);
-        var box = piBox();
-        if (!isReady(vm, box)) {
-            S.stall++;
-            if (S.stall === 1) tr('RADIAL/ждём компонент', { box: !!box, k: vm.k != null, innerRadius: vm.innerRadius != null, menuLen: (vm.menu && vm.menu.length) || 0 });
-            if (S.stall === 40) { tr('RADIAL/компонент не готов 4с (продолжаем ждать)'); trFail('РАДИАЛЬНОЕ МЕНЮ: компонент не готов 4с', 'ник: ' + nickInfo(S.nick)); }
-            return;
-        }
-        if (S.stall) { tr('RADIAL/компонент готов', 'ждали тиков: ' + S.stall); S.stall = 0; }
-        var why = whyNot(S.nick);
-        if (why) {
-            setDecision('НЕ показываем: ' + why);
-            if (hasEntry(vm)) { try { removeEntry(vm); } catch (e) {} }
-            if (S.mode) { removeBtn(); detachCapture(); S.mode = ''; }
-            return;
-        }
-        setDecision('показываем «Выдача лицензии»');
-        try {
-            ensureEntry(vm, box);
-            syncLabels(vm);
-            if (S.mode === 'native') decorate(vm);
-            else if (S.mode === 'dom') { var el = document.getElementById(BTN_ID); if (el) el.style.opacity = (vm.selectedOption !== null && vm.selectedOption !== undefined) ? '0.6' : '1'; }
-        } catch (er) { tr('RADIAL/ОШИБКА в tick', er); }
-    }
-
-    // ID цели по нику — ник перечитываем с экрана в момент нажатия; ID узнаём у сервера (/id), см. resolveId
-    function withTargetId(cb) {
-        var vm = getVm();
-        var t = vm ? Target.read(vm, S) : { nick: '', src: 'нет компонента' };
-        var nick = t.nick || S.nick || '';
-        tr('RADIAL/withTargetId', 'на экране=' + nickInfo(t.nick) + ' (' + t.src + ')', 'S.nick=' + nickInfo(S.nick), 'режим=' + (S.mode || '—'));
-        if (!nick) { busy = false; tr('RADIAL/ОШИБКА', 'ник пуст → «Не удалось определить игрока»'); trFail('РАДИАЛЬНОЕ МЕНЮ: ник цели пуст'); notify('~r~Выдача лицензии~n~~w~Не удалось определить игрока'); return; }
-        resolveId(nick, function (id) {
-            if (_dead || !piOpen()) { busy = false; tr('RADIAL/ответ resolveId ПРОИГНОРИРОВАН', '_dead=' + _dead, 'piOpen=' + piOpen(), 'id=' + id, '(меню закрыли, пока искали ID)'); return; }
-            if (id === null) { busy = false; tr('RADIAL/уведомление', 'ID не определён: ' + srvWhy(), nickInfo(nick)); notify('~r~Выдача лицензии~n~~w~/id: ' + srvWhy()); return; }
-            tr('RADIAL/ID получен', nickInfo(nick), 'ID ' + id);
-            cb(id, nick);
-        });
-    }
-    function giveLicense(id, idx, nick) {
-        tr('RADIAL/giveLicense', 'ID ' + id, 'ник ' + nickInfo(nick), 'тип #' + idx + (LIC_TYPES[idx] ? ' ' + LIC_TYPES[idx].name : ''));
-        try { if (giveByIndex(id, idx, nick)) { tr('RADIAL/giveByIndex', 'команда отправлена'); return; } tr('RADIAL/giveByIndex', 'вернул false → запасной диалог'); } catch (er) { warn('выдача из круга:', er); tr('RADIAL/ОШИБКА', 'giveByIndex бросил', er); }
-        showTypeDialog(id, nick);   // запасной путь — диалог выбора
-    }
-    function pickType(vm, i) {
-        var m = vm.menu[vm.selectedOption];
-        var o = m && m.options && m.options[i];
-        if (!o || !o.title || busy) { tr('RADIAL/pickType ОТКЛОНЁН', 'i=' + i, 'пункт=' + (o ? JSON.stringify(o.title) : 'нет'), 'busy=' + busy); return; }
-        var typeIdx = (typeof o._code3LicIdx === 'number') ? o._code3LicIdx : i;
-        tr('RADIAL/pickType', 'нажат подпункт i=' + i, 'тип #' + typeIdx + (LIC_TYPES[typeIdx] ? ' ' + LIC_TYPES[typeIdx].name : ''), 'ник=' + nickInfo(S.nick));
-        busy = true;
-        try { window.playSound('player_interaction/click-fast.mp3'); } catch (er) {}
-        withTargetId(function (id, nick) {
-            closeMenu();
-            setTimeout(function () { busy = false; giveLicense(id, typeIdx, nick); }, 0);
-        });
-    }
-
-    // ══════════ ЗАПАСНОЙ РЕЖИМ: отдельная кнопка-DOM поверх круга ══════════
-    function pickSlot(vm) {
-        var total = vm.DEFAULT_MENU_COUNT || 8;
-        var slot = configuredSlot();
-        if (typeof slot === 'number' && slot >= 0 && slot < total) return slot;
-        var want = targetSlot(vm, total);
-        if (want >= vm.menu.length && want < total) return want;
-        var best = -1, bestX = Infinity;
-        for (var i = vm.menu.length; i < total; i++) { var c = coordsFor(vm, i); if (c && c.x < bestX) { bestX = c.x; best = i; } }
-        return best;
-    }
-    function openDialog(id, nick) {
-        closeMenu();
-        setTimeout(function () { busy = false; showTypeDialog(id, nick); }, 0);
-    }
-    function onBtnClick(e) {
-        try { e.stopPropagation(); e.preventDefault(); } catch (er) {}
-        if (busy) return;
-        try { window.playSound('player_interaction/click-fast.mp3'); } catch (er) {}
-        tr('RADIAL/onBtnClick', 'нажата запасная DOM-кнопка', 'ник=' + nickInfo(S.nick));
-        busy = true;
-        withTargetId(openDialog);
-    }
-    function injectDom(vm, box) {
-        removeBtn();
-        var slot = pickSlot(vm);
-        if (slot < 0) { warn('нет свободного сектора в PlayerInteraction для кнопки лицензии'); tr('RADIAL/dom', 'нет свободного сектора — кнопку поставить некуда', menuSig(vm)); return; }
-        var c = coordsFor(vm, slot);
-        if (!c) { tr('RADIAL/dom', 'не удалось посчитать координаты сектора', slot); return; }
-        var sa = scopeAttr(box);
-        var b = document.createElement('div');
-        b.id = BTN_ID;
-        b.className = 'player-interaction__item';
-        b.setAttribute(sa, '');
-        b.style.transform = 'translate(' + c.x + 'px, ' + c.y + 'px)';
-        b.style.cursor = 'pointer';
-        b.style.webkitTapHighlightColor = 'transparent';
-        var icon = OPTS.RADIAL_ICON
-            ? '<img ' + sa + ' src="' + OPTS.RADIAL_ICON + '" style="width:2.96vh;height:2.96vh;object-fit:contain;display:block">'
-            : buildIcon(sa);
-        b.innerHTML = icon + '<div ' + sa + ' class="player-interaction__title">' + TITLE + '</div>';
-        b.addEventListener('click', onBtnClick);
-        b.addEventListener('touchstart', function () { b.style.filter = 'brightness(0.6)'; }, { passive: true });
-        b.addEventListener('touchend', function () { b.style.filter = ''; }, { passive: true });
-        b.addEventListener('touchcancel', function () { b.style.filter = ''; }, { passive: true });
-        box.appendChild(b);
-        S.mode = 'dom';
-        if (!warned) { warned = true; warn('пункт в круге не встроился — включена запасная кнопка'); }
-        tr('RADIAL/режим', 'dom: запасная кнопка', 'слот=' + slot, 'ник=' + nickInfo(S.nick));
-    }
-    every(tick, 100);
-    onUndo(function () { try { cleanup(); } catch (e) {} });
-    return {
-        // события открытия/обновления только «подталкивают» движок — решает он сам по состоянию компонента
-        onOpen: function (params, was) { Target.event(params, was ? 'open(меню уже было открыто)' : 'open'); if (!was) busy = false; setTimeout(tick, 0); },
-        onUpdate: function (params) { Target.event(params, 'update'); setTimeout(tick, 0); },
-        setNick: function (n) { Target.setNick(n, 'setNick'); },
-        resetBusy: function () { if (busy) tr('RADIAL/resetBusy', 'busy сброшен (было true)'); busy = false; },
-        inject: function () { setTimeout(tick, 0); },
-        cleanup: cleanup,
-        tick: tick,
-        state: function () { return { nick: S.nick, src: S.src, mode: S.mode, decision: S.decision, stall: S.stall, open: piOpen(), busy: busy, sessionAgeMs: S.at ? Date.now() - S.at : null }; }
-    };
-})();
-
-// ══════════════════════════ ЧАТ ПОВЕРХ ЗАТЕМНЕНИЯ РАДИАЛЬНОГО МЕНЮ ══════════════════════════
-// Hud и PlayerInteraction — соседние .interface с одинаковым z-index, поэтому подложка круга лежит выше чата, а на
-// Hassle игра ещё и прячет чат (hideChat:"mobile"). Пока раскрыт выбор типа лицензии (тот же момент, когда включаются
-// ники): штатные :before/:after круга прячем и рисуем то же самое слоем ВНУТРИ Hud под чатом, чат поднимаем выше слоя
-// и возвращаем на экран. В остальных меню и в самом круге — всё как в игре. OPTS.CHAT_UNDIM=false — отключить.
-var Chat = (function () {
-    var DIM_ID = 'code3-pi-dim', STYLE_ID = 'code3-pi-undim-css', HTML_CLS = 'code3-pi-undim';
-    var Z_DIM = 4000, Z_CHAT = 4001;
-    var bgUrl = null, lastSig = '', chatForced = false;
-
-    function enabled() { return OPTS.CHAT_UNDIM !== false && pickOn === true && isOpen('PlayerInteraction'); }
-    function getChat() { var hud = iface('Hud'); return (hud && hud.$refs && hud.$refs.chat) || null; }
-    function chatEl() {
-        var c = getChat();
-        return (c && c.$el && c.$el.nodeType === 1 && c.$el) || document.querySelector('.chat-container') || document.querySelector('.radmir-chat');
-    }
-    function hudLayer() { var el = chatEl(); return el ? el.closest('.interface') : null; }
-    function html() { return document.documentElement; }
-    function forceChatShown() {      // Hassle: игра скрыла чат — на время выбора лицензии показываем обратно
-        if (!isMobile()) return;
-        var hud = iface('Hud');
-        if (!hud || typeof hud.setChatStatus !== 'function') return;
-        if (hud.chatStatus === false) { try { hud.setChatStatus(true); chatForced = true; } catch (e) {} }
-    }
-    function restoreChatHidden() {   // вернулись в круг — прячем чат, как это делает игра
-        if (!chatForced) return;
-        chatForced = false;
-        if (!isOpen('PlayerInteraction')) return;
-        var hud = iface('Hud');
-        try { if (hud && typeof hud.setChatStatus === 'function') hud.setChatStatus(false); } catch (e) {}
-    }
-    (function injectCss() {
-        if (document.getElementById(STYLE_ID)) return;
-        var st = document.createElement('style');
-        st.id = STYLE_ID;
-        st.textContent =
-            'html.' + HTML_CLS + ' .player-interaction__container:before,' +
-            'html.' + HTML_CLS + ' .player-interaction__container:after{display:none!important}' +
-            'html.' + HTML_CLS + ' .chat-container>.chat{z-index:' + Z_CHAT + '!important}' +
-            'html.' + HTML_CLS + ' .radmir-chat{z-index:' + Z_CHAT + '!important;transition-property:opacity,left,top,transform!important}' +
-            '#' + DIM_ID + '{position:fixed;left:0;top:0;width:100vw;height:100vh;overflow:hidden;pointer-events:none;z-index:' + Z_DIM + '}' +
-            '#' + DIM_ID + ' .code3-pi-bg{position:absolute}';
-        (document.head || document.documentElement).appendChild(st);
-        onUndo(function () { var s = document.getElementById(STYLE_ID); if (s && s.parentNode) s.parentNode.removeChild(s); });
-    })();
-    function keepChatActive() {      // пока меню открыто, чат не должен выцветать
-        var c = getChat();
-        if (!c || !c.isInactive) return;
-        try { if (typeof c.clearInactiveTimeout === 'function') c.clearInactiveTimeout(); c.isInactive = false; } catch (e) {}
-    }
-    function readBgUrl(box) {        // адрес bg14.png берём у самого круга (хэш в имени файла у сборок разный)
-        try {
-            var bg = getComputedStyle(box, '::before').backgroundImage || '';
-            var m = /url\((['"]?)(.*?)\1\)/.exec(bg);
-            return m ? m[2] : null;
-        } catch (e) { return null; }
-    }
-    function teardown() {            // убираем наш слой и возвращаем штатные :before/:after в ТОМ ЖЕ кадре
-        var dim = document.getElementById(DIM_ID);
-        if (dim && dim.parentNode) dim.parentNode.removeChild(dim);
-        html().classList.remove(HTML_CLS);
-        lastSig = '';
-        restoreChatHidden();
-    }
-    function tick() {
-        if (_dead) return;
-        if (!enabled()) { if (document.getElementById(DIM_ID) || html().classList.contains(HTML_CLS)) teardown(); return; }
-        keepChatActive();
-        forceChatShown();
-        var box = document.querySelector('.player-interaction__container');
-        var host = hudLayer();
-        if (!box || !host) return;
-        var cr = box.getBoundingClientRect();
-        if (!cr.width || !cr.height) return;
-        if (!bgUrl) bgUrl = readBgUrl(box);   // читаем ДО того, как спрячем штатный :before
-        if (!bgUrl) return;
-        var dim = document.getElementById(DIM_ID);
-        if (dim && dim.parentNode !== host) { if (dim.parentNode) dim.parentNode.removeChild(dim); dim = null; }
-        if (!dim) {
-            dim = document.createElement('div');
-            dim.id = DIM_ID;
-            var bgd = document.createElement('div');
-            bgd.className = 'code3-pi-bg';
-            dim.appendChild(bgd);
-            host.appendChild(dim);
-            lastSig = '';
-        }
-        html().classList.add(HTML_CLS);
-        var vh = window.innerHeight, vhp = vh / 100;
-        var cx = cr.left + cr.width / 2, cy = cr.top + cr.height / 2;
-        var sig = [Math.round(cx), Math.round(cy), Math.round(cr.width), window.innerWidth, vh].join(',');
-        if (sig === lastSig) return;
-        lastSig = sig;
-        // подложка: тот же радиальный градиент, что у штатного :after (50% от 600% ширины круга = 3 ширины)
-        var R = Math.round(cr.width * 3);
-        dim.style.background = 'radial-gradient(circle ' + R + 'px at ' + Math.round(cx) + 'px ' + Math.round(cy) + 'px,' +
-            '#141414e6 30%,#141414cc 40%,#141414b3 50%,#14141499 60%,#14141480 70%)';
-        // bg14.png: тот же размер (106.5vh) и по центру круга, как штатный :before
-        var b = dim.firstChild, bW = 106.5 * vhp;
-        b.style.width = bW + 'px';
-        b.style.height = bW + 'px';
-        b.style.left = Math.round(cx - bW / 2) + 'px';
-        b.style.top = Math.round(cy - bW / 2) + 'px';
-        b.style.background = 'url("' + bgUrl + '") 50%/cover no-repeat';
-    }
-    // setChatIsInactive(true) от самого PlayerInteraction — гасим, пока наш выбор раскрыт
-    (function hookInactive() {
-        var orig = window.setChatIsInactive;
-        if (typeof orig !== 'function' || orig.__code3Undim) return;
-        var wrapped = function (e) {
-            try {
-                if (!_dead && e && enabled()) {
-                    var r = orig.call(this, false);
-                    var c = getChat();
-                    if (c && typeof c.clearInactiveTimeout === 'function') c.clearInactiveTimeout();
-                    return r;
-                }
-            } catch (er) { dbg('setChatIsInactive:', er); }
-            return orig.apply(this, arguments);
-        };
-        wrapped.__code3Undim = true;
-        window.setChatIsInactive = wrapped;
-        onUndo(function () { if (window.setChatIsInactive === wrapped) window.setChatIsInactive = orig; });
-    })();
-    every(tick, 250);
-    onUndo(function () { try { teardown(); } catch (e) {} });
-    return {
-        sync: function () { try { lastSig = ''; tick(); } catch (e) { dbg('chat sync:', e); } },
-        kick: function () { lastSig = ''; [30, 120, 300].forEach(function (ms) { setTimeout(tick, ms); }); },
-        teardown: teardown
-    };
-})();
-
-// ══════════════════════════ РЕАКЦИИ НА ЧАТ ══════════════════════════
-var _cool = {};
-function cooled(key, ms) { var n = Date.now(); if (_cool[key] && n - _cool[key] < ms) return false; _cool[key] = n; return true; }
-var _lastChat = { msg: '', at: 0 };
-
-function addr(id) { var raw = lastRaw(id); return raw ? raw.split('_').join(' ') : ('Жетон ' + id); }
-
-function onChat(message) {
-    var msg = String(message);
-    // защита от двойной обработки, если обёртка чата оказалась в цепочке дважды
-    var now = Date.now();
-    if (msg === _lastChat.msg && now - _lastChat.at < 150) return;
-    _lastChat.msg = msg; _lastChat.at = now;
-    if (!licensorReady()) return;   // не правительственный скин или не Лицензёр — ничего не делаем
-    try { if (typeof window.__code3TgEvent === 'function') window.__code3TgEvent(msg); } catch (eTg) {}   // ответы сервера на /givelic → Telegram (запасной путь)
-
-    // Сервер сказал «Не флудите» — подтягиваем нашу модель антифлуда к реальному счётчику
-    if (msg.indexOf('Пожалуйста, подождите несколько секунд') !== -1) floodServerSaid(true);
-    else if (msg.indexOf('Не флудите') !== -1) floodServerSaid(false);
-    // SMS: «Подождите несколько секунд...» = часть не ушла (повторим); эхо «SMS: ... | Получатель: ...» = ушла
-    if (msg.indexOf('Подождите несколько секунд') !== -1) { try { _c3SmsOnWait(); } catch (e) {} }
-    else if (msg.indexOf('SMS:') !== -1 && msg.indexOf('Получатель:') !== -1) { try { _c3SmsOnAck(); } catch (e) {} }
-
-    var clean = msg.replace(/\{[0-9a-fA-F]{6}\}/g, '');
-    try { idCheckOnChat(clean); } catch (eIc) { warn('idCheck:', eIc); }   // ответ сервера на нашу проверку «/id <ID>»
-    try { _c3OfferOnChat(clean); } catch (eOf) {}   // учёт: висит ли наше исходящее предложение (нужен ли /cancel при перевыдаче)
-    _c3CallOnChat(clean);   // входящие звонки / подтверждение ответа на звонок (кнопка «Ответ» в Telegram)
-    var last = STATE.last;
-    // Меню игрока открывается с 8 м (MIU: IsPlayerInRangeOfPlayer 8.0), а /givelic требует не дальше 6 м
-    if (last && last.at && Date.now() - last.at < 20000 && clean.indexOf('Игрок находится слишком далеко') !== -1 && cooled('far', 3000)) {
-        gtAdd('~y~Игрок далеко~n~~w~ID ' + last.targetId + (last.nick ? ' (' + last.nick + ')' : '') + ' · /givelic работает до 6 м, меню открывается с 8 м. Если рядом — проверьте ID', 4500, 3);
-    }
-
-    // /givelic не принят: у нас ещё висит предыдущее предложение — его надо отозвать (/cancel)
-    if (last && last.at && Date.now() - last.at < 20000 && clean.indexOf('чтобы отозвать предыдущее предложение') !== -1 && cooled('busy', 3000)) {
-        tr('GIVE/занято', 'есть активное предложение — нужен /cancel', 'ID ' + last.targetId);
-        // перевыдача ушла без /cancel, а слот занят (предложение другому / другого типа, о котором мы не знали) — один раз отзываем и повторяем сами
-        if (_reissueNoCancelAt && Date.now() - _reissueNoCancelAt < 6000 && !_reissueRetryDone) {
-            _reissueRetryDone = true;
-            _offerOut = { at: Date.now(), ttl: 20000 };
-            tr('GIVE/перевыдача', 'слот занят — отзываю (/cancel) и повторяю');
-            setTimeout(function () { if (!_dead) reissueLic(); }, 0);
-        }
-        gtAdd('~y~Запрос НЕ отправлен~n~~w~Есть активное предложение — отзовите его: /cancel (в Telegram — «Отменить»)', 5000, 3);
-    }
-
-    if (OPTS.AUTO_REPLIES && last && licensorReady()) {
-        // Неоплаченные штрафы у покупателя
-        if (clean.indexOf('У человека есть неоплаченные штрафы') !== -1) {
-            var fid = last.targetId;
-            setTimeout(function () { if (!_dead) whenNick(fid, function () { if (!_dead) sendSay(addr(fid) + ', у вас имеются неоплаченные штрафы. Оплатить их можно в любом банкомате'); }); }, 300);
-        }
-        // Запрет на покупку лицензии на оружие. Реагируем только на системную строку сервера, не на чат игроков
-        // (они кончаются на «(Ник)[id]») — иначе эхо нашего же сообщения запускает цикл
-        if (clean.indexOf('У покупателя наложен запрет на покупку лицензии на оружие') !== -1 &&
-            !/\(\S+\)\[\d+\]\s*$/.test(clean) && cooled('ban', 8000)) {
-            var bid = last.targetId;
-            var hm = clean.match(/Осталось\s+(\d+)\s+час/i);
+            // ── 3. Восстанавливаем всё через 600ms ───────────────────
+            // Turner к этому моменту уже закрыт (150-200ms).
+            // Восстановление нужно чтобы Chat/другие интерфейсы
+            // продолжали работать корректно.
             setTimeout(function () {
-                if (!_dead) whenNick(bid, function () { if (!_dead) sendSay(addr(bid) + ', на вас наложен запрет на покупку лицензии на оружие' + (hm ? '. Осталось ' + hm[1] + ' час(а)' : '')); });
-            }, 300);
+                // Cursor
+                if (_cursorPatched) {
+                    window.setCursorStatus = _origSetCursor;
+                    _cursorPatched = false;
+                    debugLog('[ЗАВОД] ✅ setCursorStatus восстановлен');
+                }
+                // HUD-методы
+                try {
+                    const hudNow = typeof window.interface === 'function'
+                        ? window.interface('Hud')
+                        : null;
+                    if (hudNow) {
+                        if (_savedHideHud)  hudNow.manualHideHud  = _savedHideHud;
+                        if (_savedHideChat) hudNow.manualHideChat = _savedHideChat;
+                        debugLog('[ЗАВОД] ✅ HUD-методы восстановлены');
+                    }
+                } catch (e) {}
+            }, 600);
         }
-        // Недостаточно денег / лицензия уже есть
-        var noMoney = clean.indexOf('У покупателя недостаточно денег') !== -1;
-        var hasLic = clean.indexOf('У покупателя уже есть этот тип лицензии') !== -1;
-        if (noMoney || hasLic) {
-            var ld = last;
+        // ════════════════════════════════════════════════════════════
+        //  END PRE-CALL БЛОК
+        // ════════════════════════════════════════════════════════════
+
+        const result = typeof _origOpen === 'function' ? _origOpen.apply(this, arguments) : undefined;
+
+        if (zavod.active && name === 'Turner') {
+            debugLog('[ЗАВОД] openInterface("Turner") → невидимый, HUD/чат/движение сохранены');
+
+            // ── 4. Скрываем .turner через opacity ────────────────────
+            // Используем opacity (не display:none) — Vue-компонент должен
+            // оставаться живым для корректной эмиссии событий прогресса.
+            // Серия попыток: DOM рендерится асинхронно.
+            var _turnerHidden = false;
+            [0, 16, 32, 80, 150].forEach(function (delay) {
+                setTimeout(function () {
+                    if (_turnerHidden) return;
+                    const el = document.querySelector('.turner');
+                    if (el) {
+                        el.style.setProperty('opacity',        '0',    'important');
+                        el.style.setProperty('pointer-events', 'none', 'important');
+                        el.style.setProperty('background',     'none', 'important');
+                        _turnerHidden = true;
+                        debugLog('[ЗАВОД] 🙈 .turner скрыт (opacity:0)');
+                    }
+                }, delay);
+            });
+
+            // ── 5. Turner_OnPlayerEnd → следующий тик (~1ms) ─────────
+            // Turner.js watch: { progress(t) { t>=100 && sendClientEvent(...,"Turner_OnPlayerEnd") } }
+            // Стреляем напрямую — не ждём Vue-watcher.
             setTimeout(function () {
-                if (_dead) return;
-                var ph = LIC_PHRASE[ld.type] || { nom: ld.name, acc: ld.name };
-                var price = Number(ld.price).toLocaleString('ru-RU');
-                whenNick(ld.targetId, function () {
-                    if (_dead) return;
-                    sendSay(noMoney ? addr(ld.targetId) + ', у вас недостаточно денег на ' + ph.acc + '. Стоимость: ' + price + ' руб.'
-                                    : addr(ld.targetId) + ', у вас уже есть ' + ph.nom);
-                });
-            }, 300);
+                try {
+                    if (typeof sendClientEvent === 'function' && typeof gm !== 'undefined') {
+                        sendClientEvent(gm.EVENT_EXECUTE_PUBLIC, 'Turner_OnPlayerEnd');
+                        debugLog('[ЗАВОД] ✅ Turner_OnPlayerEnd → мгновенно (~1ms)');
+                    }
+                } catch (e) {
+                    debugLog('[ЗАВОД] Ошибка Turner_OnPlayerEnd: ' + e.message);
+                    _scheduleTurnerFill(0); // резерв: найти компонент и заполнить
+                }
+            }, 0);
+
+            // ── 6. Принудительное закрытие если сервер не закрыл ─────
+            setTimeout(function () {
+                try {
+                    const stillOpen = typeof window.getInterfaceStatus === 'function'
+                        ? window.getInterfaceStatus('Turner')
+                        : document.querySelector('.turner');
+                    if (stillOpen) {
+                        window.closeInterface('Turner');
+                        debugLog('[ЗАВОД] 🔒 Turner закрыт принудительно');
+                    }
+                } catch (e) {}
+            }, 200);
         }
-    }
 
-    // «Просьба о чае»: сервер подтвердил выдачу (покупатель принял оффер)
-    // Пример: Вы выдали "Лицензия на ношение и хранение оружия" игроку Ник_Фамилия за 85.000 руб
-    if (STATE.tea && clean.indexOf('Вы выдали') !== -1 && licensorReady()) {
-        var tm = clean.match(/Вы выдали\s+(?:лицензию\s+)?["«“`'][^"»”`']+["»”`']\s+игроку\s+(\S+)\s+за\s+[\d.\s]+\s*руб/i);
-        if (tm && cooled('tea_' + tm[1], 5000)) {
-            var tNick = tm[1];
-            var tText = '/n ' + String(OPTS.TEA_TEXT).split('{nick}').join(tNick);
-            setTimeout(function () { if (!_dead) { sendCmdPaced(tText); log('просьба о чае →', tNick); } }, 1500);
-        }
-    }
-}
-
-// Code.js перезаписывает window.OnChatAddMessage при (пере)инициализации чата — поэтому следим и
-// при необходимости ставим обёртку заново (дубль обработки отсекается в onChat)
-function ensureChatHook() {
-    if (_dead) return;
-    var cur = window.OnChatAddMessage;
-    if (typeof cur === 'function' && !cur.__code3) {
-        var w = function (e, c, t) {
-            var r, innerErr = null;
-            try { if (typeof cur === 'function') r = cur.apply(this, arguments); } catch (x) { innerErr = x; }   // внутренний обработчик упал — наш разбор всё равно выполняется
-            if (!_dead) { try { onChat(e); } catch (er) { warn('onChat:', er); } }
-            if (innerErr) throw innerErr;
-            return r;
-        };
-        w.__code3 = true;
-        window.OnChatAddMessage = w;
-        dbg('хук чата установлен');
-    }
-}
-
-// ══════ Кнопка авто-ответа «Нахожусь в правительстве» у входящих SMS ══════
-var SMS_BTN_ENABLED = OPTS.SMS_BTN !== false;
-var SMS_TEXT = 'Здравствуйте, нахожусь в правительстве [/gps - Правительство]'; // текст пункта «Место»
-// Пункты, в которые раскрывается кнопка SMS: подпись -> что отправить в /sms
-var SMS_LABEL_PLACE = 'Место';
-var SMS_LABEL_PRICE = 'Ценовая политика';
-// Текст «Ценовой политики» собирается из LIC_TYPES (те же цены, что в меню выдачи). Хочешь свой текст - впиши строку сюда.
-var SMS_TEXT_PRICE = '';
-if (OPTS.SMS_TEXT) SMS_TEXT = String(OPTS.SMS_TEXT);
-if (OPTS.SMS_TEXT_PRICE) SMS_TEXT_PRICE = String(OPTS.SMS_TEXT_PRICE);
-// ── Отправка SMS с разбиением на части и очередью ─────────────────────────────
-// Сервер отвечает «Слишком длинное сообщение», если текст SMS длинный: 61 символ проходил, 80 - нет (точный лимит /sms в дампе мода не найден).
-// Поэтому режем на части <= SMS_MAX_LEN и шлём подряд. Если снова увидите «Слишком длинное сообщение» - уменьшите число.
-var SMS_MAX_LEN = 61;
-var SMS_PART_DELAY = 700; // мс между частями (как PRAVO_CHAT_PART_DELAY у обычного чата); плюс ждём по модели антифлуда
-var _c3SmsQueue = [];
-var _c3SmsBusy = false;
-var _c3SmsLastAt = 0;
-// Сервер режет частые SMS ответом «Подождите несколько секунд...» (серый текст в чате, команда НЕ выполняется).
-// Своего кулдауна /sms в дампе мода нет (PHONE_SMS_INTERVAL = 500 мс нигде не применяется, проверка в закрытой части), поэтому подстраиваемся:
-// получили «Подождите...» -> часть возвращается в начало очереди, пауза между частями растёт и запоминается.
-var SMS_GAP_STEP = 1500;   // мс: на сколько растёт пауза между частями после каждого «Подождите...»
-var SMS_GAP_MAX = 8000;    // мс: потолок паузы
-var SMS_RETRIES = 4;       // сколько раз повторяем одну часть, прежде чем сдаться
-var SMS_ACK_WINDOW = 2500; // мс после отправки части, в течение которых «Подождите...» считаем ответом именно на неё
-var _c3SmsGap = SMS_PART_DELAY;
-var _c3SmsLast = null;        // { job, at, done } - последняя отправленная часть
-
-// Режем по ", " (запятая остаётся в конце строки); слишком длинный кусок без запятых - общим резаком по словам
-function _c3SmsSplit(text, max) {
-    text = String(text == null ? '' : text).trim();
-    max = max || SMS_MAX_LEN;
-    if (text.length <= max) return text ? [text] : [];
-    var toks = text.split(', '), parts = [], cur = '';
-    for (var i = 0; i < toks.length; i++) {
-        var piece = toks[i] + (i < toks.length - 1 ? ',' : '');
-        var cand = cur ? cur + ' ' + piece : piece;
-        if (cand.length <= max) { cur = cand; continue; }
-        if (cur) parts.push(cur);
-        cur = piece;
-        if (cur.length > max) {
-            var sub = splitSay(cur, max);
-            cur = sub.pop() || '';
-            parts = parts.concat(sub);
-        }
-    }
-    if (cur) parts.push(cur);
-    return parts;
-}
-function _c3SmsDrain() {
-    if (_c3SmsBusy) return;
-    _c3SmsBusy = true;
-    (function next() {
-        if (!_c3SmsQueue.length) { _c3SmsBusy = false; return; }
-        var now = Date.now();
-        var gap = Math.max(0, _c3SmsGap - (now - _c3SmsLastAt));         // пауза между частями (растёт, если сервер просил подождать)
-        var fw = floodWait(1);                                            // антифлуд сервера (3000/1000 за команду)
-        var w = Math.max(gap, fw);
-        if (w > 0) {
-            if (fw >= 700) { try { gtAdd('~y~Антифлуд~n~~w~SMS через ' + (fw / 1000).toFixed(1) + ' с', Math.min(fw + 300, 2500), 3); } catch (_) {} }
-            setTimeout(next, w + 5);
-            return;
-        }
-        var job = _c3SmsQueue.shift();
-        rawSend('/sms ' + job.number + ' ' + job.text);
-        _c3SmsLastAt = Date.now();
-        _c3SmsLast = { job: job, at: _c3SmsLastAt, done: false };
-        setTimeout(next, _c3SmsGap);
-    })();
-}
-// Сервер ответил «Подождите несколько секунд...» на только что отправленную часть -> повторяем её позже
-function _c3SmsOnWait() {
-    var l = _c3SmsLast;
-    if (!l || l.done || Date.now() - l.at > SMS_ACK_WINDOW) return; // это «Подождите» от другой команды
-    l.done = true;
-    var job = l.job;
-    job.tries = (job.tries || 0) + 1;
-    _c3SmsGap = Math.min(SMS_GAP_MAX, _c3SmsGap + SMS_GAP_STEP);
-    try { console.log('[CODE3][SMS] «Подождите...» -> повтор части (' + job.tries + '), пауза ' + _c3SmsGap + ' мс', job.text); } catch (_) {}
-    if (job.tries > SMS_RETRIES) {
-        try { gtAdd('~r~SMS не ушло~n~~w~Сервер не принял сообщение', 3000, 3); } catch (_) {}
-        return;
-    }
-    try { gtAdd('~y~SMS~n~~w~Сервер просит подождать, повтор через ' + (_c3SmsGap / 1000).toFixed(1) + ' с', Math.min(_c3SmsGap + 300, 3500), 3); } catch (_) {}
-    _c3SmsQueue.unshift(job);
-    _c3SmsDrain(); // если цикл уже остановился (очередь опустела) - запускаем заново
-}
-// Эхо отправителю «SMS: ... | Получатель: ...» = часть дошла, «Подождите» после неё уже не к ней
-function _c3SmsOnAck() {
-    if (_c3SmsLast) _c3SmsLast.done = true;
-}
-function _c3SmsSend(number, text) {
-    var parts = _c3SmsSplit(text, SMS_MAX_LEN);
-    for (var i = 0; i < parts.length; i++) _c3SmsQueue.push({ number: number, text: parts[i] });
-    try { console.log('[CODE3][SMS] -> ' + number + ': ' + parts.length + ' сообщ.', parts); } catch (_) {}
-    _c3SmsDrain();
-}
-
-// ── Ответ на входящий звонок прямо в разговоре (для кнопки «Ответ» в Telegram) ───────────────
-// В моде (phone.pwn + OnPlayerText) после /p обычный текст из чата уходит собеседнику как «[Тел] Ник: текст» (лимит 83 символа).
-// Поэтому: шлём /p, ждём подтверждение «Вы ответили на звонок ...» и только потом говорим текст. Если звонок уже сброшен
-// («Нет входящих вызовов») - текст НЕ шлём, иначе он ушёл бы в обычный чат.
-var CALL_IN_TTL = 120000;   // мс: сколько помним входящий звонок как «ещё можно ответить»
-var CALL_ANS_WAIT = 4000;   // мс: сколько ждём «Вы ответили на звонок» после /p
-var _c3CallIn = {};         // номер -> время входящего звонка (по строке «Входящий звонок | Номер: N»)
-var _c3CallJob = null;      // { text, cb, timer } - ждём подтверждение ответа
-var _c3CallWho = {};        // номер -> имя звонящего (по строке «Входящий звонок | Номер: N | Вызывает Ник»)
-var _c3CallOut = {};        // номер -> { who, at } - мы позвонили, ждём ответа (по строке «Исходящий звонок | Номер: N | Ожидание ответа от Ник...»)
-var _c3CallActive = null;   // { num, who, at } - разговор, на который уже ответили (вручную или кнопкой): в него можно говорить без /p
-var CALL_ACTIVE_TTL = 30 * 60 * 1000;   // мс: страховка, если «Звонок окончен» не пришёл
-// Имя из строки чата: без {btn:..}, {v:Ник} -> Ник, без цветовых кодов и хвостового «...»
-function _c3CleanName(s) {
-    return String(s == null ? '' : s).replace(/\{btn:[^}]*\}/g, '').replace(/\{v:([^}]*)\}/g, '$1').replace(/\{[0-9a-fA-F]{6}\}/g, '')
-        .replace(/\s+/g, ' ').replace(/(\.{2,}|…)\s*$/, '').trim();
-}
-function _c3Norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/[_\s]+/g, ' ').trim(); }
-function _c3CallJobEnd(res) {
-    var j = _c3CallJob;
-    if (!j) return;
-    _c3CallJob = null;
-    try { clearTimeout(j.timer); } catch (e) {}
-    try { j.cb(res); } catch (e) {}
-}
-function _c3CallOnChat(clean) {
-    try {
-        var m = clean.match(/^\s*Входящий звонок\s*\|\s*Номер:\s*(\d+)(?:\s*\|\s*Вызывает\s+(.+))?/);
-        if (m) { _c3CallIn[m[1]] = Date.now(); if (m[2]) _c3CallWho[m[1]] = _c3CleanName(m[2]); return; }
-        // Мы позвонили: «Исходящий звонок | Номер: N | Ожидание ответа от Ник...» - запоминаем, кому звоним
-        var om = clean.match(/^\s*Исходящий звонок\s*\|\s*Номер:\s*(\d+)\s*\|\s*Ожидание ответа от\s+(.+)$/);
-        if (om) { _c3CallOut[om[1]] = { who: _c3CleanName(om[2]), at: Date.now() }; return; }
-        if (/^\s*(Звонок окончен|Вы отклонили входящий вызов)/.test(clean)) { _c3CallIn = {}; _c3CallWho = {}; _c3CallOut = {}; _c3CallActive = null; return; }
-        // Ответили на звонок: мы сами («Вы ответили на звонок Ник» - входящий, вручную или кнопкой) или нам («Ник ответил на Ваш звонок» - исходящий).
-        // Запоминаем собеседника и номер - дальше его реплики «[Тел] Ник: текст» идут в Telegram с кнопкой «Ответ»
-        var am = clean.match(/^\s*Вы ответили на звонок\s+(.+?)\s*$/), outAns = false;
-        if (!am) { am = clean.match(/^\s*(.+?)\s+ответил на Ваш звонок\s*$/); outAns = !!am; }
-        if (am) {
-            var who = _c3CleanName(am[1]), wn = _c3Norm(who), anum = '', src = outAns ? _c3CallOut : _c3CallIn, names = outAns ? null : _c3CallWho;
-            var keys = Object.keys(src), nowT = Date.now();
-            for (var ki = 0; ki < keys.length; ki++) {
-                var kn = outAns ? src[keys[ki]].who : names[keys[ki]], kat = outAns ? src[keys[ki]].at : src[keys[ki]];
-                if (nowT - kat <= CALL_IN_TTL && kn && _c3Norm(kn) === wn) anum = keys[ki];
-            }
-            if (!anum && keys.length === 1) anum = keys[0];
-            _c3CallActive = { num: anum, who: who, at: nowT, out: outAns };
-            _c3CallIn = {}; _c3CallWho = {}; _c3CallOut = {};
-        }
-        var j = _c3CallJob;
-        if (!j) return;
-        if (am && !outAns) {
-            _c3CallIn = {};
-            _c3CallJob = null;
-            try { clearTimeout(j.timer); } catch (e) {}
-            setTimeout(function () {   // пауза: сервер должен успеть выставить состояние звонка
-                if (_dead) return;
-                sendSay(j.text);
-                try { j.cb({ ok: true, text: j.text }); } catch (e) {}
-            }, 500);
-        } else if (/^\s*(Нет входящих вызовов|Сейчас Вы не можете пользоваться телефоном)/.test(clean)) {
-            _c3CallIn = {};
-            _c3CallJobEnd({ ok: false, reason: 'no_call' });
-        }
-    } catch (e) {}
-}
-// kind: 'place' | 'price'; cb({ok, text, reason}) reason: not_ready | no_call | busy | timeout
-function _c3CallReply(number, kind, cb) {
-    cb = typeof cb === 'function' ? cb : function () {};
-    var num = String(number == null ? '' : number).replace(/\D/g, '');
-    if (!licensorReady()) return cb({ ok: false, reason: 'not_ready' });
-    var at = _c3CallIn[num];
-    if (!at || Date.now() - at > CALL_IN_TTL) return cb({ ok: false, reason: 'no_call' });   // звонка с этим номером сейчас нет
-    if (_c3CallJob) return cb({ ok: false, reason: 'busy' });
-    var job = { text: kind === 'price' ? _c3SmsPriceText() : SMS_TEXT, cb: cb, timer: 0 };
-    job.timer = setTimeout(function () { if (_c3CallJob === job) _c3CallJobEnd({ ok: false, reason: 'timeout' }); }, CALL_ANS_WAIT);
-    _c3CallJob = job;
-    sendCmdPaced('/p');
-}
-// Ответ в уже идущем разговоре: просто говорим текст (после /p обычный чат уходит собеседнику). kind: 'place' | 'price'
-// cb({ok, text, reason}) reason: not_ready | no_call
-function _c3CallSay(number, kind, cb) {
-    cb = typeof cb === 'function' ? cb : function () {};
-    if (!licensorReady()) return cb({ ok: false, reason: 'not_ready' });
-    var a = _c3CallActive, num = String(number == null ? '' : number).replace(/\D/g, '');
-    if (!a || Date.now() - a.at > CALL_ACTIVE_TTL || (num && a.num && num !== a.num)) return cb({ ok: false, reason: 'no_call' });
-    var text = kind === 'price' ? _c3SmsPriceText() : SMS_TEXT;
-    sendSay(text);
-    cb({ ok: true, text: text });
-}
-onUndo(function () { try { if (_c3CallJob) clearTimeout(_c3CallJob.timer); } catch (e) {} _c3CallJob = null; _c3CallIn = {}; _c3CallWho = {}; _c3CallOut = {}; _c3CallActive = null; });
-
-function _c3SmsPriceText() {
-    if (SMS_TEXT_PRICE) return SMS_TEXT_PRICE;
-    try {
-        // Одним SMS: короткие названия («Проф. права» -> «Проф»), префикс «Цены: » - только если влезает в SMS_MAX_LEN
-        var list = LIC_TYPES.map(function (t) { return t.name.replace(/^Проф\.? права$/i, 'Проф') + ' ' + Math.round(t.price / 1000) + 'к'; }).join(', ');
-        var cands = ['Цены: ' + list, list];
-        for (var i = 0; i < cands.length; i++) if (cands[i].length <= SMS_MAX_LEN) return cands[i];
-        return cands[0]; // не влезло даже без префикса - _c3SmsSend порежет на части
-    } catch (e) {
-        return 'Цены: Права 10к, Проф 40к, Оружие 85к, Рыбалка 40к, Охота 65к';
-    }
-}
-// Входящее: "SMS: текст | Отправитель: {v:Ник} [т.333351]"; группа 1 = номер
-var SMS_RE = /SMS:.*\|\s*Отправитель:.*?\[т\.(\d+)\]/;
-var SMS_ACTION = 9001; // числовой id: парсер чата принимает только {btn:число:число:число}
-var SMS_ICON = 4;      // id иконки кнопки. В Hud.js есть только 0..3 (0 = трубка), у 4 иконки нет -> рисуем текст «SMS»
-var SMS_LABEL = 'Ответ'; // надпись на кнопке (закрыто: стрелка вниз = можно открыть)
-var SMS_LABEL_CLOSE = 'Закрыть'; // надпись, пока выбор раскрыт (стрелка вверх = можно закрыть)
-var SMS_OPT_SCALE = 1; // размер кнопок «Место / Ценовая политика» относительно «Ответ» / «Закрыть» (1 = одинаковые)
-var SMS_OPT_LINE = 1.15; // высота кнопок выбора в размерах шрифта (так движок рисует «Ответ»: ~19px при шрифте ~16.8px); выросла/упала разница - подправьте
-var SMS_OUTLINE_COLOR = 'rgba(255,255,255,.65)'; // цвет контура вокруг сообщения + кнопок при раскрытии ('' = без контура)
-var SMS_OUTLINE_RADIUS = '1.4vh'; // скругление углов рамки
-var SMS_MENU_TIMEOUT = 30000; // мс: через сколько авто-свернуть раскрытый выбор, если ничего не нажали (0 = не сворачивать)
-var SMS_MOBILE_SCALE = 2; // Хасл: во сколько раз кнопка больше, чем стандартная мобильная (2.78vh)
-var SMS_PC_SCALE = 1.5;    // ПК: во сколько раз кнопка больше штатного кружка (1.85vh); 1.5 = 2.78vh
-var SMS_HOVER_TEXT = 'inherit'; // цвет текста «Ответ»/«Закрыть» при наведении и в раскрытом виде: 'inherit' = цвет самого сообщения (жёлтый), либо любой CSS-цвет, например '#000'
-var SMS_HOVER_INVERT = true; // при наведении: белый фон + чёрный текст (как у штатных кнопок чата); false = без подсветки
-
-// ── Стили кнопки «SMS» (вместо круглой иконки-трубки) ─────────────────────────
-(function _c3SmsBtnStyle() {
-    var id = 'code3-sms-btn-css';
-    if (document.getElementById(id)) return;
-    var pcH = 1.85 * SMS_PC_SCALE;              // высота на ПК (штатный кружок 1.85vh * scale)
-    var mbH = 2.78 * SMS_MOBILE_SCALE;          // высота на Хасле (штатные 2.78vh * scale)
-    var cssOpt = function (h) {
-        return 'height:auto!important;min-width:' + (h * 1.85).toFixed(2) + 'vh!important;' +
-               'padding:0 ' + (h * 0.38).toFixed(2) + 'vh!important;border-radius:' + (h / 2).toFixed(2) + 'vh!important;' +
-               'font-size:' + (h * 0.56).toFixed(2) + 'vh!important;line-height:' + SMS_OPT_LINE + '!important;';
-    };
-    var css = function (h) {
-        return 'height:' + h + 'vh!important;min-width:' + (h * 1.85).toFixed(2) + 'vh!important;' +
-               'padding:0 ' + (h * 0.38).toFixed(2) + 'vh!important;border-radius:' + (h / 2).toFixed(2) + 'vh!important;' +
-               'font-size:' + (h * 0.56).toFixed(2) + 'vh!important;';
-    };
-    var s = document.createElement('style');
-    s.id = id;
-    s.textContent =
-        '.chat-message-content__action.code3-sms-btn{' + css(pcH) +
-            'box-sizing:border-box;background:rgba(255,255,255,.25);color:inherit;font-weight:700;line-height:1;' +
-            'letter-spacing:.05em;font-family:"Open Sans",var(--fallback-font),sans-serif;user-select:none;-webkit-user-select:none;}' +
-        (SMS_HOVER_INVERT ? '.chat-message-content__action.code3-sms-btn:hover{background:#fff;color:' + SMS_HOVER_TEXT + ';}' : '') +
-        '.chat-message-content__action.code3-sms-btn>*{display:none!important;}' +
-        // подпись + стрелка-треугольник (рисуется границами, не глифом - в шрифте чата может не быть символов-стрелок)
-        '.chat-message-content__action.code3-sms-btn::before{content:"' + SMS_LABEL + '";}' +
-        '.chat-message-content__action.code3-sms-btn::after{content:"";display:block;width:0;height:0;margin-left:.45em;' +
-            'border-left:.36em solid transparent;border-right:.36em solid transparent;border-top:.46em solid currentColor;}' +
-        // раскрыто: «Закрыть» + стрелка вверх, фон как у обычной «Ответ» (не белый); белым становится только при наведении
-        '.chat-message-content__action.code3-sms-btn.code3-sms-btn--open{background:rgba(255,255,255,.25);color:inherit;}' +
-        (SMS_HOVER_INVERT ? '.chat-message-content__action.code3-sms-btn.code3-sms-btn--open:hover{background:#fff;color:' + SMS_HOVER_TEXT + ';}' : '') +
-        '.chat-message-content__action.code3-sms-btn.code3-sms-btn--open::before{content:"' + SMS_LABEL_CLOSE + '";}' +
-        '.chat-message-content__action.code3-sms-btn.code3-sms-btn--open::after{border-top:0;border-bottom:.46em solid currentColor;}' +
-        '.chat-message-content__action.code3-sms-btn.code3-sms-btn--mobile{' + css(mbH) + '}' +
-        // раскрытый выбор - отдельная строка под сообщением; вид тот же, что у кнопки «Ответ» (свои элементы без data-v -> штатные стили чата не действуют)
-        '.code3-sms-menu{display:flex;align-items:center;flex-wrap:wrap;box-sizing:border-box;padding:.3vh .6vh .35vh;color:#fff;font-weight:700;}' +
-        // контур: сообщение (верх+бока) и строка кнопок (бока+низ) = одна скруглённая рамка из настоящих границ (углы ровные).
-        // Ширину обеих частей выставляет _c3SmsFit() по реальным размерам
-        (SMS_OUTLINE_COLOR ?
-            '.chat-message.code3-sms-row--active{background-color:rgba(255,255,255,.08)!important;border:.16vh solid ' + SMS_OUTLINE_COLOR + '!important;border-bottom:0!important;' +
-                'border-radius:' + SMS_OUTLINE_RADIUS + ' ' + SMS_OUTLINE_RADIUS + ' 0 0!important;}' +
-            '.code3-sms-menu.code3-sms-menu--attached{background-color:rgba(255,255,255,.08);border:.16vh solid ' + SMS_OUTLINE_COLOR + ';border-top:0;' +
-                'border-radius:0 0 ' + SMS_OUTLINE_RADIUS + ' ' + SMS_OUTLINE_RADIUS + ';}'
-        : '') +
-        // кнопки выбора = тот же вид, что у «Ответ / Закрыть»: тот же шрифт, отступы, скругление, межбуквенный интервал, обводка текста.
-        // Высоту НЕ задаём: у «Ответ» (она внутри строки чата) движок игнорирует height и берёт высоту по шрифту, поэтому и тут высота по шрифту.
-        '.code3-sms-opt{' + cssOpt(pcH * SMS_OPT_SCALE) +
-            'display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-right:.6vh;position:relative;' +
-            'box-sizing:border-box;white-space:nowrap;background:rgba(255,255,255,.25);color:#fff;font-weight:700;' +
-            'letter-spacing:.05em;font-family:"Open Sans",var(--fallback-font),sans-serif;user-select:none;-webkit-user-select:none;transition:all .25s ease;' +
-            'text-shadow:-0.05vw -0.05vw 0 #000,0 -0.05vw 0 #000,0.05vw -0.05vw 0 #000,0.05vw 0 0 #000,0.05vw 0.05vw 0 #000,0 0.05vw 0 #000,-0.05vw 0.05vw 0 #000,-0.05vw 0 0 #000;}' +
-        '.code3-sms-opt.code3-sms-opt--mobile{' + cssOpt(mbH * SMS_OPT_SCALE) + '}' +
-        '.code3-sms-opt:hover{background:#fff;color:#000;}' +
-        // сообщение в одну строку не переносим: «Ответ» -> «Закрыть» длиннее, иначе кнопка уезжает на вторую строку
-        '.chat-message.code3-sms-row--nowrap .chat-message-content{white-space:nowrap!important;}';
-    document.head.appendChild(s);
-    onUndo(function () { if (s.parentNode) s.parentNode.removeChild(s); });
-})();
-
-// ── Новый чат Хасла: кнопки - SVG-иконки в .chat-message__actions ─────────────
-// Иконки с номером 4 там нет и текста у кнопки нет, поэтому наша кнопка получалась пустой (невидимой).
-// Берём родную иконку «сообщение» (тип 1), а фон и подпись дорисовываем стилями.
-// Ширину текста чат считает заранее (по 2.23vh на кнопку) и про подпись не знает, поэтому добавляем
-// запасные кнопки-пустышки и прячем их: чат резервирует под нашу кнопку нужное место.
-var SMS_NEW_ICON = 1;          // 1 = «Написать сообщение» (ACTION_ICONS нового чата)
-var SMS_NEW_COLOR = '#1AAE39'; // зелёный, как у родной кнопки сообщения
-var _c3SmsNewSlots = {};          // номер телефона -> сколько кнопок добавили в сообщение
-
-function _c3SmsChat() {
-    try { var h = window.getInterface('Hud'); return (h && h.$refs && h.$refs.chat) || null; } catch (e) { return null; }
-}
-function _c3SmsIsNewChat(chat) { return !!chat && typeof chat.parseMessage === 'function'; }
-function _c3SmsFontVh(chat) {
-    return (chat && (+chat.MESSAGE_FONT_SIZE_VH || +chat.DEFAULT_FONT_SIZE * (+chat.fontSize || 1))) || 2;
-}
-function _c3SmsTags(number) {
-    var chat = _c3SmsChat(), icon = SMS_ICON, n = 1, out = '';
-    if (_c3SmsIsNewChat(chat)) {
-        icon = SMS_NEW_ICON;
-        n = Math.max(2, Math.min(8, Math.ceil(_c3SmsFontVh(chat) * 5.9 / 2.23)));
-        _c3SmsNewSlots[number] = n;
-    }
-    for (var i = 0; i < n; i++) out += '{btn:' + icon + ':' + SMS_ACTION + ':' + number + '}';
-    return out;
-}
-// Наши кнопки всегда последние в сообщении: первую показываем как «Ответ», остальные прячем
-function _c3MarkNewSmsBtns(scope) {
-    try {
-        var rows = [].slice.call(scope.querySelectorAll('.chat-message'));
-        var own = scope.closest ? scope.closest('.chat-message') : null;
-        if (own) rows.push(own);
-        rows.forEach(function (row) {
-            var acts = row.querySelectorAll('.chat-message__action');
-            if (!acts.length) return;
-            var m = String(row.textContent || '').replace(/\s+/g, '').match(/SMS:.*Отправитель:.*\[т\.(\d+)\]/);
-            if (!m) return;
-            var n = _c3SmsNewSlots[m[1]];
-            if (!n || acts.length < n) return;
-            var first = acts.length - n;
-            row.classList.add('code3-sms-msg');
-            acts[first].classList.add('code3-sms-btn');
-            acts[first].classList.add('code3-sms-new');
-            for (var i = first + 1; i < acts.length; i++) acts[i].classList.add('code3-sms-slot');
-        });
-    } catch (e) {}
-}
-(function _c3SmsNewStyle() {
-    var id = 'code3-sms-new-css';
-    if (document.getElementById(id)) return;
-    var btn = '.chat-message .chat-message__action.code3-sms-new';
-    var opt = '.code3-sms-menu.code3-sms-menu--new .code3-sms-opt';
-    var chip = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;cursor:pointer;white-space:nowrap;' +
-        'background:rgba(12,10,6,.65);color:#eeeee6;border-radius:.4em!important;padding:.15em .55em!important;line-height:1.35!important;' +
-        'font-family:"Open Sans",var(--fallback-font),sans-serif;font-weight:700;user-select:none;-webkit-user-select:none;';
-    var on = 'background:' + SMS_NEW_COLOR + '!important;color:#fff!important;';
-    var s = document.createElement('style');
-    s.id = id;
-    s.textContent =
-        '.chat-message.code3-sms-msg{flex-wrap:wrap;}' +
-        '.chat-message .chat-message__action.code3-sms-slot{display:none!important;}' +
-        btn + '{' + chip + 'flex-direction:row;opacity:1;margin:0 0 0 .4em;font-size:.8em;}' +
-        btn + ' .chat-action__icon{width:1.1em!important;height:1.1em!important;margin-right:.35em;color:' + SMS_NEW_COLOR + '!important;}' +
-        btn + '::after{content:"' + SMS_LABEL + '";}' +
-        btn + '.code3-sms-btn--open::after{content:"' + SMS_LABEL_CLOSE + '";}' +
-        btn + ':hover,' + btn + '.code3-sms-btn--open{' + on + '}' +
-        btn + ':hover .chat-action__icon,' + btn + '.code3-sms-btn--open .chat-action__icon{color:#fff!important;}' +
-        '.code3-sms-menu.code3-sms-menu--new{padding:.25em 0 .35em;}' +
-        opt + '{' + chip + 'height:auto!important;min-width:0!important;font-size:1em!important;margin:0 .45em 0 0;text-shadow:0 .09vh .19vh #0d0d17;}' +
-        opt + ':hover{' + on + '}' +
-        '.chat-message.code3-sms-row--new-active{background:rgba(238,238,230,.1);border-radius:.6vh;}';
-    document.head.appendChild(s);
-    onUndo(function () { if (s.parentNode) s.parentNode.removeChild(s); });
-})();
-
-// Помечаем кнопки SMS в чате: у них нет иконки (id SMS_ICON не существует) и рядом текст «SMS:»
-function _c3MarkSmsBtns(root) {
-    try {
-        var scope = (root && root.querySelectorAll) ? root : document;
-        _c3MarkNewSmsBtns(scope);
-        var imgs = scope.querySelectorAll('.chat-message-content__action-image');
-        var mobile = !!(window.App && window.App.isMobile);
-        for (var i = 0; i < imgs.length; i++) {
-            var src = imgs[i].getAttribute('src');
-            if (src && !/undefined$/.test(src)) continue;         // у обычных кнопок иконка есть
-            var btn = imgs[i].parentNode;
-            if (!btn || !btn.classList || btn.classList.contains('code3-sms-btn')) continue;
-            var p = btn.parentNode;
-            if (!p || String(p.textContent || '').indexOf('SMS:') === -1) continue;
-            btn.classList.add('code3-sms-btn');
-            if (mobile) btn.classList.add('code3-sms-btn--mobile');
-        }
-    } catch (e) {}
-}
-(function _c3SmsBtnObserver() {
-    var tries = 0;
-    (function start() {
-        if (!document.body) { if (++tries < 100) setTimeout(start, 100); return; }
-        try {
-            var mo = new MutationObserver(function (muts) {
-                if (_dead) return;
-                for (var i = 0; i < muts.length; i++) {
-                    var added = muts[i].addedNodes;
-                    for (var j = 0; j < added.length; j++) {
-                        if (added[j].nodeType === 1) _c3MarkSmsBtns(added[j]);
+        // ── Авто-клик «Начать производство» (тип 399) при /zon ───────
+        // Работает точно так же, как авто-клик «Выключить анимацию» (тип 75):
+        // получаем Vue-прокси Interactions и вызываем onClick(idx).
+        if (zavod.active && name === 'Interactions') {
+            const params = arguments[1];
+            try {
+                let list = [];
+                if (params) {
+                    const parsed = (typeof params === 'object') ? params : JSON.parse(params);
+                    for (const key in parsed) {
+                        list.push({ type: parsed[key][0], title: parsed[key][1] });
                     }
                 }
-            });
-            mo.observe(document.body, { childList: true, subtree: true });
-            onUndo(function () { try { mo.disconnect(); } catch (e) {} });
-        } catch (e) {}
-        if (!_dead) _c3MarkSmsBtns(document);
-    })();
-})();
-
-// ── Раскрытие кнопки SMS в выбор «Место / Ценовая политика» ───────────────────
-var _c3SmsLastBtn = null; // кнопка SMS, по которой кликнули (DOM-элемент); значение номера придёт в onChatMessageAction
-
-function _c3SmsCollapse(menu) {
-    try {
-        if (!menu) return;
-        if (menu._c3Timer) { clearTimeout(menu._c3Timer); menu._c3Timer = 0; }
-        var btn = menu._c3Btn;
-        if (btn) { btn._c3Menu = null; if (btn.classList) btn.classList.remove('code3-sms-btn--open'); }
-        if (menu._c3Row && menu._c3Row.classList) {
-            var r = menu._c3Row;
-            r.classList.remove('code3-sms-row--active');
-            r.classList.remove('code3-sms-row--new-active');
-            r.classList.remove('code3-sms-row--nowrap');
-            r.style.width = r.style.boxSizing = r.style.paddingLeft = r.style.paddingRight = '';
-            r.style.flexGrow = r.style.flexShrink = r.style.alignSelf = '';
+                const prodItem = list.find(function (item) { return item.type === 399; });
+                if (prodItem) {
+                    const prodIdx = list.indexOf(prodItem);
+                    debugLog('[ЗАВОД] 🔘 Авто-клик "' + prodItem.title + '" (тип 399)');
+                    setTimeout(function () {
+                        try {
+                            const iface = window.interface('Interactions');
+                            if (iface && typeof iface.onClick === 'function') {
+                                iface.onClick(prodIdx);
+                                debugLog('[ЗАВОД] ✅ onClick("Начать производство") выполнен');
+                            } else {
+                                sendClientEvent(
+                                    window.gm ? window.gm.EVENT_EXECUTE_PUBLIC : 0,
+                                    'OnInteractionsClick', prodItem.type
+                                );
+                                debugLog('[ЗАВОД] ✅ sendClientEvent (fallback) выполнен');
+                            }
+                        } catch (e2) {
+                            debugLog('[ЗАВОД] Ошибка авто-клика: ' + e2.message);
+                        }
+                    }, 80);
+                }
+            } catch (e) {
+                debugLog('[ЗАВОД] Ошибка парсинга Interactions params: ' + e.message);
+            }
         }
-        if (menu.parentNode) menu.parentNode.removeChild(menu);
-    } catch (e) {}
+        // ── END Авто-клик «Начать производство» ──────────────────────
+
+        return result;
+    };
+
+    // ─────────────────────────────────────────────────────────
+    //  ВКЛ / ВЫКЛ
+    // ─────────────────────────────────────────────────────────
+
+    // Уведомление в чат + автоудаление через 3 сек (как _notifyToggle в fkonst.js)
+    function _notifyZavod(on) {
+        if (typeof window.onChatMessage !== 'function') return;
+        if (on) {
+            window.onChatMessage('{999999}ЗАВОД — {33DD77}Включён', '0x999999');
+        } else {
+            window.onChatMessage('{999999}ЗАВОД — {EE4444}Выключён', '0x999999');
+        }
+        setTimeout(function () {
+            try {
+                const hud = window.interface('Hud');
+                if (!hud || !hud.$refs || !hud.$refs.chat) return;
+                const chat = hud.$refs.chat;
+                if (!Array.isArray(chat.messages)) return;
+                chat.messages = chat.messages.filter(function (m) {
+                    if (!m.content) return true;
+                    return !m.content.some(function (c) {
+                        return c.text && c.text.includes('ЗАВОД —');
+                    });
+                });
+            } catch (_) { /* тихо */ }
+        }, 3000);
+    }
+
+    function _zavodOn() {
+        if (zavod.active) { debugLog('[ЗАВОД] уже включён'); return; }
+        zavod.active = true;
+        debugLog('[ЗАВОД] ✅ Авто-завод ВКЛЮЧЁН  (выключить: /zoff)');
+        _notifyZavod(true);
+        _startProductionPoller(); // поиск кнопки «Начать производство»
+        _startDOMObserver();      // слежение за появлением Turner в DOM
+    }
+
+    function _zavodOff() {
+        zavod.active = false;
+        if (zavod.prodInterval)   { clearInterval(zavod.prodInterval);   zavod.prodInterval = null; }
+        if (zavod.turnerInterval) { clearInterval(zavod.turnerInterval); zavod.turnerInterval = null; }
+        if (zavod.domObserver)    { zavod.domObserver.disconnect();       zavod.domObserver = null; }
+        debugLog('[ЗАВОД] ⛔ Авто-завод ВЫКЛЮЧЕН');
+        _notifyZavod(false);
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  1) АВТО-НАЖАТИЕ «Начать производство»
+    // ─────────────────────────────────────────────────────────
+    function _startProductionPoller() {
+        if (zavod.prodInterval) clearInterval(zavod.prodInterval);
+        zavod.prodInterval = setInterval(function () {
+            if (!zavod.active) return;
+            _tryClickProduction();
+        }, 600);
+    }
+
+    function _tryClickProduction() {
+        // Ищем листовой DOM-элемент с нужным текстом (без вложенных тегов)
+        const all = document.querySelectorAll('*');
+        for (const el of all) {
+            if (el.childElementCount === 0 &&
+                el.textContent.trim() === 'Начать производство' &&
+                _isVisible(el)) {
+                debugLog('[ЗАВОД] 🔘 Нажимаем "Начать производство"');
+                // Кликаем сам элемент и несколько его родителей (на случай обёрток)
+                let cur = el;
+                for (let i = 0; i < 6; i++) {
+                    cur.click();
+                    cur.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                    if (!cur.parentElement || cur.parentElement === document.body) break;
+                    cur = cur.parentElement;
+                }
+                return;
+            }
+        }
+    }
+
+    function _isVisible(el) {
+        if (!el) return false;
+        try {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return false;
+            const s = getComputedStyle(el);
+            return s.display !== 'none' &&
+                   s.visibility !== 'hidden' &&
+                   parseFloat(s.opacity || '1') > 0;
+        } catch (e) { return false; }
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  2) DOM OBSERVER — Turner появился в DOM
+    // ─────────────────────────────────────────────────────────
+    function _startDOMObserver() {
+        if (zavod.domObserver) zavod.domObserver.disconnect();
+        zavod.domObserver = new MutationObserver(function (mutations) {
+            if (!zavod.active) return;
+            for (const m of mutations) {
+                for (const node of m.addedNodes) {
+                    if (node.nodeType !== 1) continue;
+                    // Сам узел — turner или его потомок
+                    const hasTurner =
+                        (node.classList && (node.classList.contains('turner') ||
+                                            node.classList.contains('turner-machine'))) ||
+                        (node.querySelector && (node.querySelector('.turner-machine') ||
+                                                node.querySelector('.turner')));
+                    if (hasTurner) {
+                        debugLog('[ЗАВОД] Turner обнаружен в DOM → запускаем заполнение');
+                        _scheduleTurnerFill(80);
+                        return;
+                    }
+                }
+            }
+        });
+        zavod.domObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  3) АВТО-ЗАПОЛНЕНИЕ TURNER
+    // ─────────────────────────────────────────────────────────
+    function _scheduleTurnerFill(delayMs) {
+        setTimeout(function () {
+            if (!zavod.active) return;
+            if (zavod.turnerInterval) clearInterval(zavod.turnerInterval);
+            let tries = 0;
+            zavod.turnerInterval = setInterval(function () {
+                tries++;
+                if (!zavod.active || tries > 30) {
+                    clearInterval(zavod.turnerInterval);
+                    zavod.turnerInterval = null;
+                    if (tries > 30) debugLog('[ЗАВОД] ⚠️ Turner: компонент не найден за 3 сек');
+                    return;
+                }
+                if (_tryFillTurner()) {
+                    clearInterval(zavod.turnerInterval);
+                    zavod.turnerInterval = null;
+                    debugLog('[ЗАВОД] ✅ Turner успешно заполнен!');
+                }
+            }, 80);
+        }, delayMs);
+    }
+
+    function _tryFillTurner() {
+        // ── Способ A: div.turner-machine → Vue-прокси компонента ──
+        const machineEl = document.querySelector('.turner-machine');
+        if (machineEl) {
+            const vm = _getVueProxy(machineEl);
+            if (vm) {
+                if (_isTurnerMachineVm(vm)) { _fillTurnerMachine(vm); return true; }
+                // Ищем дочерний TurnerMachine во vnode-дереве (Vue 3)
+                const child = vm.$ && vm.$.subTree
+                    ? _findVmInVnodes(vm.$.subTree, _isTurnerMachineVm)
+                    : null;
+                if (child) { _fillTurnerMachine(child); return true; }
+            }
+        }
+
+        // ── Способ B: window.interface('Turner') ──────────────────
+        try {
+            const ti = typeof window.interface === 'function' && window.interface('Turner');
+            if (ti) {
+                if (_isTurnerMachineVm(ti)) { _fillTurnerMachine(ti); return true; }
+                const child = ti.$ && ti.$.subTree
+                    ? _findVmInVnodes(ti.$.subTree, _isTurnerMachineVm)
+                    : null;
+                if (child) { _fillTurnerMachine(child); return true; }
+            }
+        } catch (e) {}
+
+        // ── Способ C: через canvas-элементы → ищем .turner-machine ─
+        const canvases = document.querySelectorAll('canvas.turner-machine-canvas');
+        for (const c of canvases) {
+            let ancestor = c.parentElement;
+            while (ancestor && !ancestor.classList.contains('turner-machine')) {
+                ancestor = ancestor.parentElement;
+            }
+            if (ancestor) {
+                const vm = _getVueProxy(ancestor);
+                if (vm && _isTurnerMachineVm(vm)) {
+                    _fillTurnerMachine(vm);
+                    return true;
+                }
+            }
+        }
+
+        return false; // компонент ещё не готов — retry
+    }
+
+    // Получаем публичный прокси Vue-компонента по DOM-элементу
+    function _getVueProxy(el) {
+        if (!el) return null;
+        // Vue 3: __vueParentComponent установлен на корневом элементе компонента
+        if (el.__vueParentComponent) {
+            return el.__vueParentComponent.proxy || el.__vueParentComponent.ctx || null;
+        }
+        // Vue 2 / некоторые сборки Vue 3
+        if (el.__vue__) return el.__vue__;
+        return null;
+    }
+
+    // Является ли vm компонентом TurnerMachine?
+    function _isTurnerMachineVm(vm) {
+        return !!(vm &&
+                  vm.currentFigure &&
+                  Array.isArray(vm.currentFigure.rects) &&
+                  typeof vm.changeProgress === 'function');
+    }
+
+    // Рекурсивный обход vnode-дерева Vue 3
+    function _findVmInVnodes(vnode, predicate) {
+        if (!vnode) return null;
+        // Vnode — компонент
+        if (vnode.component) {
+            const proxy = vnode.component.proxy || vnode.component.ctx;
+            if (predicate(proxy)) return proxy;
+            // Углубляемся в subTree компонента
+            const r = _findVmInVnodes(vnode.component.subTree, predicate);
+            if (r) return r;
+        }
+        // Дочерние vnode (статические и динамические)
+        const children = vnode.children;
+        if (Array.isArray(children)) {
+            for (const ch of children) {
+                if (ch && typeof ch === 'object') {
+                    const r = _findVmInVnodes(ch, predicate);
+                    if (r) return r;
+                }
+            }
+        }
+        if (Array.isArray(vnode.dynamicChildren)) {
+            for (const ch of vnode.dynamicChildren) {
+                const r = _findVmInVnodes(ch, predicate);
+                if (r) return r;
+            }
+        }
+        return null;
+    }
+
+    // Заполняем все прямоугольники TurnerMachine
+    function _fillTurnerMachine(vm) {
+        const rects = vm.currentFigure.rects;
+        debugLog('[ЗАВОД] 🎨 Заполняем ' + rects.length + ' прямоугольников токарного станка...');
+
+        // 1) Устанавливаем прогресс всех секций = 1 через Vue-метод
+        //    (обновляет vm.progress[] и эмитит total% в outer Turner)
+        for (let i = 0; i < rects.length; i++) {
+            try {
+                vm.changeProgress(i, 1);
+            } catch (e) {
+                debugLog('[ЗАВОД] Ошибка changeProgress(' + i + '): ' + e.message);
+            }
+        }
+
+        // 2) Мгновенная визуальная заливка canvas белым
+        document.querySelectorAll('canvas.turner-machine-canvas').forEach(function (c) {
+            try {
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+            } catch (e) {}
+        });
+
+        // 3) Напрямую отправляем Turner_OnPlayerEnd — не ждём Vue-watcher.
+        //    Turner.js: watch { progress(t) { t>=100 && sendClientEvent(...,"Turner_OnPlayerEnd") } }
+        //    Этот watcher — flush:'pre' (асинхронный). Обходим его, стреляем сами.
+        setTimeout(function () {
+            try {
+                if (typeof sendClientEvent === 'function' && typeof gm !== 'undefined') {
+                    sendClientEvent(gm.EVENT_EXECUTE_PUBLIC, 'Turner_OnPlayerEnd');
+                    debugLog('[ЗАВОД] ✅ Turner_OnPlayerEnd отправлен напрямую');
+                }
+            } catch (e) {
+                debugLog('[ЗАВОД] Ошибка Turner_OnPlayerEnd: ' + e.message);
+            }
+        }, 80);
+
+        // 4) Закрываем интерфейс, если сервер не закрыл сам
+        //    Turner.js close(): sendClientEvent(...,"Turner_OnPlayerClose") + closeInterface("Turner")
+        //    После Turner_OnPlayerEnd сервер обычно закрывает сам, но на всякий случай — страховка
+        setTimeout(function () {
+            try {
+                const stillOpen = typeof window.getInterfaceStatus === 'function'
+                    ? window.getInterfaceStatus('Turner')
+                    : document.querySelector('.turner');
+                if (stillOpen) {
+                    window.closeInterface('Turner');
+                    debugLog('[ЗАВОД] 🔒 Turner принудительно закрыт (сервер не закрыл)');
+                }
+            } catch (e) {}
+        }, 500);
+    }
+
+    debugLog('[ЗАВОД] Модуль загружен | /zon — включить | /zoff — выключить');
+
+})();
+// ==================== END ZAVOD MODULE ====================
+// Code2.js — продолжение Code.js в отдельном файле
+// eval'ится изнутри Code.js — имеет доступ ко всем его переменным напрямую
+
+
+// Code2.js — продолжение Code.js в отдельном файле
+// eval'ится изнутри Code.js — имеет доступ ко всем его переменным напрямую
+
+
+// Code2.js — продолжение Code.js в отдельном файле
+// eval'ится изнутри Code.js — имеет доступ ко всем его переменным напрямую
+
+
+// ╔══════════════════════════════════════════════════════════════╗
+// ║  MODULE: FRIEND TRACKER v2                                   ║
+// ║  Описание: Отслеживание входа друзей.                       ║
+// ║             При появлении ника в списке онлайн —            ║
+// ║             уведомление в Telegram.                          ║
+// ║                                                              ║
+// ║  Команды в ЧАТЕ ИГРЫ:                                       ║
+// ║    /check <ник>   — добавить в слежение                     ║
+// ║    /uncheck <ник> — убрать из слежения                      ║
+// ║    /checklist     — список онлайн → Telegram                ║
+// ║                                                              ║
+// ║  Команды в TELEGRAM:                                        ║
+// ║    /check_Иван_Петров  или  /check Иван Петров              ║
+// ║    /uncheck_Иван_Петров или  /uncheck Иван Петров           ║
+// ║    /checklist                                                ║
+// ║                                                              ║
+// ║  КАНАЛЫ ДАННЫХ (все три работают одновременно):             ║
+// ║                                                              ║
+// ║  1. window.onUpdatePlayersList                              ║
+// ║     Глобальный колбэк движка. Срабатывает когда кто-то     ║
+// ║     вызывает window.updatePlayerList(). Данные приходят     ║
+// ║     БЕЗ поля level на Hassle. Ловит присутствие/отсутствие.║
+// ║                                                              ║
+// ║  2. window.interface('PlayersOnline') Proxy                 ║
+// ║     Перехватывает setPlayersOnlineData / setInterfaceParams  ║
+// ║     на уровне window.interface(). Данные приходят С полем   ║
+// ║     level — это единственный источник level на Hassle.      ║
+// ║                                                              ║
+// ║  FIX (Hassle mobile): раньше прокси возвращал inst=false   ║
+// ║  (компонент не смонтирован) и крашился на false.method.     ║
+// ║  Теперь прокси ВСЕГДА возвращает валидный объект — даже     ║
+// ║  когда PlayersOnline не открыт. Движок вызывает             ║
+// ║  setPlayersOnlineData() напрямую, мы перехватываем.         ║
+// ║                                                              ║
+// ║  3. Авто-опрос window.updatePlayerList()                    ║
+// ║     Вызываем каждые 1 сек пока watchList не пуст.           ║
+// ║     Даёт быстрое обнаружение входа/выхода через Канал 1     ║
+// ║     (без level, но с именем — этого достаточно для выхода). ║
+// ║                                                              ║
+// ║  Зависимости: sendToTelegram, debugLog, config,             ║
+// ║               displayName, processUpdates,                  ║
+// ║               setSharedLastUpdateId                         ║
+// ║                                                              ║
+// ║  Детект авторизации: lastLevel (level 0 → >0)              ║
+// ║  Level поступает только через Канал 2 (PlayersOnline Proxy).║
+// ╚══════════════════════════════════════════════════════════════╝
+
+// ==================== FRIEND TRACKER MODULE ====================
+(function () {
+    'use strict';
+
+    // ── Состояние модуля ───────────────────────────────────────
+    const ft = {
+        watchList:    new Set(), // нормализованные ники под наблюдением
+        onlineNow:    new Set(), // кто из них сейчас онлайн (de-dup)
+        lastLevel:    {},        // { [watched]: number } — последний известный level (0 = авторизация)
+        lastNotifyTs: {},        // когда последний раз слали уведомление
+        lastSeenNick: {},        // оригинальный регистр ника (для уведомления о выходе)
+        pollTimer:    null,      // ID интервала авто-опроса (канал 3)
+    };
+
+    // Cooldown между повторными уведомлениями (защита от флуда)
+    const FT_COOLDOWN_MS = 60 * 1000; // 1 минута
+
+    // Частота авто-опроса updatePlayerList() — канал 3.
+    // 1 сек: мгновенная реакция на вход/выход друга.
+    const FT_POLL_MS = 1 * 1000;
+
+
+    // ── Нормализация ника ──────────────────────────────────────
+    // "Иван_Петров" → "иван петров", "Иван Петров" → "иван петров"
+    function _ftNorm(nick) {
+        return (nick || '').replace(/_/g, ' ').trim().toLowerCase();
+    }
+
+    // ── Сравнение ников (поддерживает частичный ввод) ─────────
+    function _ftMatch(playerNick, watched) {
+        const pn = _ftNorm(playerNick);
+        return pn === watched
+            || pn.includes(watched)
+            || watched.includes(pn);
+    }
+
+    // ── Уведомление в чат игры ────────────────────────────────
+    function _ftChatNotify(msg) {
+        try {
+            if (typeof window.onChatMessage === 'function') {
+                window.onChatMessage(
+                    `{9999FF}[TRACKER] {FFFFFF}${msg}`,
+                    '0xFFFFFF'
+                );
+            }
+        } catch (e) { /* тихо */ }
+    }
+
+    // ── Добавить в слежение ───────────────────────────────────
+    function _ftAdd(rawNick) {
+        const norm = _ftNorm(rawNick);
+        if (!norm) return;
+        const isNew = !ft.watchList.has(norm);
+        ft.watchList.add(norm);
+
+        // Запустить авто-опрос (канал 3) если ещё не запущен
+        _ftEnsurePoll();
+
+        const listStr = [...ft.watchList].join(', ') || '—';
+        _ftChatNotify(`Слежение: +${rawNick}`);
+        sendToTelegram(
+            `👁 <b>Слежение добавлено — ${displayName}</b>\n` +
+            `🎯 Ник: <code>${rawNick}</code>\n` +
+            `📋 Список [${ft.watchList.size}]: ${listStr}`,
+            false, null
+        );
+        debugLog(`[TRACKER] Добавлен: "${norm}" (${isNew ? 'новый' : 'уже был в списке'})`);
+    }
+
+    // ── Убрать из слежения ────────────────────────────────────
+    function _ftRemove(rawNick) {
+        const norm    = _ftNorm(rawNick);
+        const existed = ft.watchList.delete(norm);
+        ft.onlineNow.delete(norm);
+        delete ft.lastNotifyTs[norm];
+        delete ft.lastLevel[norm];
+        delete ft.lastSeenNick[norm];
+
+        // Если список опустел — останавливаем авто-опрос
+        if (!ft.watchList.size) _ftStopPoll();
+
+        if (existed) {
+            _ftChatNotify(`Слежение: −${rawNick}`);
+            sendToTelegram(
+                `🗑 <b>Слежение удалено — ${displayName}</b>\n` +
+                `❌ Ник: <code>${rawNick}</code>`,
+                false, null
+            );
+        } else {
+            _ftChatNotify(`Не найден в списке: ${rawNick}`);
+        }
+        debugLog(`[TRACKER] Удалён: "${norm}" (был в списке: ${existed})`);
+    }
+
+    // ── Показать список → Telegram ────────────────────────────
+    function _ftList() {
+        const list = [...ft.watchList];
+        if (!list.length) {
+            sendToTelegram(
+                `👁 <b>Список слежения пуст — ${displayName}</b>\n` +
+                `<i>Добавьте ник командой /check Имя_Фамилия</i>`,
+                false, null
+            );
+        } else {
+            const rows = list.map((n, i) => {
+                const status = ft.onlineNow.has(n) ? ' 🟢 онлайн' : ' ⚫ офлайн';
+                return `${i + 1}. <code>${n}</code>${status}`;
+            });
+            sendToTelegram(
+                `👁 <b>Список слежения [${list.length}] — ${displayName}</b>\n` +
+                rows.join('\n'),
+                false, null
+            );
+        }
+        _ftChatNotify('Список → Telegram');
+        debugLog(`[TRACKER] /checklist отправлен (${ft.watchList.size} ников)`);
+    }
+
+    // ── Анализ входящих данных ────────────────────────────────
+    // Принимает данные из любого канала.
+    // Формат (из PlayersOnline.js / onUpdatePlayersList):
+    //   JSON-строка или объект:
+    //   {
+    //     count?: number, serverName?: string,
+    //     local:   { id, name, ping, level?, ... },
+    //     players: [{ id, name, ping, level?, ... }, ...]
+    //   }
+    function _ftCheck(rawData) {
+        if (!ft.watchList.size) return;
+
+        try {
+            const data = (typeof rawData === 'string')
+                ? JSON.parse(rawData)
+                : rawData;
+            if (!data) return;
+
+            // ── Собираем всех игроков из снимка (имя + уровень) ──
+            const allPlayers = [];
+            if (data.local && data.local.name) {
+                allPlayers.push({
+                    name:  data.local.name,
+                    level: Number(data.local.level) || 0
+                });
+            }
+            if (Array.isArray(data.players)) {
+                data.players.forEach(p => {
+                    if (p && p.name) allPlayers.push({
+                        name:  p.name,
+                        level: Number(p.level) || 0
+                    });
+                });
+            }
+
+            const now = Date.now();
+            for (const watched of ft.watchList) {
+                const matchedPlayer = allPlayers.find(p => _ftMatch(p.name, watched));
+                const wasOnline     = ft.onlineNow.has(watched);
+
+                if (matchedPlayer) {
+                    // ── Игрок в списке — обновляем регистр ника ──────
+                    ft.lastSeenNick[watched] = matchedPlayer.name;
+                    const displayNick = matchedPlayer.name.replace(/_/g, ' ');
+                    const currLevel   = Number(matchedPlayer.level) || 0;
+
+                    if (!wasOnline) {
+                        // ── Новый заход ───────────────────────────────
+                        ft.onlineNow.add(watched);
+                        ft.lastLevel[watched] = currLevel;
+                        const lastTs = ft.lastNotifyTs[watched] || 0;
+                        if ((now - lastTs) > FT_COOLDOWN_MS) {
+                            ft.lastNotifyTs[watched] = now;
+                            if (currLevel === 0) {
+                                debugLog(`[TRACKER] 🔐 "${displayNick}" зашёл — авторизация`);
+                                _ftChatNotify(`🔐 ${displayNick} зашёл (авторизация)`);
+                                sendToTelegram(
+                                    `🔐 <b>Игрок зашёл — ${displayName}</b>\n` +
+                                    `👤 <code>${displayNick}</code> находится на авторизации`,
+                                    false, null
+                                );
+                            } else {
+                                // Редкий случай: появился сразу авторизованным
+                                debugLog(`[TRACKER] ✅ "${displayNick}" зашёл — сразу на сервере (level ${currLevel})`);
+                                _ftChatNotify(`✅ ${displayNick} зашёл в игру`);
+                                sendToTelegram(
+                                    `✅ <b>Игрок зашёл — ${displayName}</b>\n` +
+                                    `👤 <code>${displayNick}</code> находится на сервере`,
+                                    false, null
+                                );
+                            }
+                        } else {
+                            debugLog(`[TRACKER] "${watched}" онлайн, но cooldown — не спамим`);
+                        }
+
+                    } else {
+                        // ── Игрок уже онлайн — проверяем переход level 0 → >0 ──
+                        const prevLevel = ft.lastLevel[watched] ?? 0;
+                        if (prevLevel === 0 && currLevel > 0) {
+                            // ── Авторизовался (level 0 → level > 0) ──
+                            ft.lastLevel[watched] = currLevel;
+                            debugLog(`[TRACKER] ✅ "${displayNick}" авторизовался на сервере (level ${currLevel})`);
+                            _ftChatNotify(`✅ ${displayNick} авторизовался`);
+                            sendToTelegram(
+                                `✅ <b>Игрок авторизовался — ${displayName}</b>\n` +
+                                `👤 <code>${displayNick}</code> находится на сервере`,
+                                false, null
+                            );
+                        } else {
+                            // Просто обновляем уровень (без уведомления)
+                            // FIX: не перезаписываем level > 0 нулём — Канал 1 на Hassle не несёт level
+                            if (currLevel > 0) {
+                                ft.lastLevel[watched] = currLevel;
+                            }
+                            // Если currLevel === 0 — это Канал 1 без данных, не трогаем
+                        }
+                    }
+                    // level > 0 → 0 в норме невозможно, игнорируем
+
+                } else if (wasOnline) {
+                    // ── Игрок вышел ──────────────────────────────────
+                    ft.onlineNow.delete(watched);
+                    delete ft.lastLevel[watched];
+                    delete ft.lastNotifyTs[watched]; // сбрасываем cooldown — следующий вход всегда уведомит
+                    const rawLeave = ft.lastSeenNick[watched] || watched;
+                    delete ft.lastSeenNick[watched];
+                    const leaveNick = rawLeave.replace(/_/g, ' ');
+                    debugLog(`[TRACKER] 💤 "${leaveNick}" покинул игру`);
+                    _ftChatNotify(`💤 ${leaveNick} покинул игру`);
+                    sendToTelegram(
+                        `💤 <b>Игрок вышел — ${displayName}</b>\n` +
+                        `👤 <code>${leaveNick}</code> покинул игру`,
+                        false, null
+                    );
+                }
+            }
+
+        } catch (e) {
+            debugLog(`[TRACKER] Ошибка _ftCheck: ${e.message}`);
+        }
+    }
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  КАНАЛ 3: Авто-опрос window.updatePlayerList()
+    //
+    //  Вызываем updatePlayerList() каждую секунду пока watchList
+    //  не пуст. Это даёт быстрое срабатывание Канала 1 (вход/
+    //  выход без level). Level приходит отдельно через Канал 2.
+    //
+    //  Таймер запускается при первом /check и останавливается
+    //  когда watchList становится пустым.
+    // ═══════════════════════════════════════════════════════════
+    function _ftEnsurePoll() {
+        if (ft.pollTimer !== null) return; // уже запущен
+        ft.pollTimer = setInterval(() => {
+            if (!ft.watchList.size) {
+                _ftStopPoll();
+                return;
+            }
+            try {
+                if (typeof window.updatePlayerList === 'function') {
+                    window.updatePlayerList();
+                }
+            } catch (e) {
+                debugLog(`[TRACKER] poll err: ${e.message}`);
+            }
+        }, FT_POLL_MS);
+        debugLog(`[TRACKER] Авто-опрос запущен (каждые ${FT_POLL_MS / 1000} сек)`);
+    }
+
+    function _ftStopPoll() {
+        if (ft.pollTimer === null) return;
+        clearInterval(ft.pollTimer);
+        ft.pollTimer = null;
+        debugLog('[TRACKER] Авто-опрос остановлен (watchList пуст)');
+        // getInterfaceStatus-хук сам перестанет подделывать статус,
+        // т.к. проверяет ft.watchList.size > 0
+    }
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  КАНАЛ 1: window.onUpdatePlayersList
+    //
+    //  Движок вызывает этот глобальный колбэк каждый раз когда
+    //  кто-то дёрнул window.updatePlayerList():
+    //    • PlayersOnline.vue — раз в 1 сек (когда открыт)
+    //    • mvdF.js           — раз в 30 сек (всегда)
+    //    • Наш авто-опрос   — раз в 1 сек (Канал 3, когда watchList не пуст)
+    //
+    //  На Hassle: данные приходят БЕЗ поля level.
+    //  Level детектируется только через Канал 2.
+    // ═══════════════════════════════════════════════════════════
+    const _ftOrigOnUpdatePlayers = window.onUpdatePlayersList;
+    window.onUpdatePlayersList = function (e) {
+        try { if (!__c2Stale()) _ftCheck(e); } catch (err) {
+            debugLog(`[TRACKER] onUpdatePlayersList err: ${err.message}`);
+        }
+        if (typeof _ftOrigOnUpdatePlayers === 'function') {
+            return _ftOrigOnUpdatePlayers.apply(this, arguments);
+        }
+    };
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  КАНАЛ 2: window.interface('PlayersOnline') Proxy  [FIXED]
+    //
+    //  КАК РАБОТАЕТ:
+    //  Оборачиваем window.interface() в Proxy. При любом вызове
+    //  window.interface('PlayersOnline') — независимо от того,
+    //  смонтирован компонент или нет — возвращаем прокси-объект,
+    //  который перехватывает setPlayersOnlineData и
+    //  setInterfaceParams и прогоняет данные через _ftCheck().
+    //
+    //  ПОЧЕМУ БЫЛ БАГ НА HASSLE MOBILE:
+    //  Когда PlayersOnline не открыт, window.interface('PlayersOnline')
+    //  возвращает false (не null). Старый код проверял inst == null,
+    //  что не ловило false, и следующая строка
+    //    typeof inst.setPlayersOnlineData
+    //  бросала TypeError — движок замолкал и переставал слать данные.
+    //
+    //  ЧТО ИСПРАВЛЕНО:
+    //  Теперь прокси возвращается ВСЕГДА:
+    //    • Если компонент смонтирован (inst — Vue-объект) →
+    //      target = inst, методы перехватываются + форвардятся.
+    //    • Если не смонтирован (inst = false/null/undefined) →
+    //      target = {}, создаём виртуальный таргет.
+    //      Hassle-движок вызывает setPlayersOnlineData() на нём,
+    //      мы перехватываем данные с level и зовём _ftCheck().
+    //
+    //  КОГДА РАБОТАЕТ:
+    //  • Hassle mobile — PlayersOnline НЕ открыт (основной кейс).
+    //  • Hassle/Legacy — PlayersOnline открыт пользователем.
+    //  • Любой движок, когда другой скрипт дёргает interface().
+    //
+    //  КОГДА НЕ РАБОТАЕТ:
+    //  • Legacy PC — кэширует ссылку на компонент при старте,
+    //    не вызывает window.interface() повторно. Там достаточно
+    //    Канала 1 + 3.
+    //
+    //  PlayersOnline.js expose():
+    //    { setPlayersOnlineData(json), setInterfaceParams(json) }
+    //  Формат данных: JSON-строка или объект
+    //    { count, serverName, local: {name, level, ...}, players: [{name, level, ...}] }
+    // ═══════════════════════════════════════════════════════════
+    (function _ftSetupInterfaceProxy() {
+        try {
+            // FIX: оригинал запоминаем ОДИН раз на window, а Load.js (hassleCleanupHooks) возвращает его перед перезагрузкой.
+            // Раньше каждый /reload наслаивал ещё одну обёртку поверх прежней: window.interface() вызывается игрой постоянно,
+            // цепочка росла с каждой перезагрузкой (тормоза), а чтение профиля MainMenu шло через стопку старых обёрток.
+            if (typeof window._hassleOrig_interface !== 'function' && typeof window.interface === 'function') {
+                window._hassleOrig_interface = window.interface;
+            }
+            const _origIface = window._hassleOrig_interface;
+            if (typeof _origIface !== 'function') {
+                debugLog('[TRACKER] window.interface не найден — Proxy пропущен');
+                return;
+            }
+
+            window.interface = function (name) {
+                const inst = _origIface.apply(this, arguments);
+
+                // Перехватываем только PlayersOnline
+                if (name !== 'PlayersOnline') return inst;
+
+                // ── FIX: раньше здесь был `inst == null` — не ловило false.
+                // Теперь: если компонент смонтирован — используем его как таргет,
+                // иначе создаём пустой объект-заглушку. Прокси возвращается ВСЕГДА.
+                const realInst = (inst !== null && inst !== undefined && inst !== false)
+                    ? inst
+                    : null;
+
+                return new Proxy(realInst || {}, {
+                    get(target, prop) {
+                        if (
+                            prop === 'setPlayersOnlineData' ||
+                            prop === 'setInterfaceParams'
+                        ) {
+                            return function () {
+                                // Прогоняем данные через трекер (здесь есть level!)
+                                try { if (!__c2Stale()) _ftCheck(arguments[0]); } catch (e) {
+                                    debugLog(`[TRACKER] PO Proxy err: ${e.message}`);
+                                }
+                                // Если компонент реально смонтирован — зовём оригинал
+                                // чтобы Vue-компонент тоже обновил UI
+                                if (realInst) {
+                                    const fn = realInst[prop];
+                                    if (typeof fn === 'function') {
+                                        return fn.apply(realInst, arguments);
+                                    }
+                                }
+                            };
+                        }
+                        // Остальные свойства — из реального компонента или undefined
+                        return realInst ? realInst[prop] : undefined;
+                    }
+                });
+            };
+
+            debugLog('[TRACKER] Канал 2: window.interface Proxy установлен (PlayersOnline, Hassle-ready)');
+        } catch (e) {
+            debugLog(`[TRACKER] Ошибка установки interface Proxy: ${e.message}`);
+        }
+    })();
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  ХУК getInterfaceStatus — говорим движку Hassle, что
+    //  PlayersOnline «открыт», пока watchList не пуст.
+    //  Это заставляет движок слать setPlayersOnlineData (с level)
+    //  даже когда вкладка физически закрыта.
+    // ═══════════════════════════════════════════════════════════
+    (function _ftHookInterfaceStatus() {
+        try {
+            // FIX: то же, что и для window.interface — оригинал один раз на window, чтобы хуки не копились при /reload
+            if (typeof window._hassleOrig_getInterfaceStatus !== 'function' && typeof window.getInterfaceStatus === 'function') {
+                window._hassleOrig_getInterfaceStatus = window.getInterfaceStatus;
+            }
+            const _origStatus = window._hassleOrig_getInterfaceStatus;
+            if (typeof _origStatus !== 'function') {
+                debugLog('[TRACKER] getInterfaceStatus не найден — хук пропущен');
+                return;
+            }
+            window.getInterfaceStatus = function (name) {
+                if (name === 'PlayersOnline' && ft.watchList.size > 0) {
+                    return true; // движок будет слать level-данные через Канал 2
+                }
+                return _origStatus.apply(this, arguments);
+            };
+            debugLog('[TRACKER] getInterfaceStatus hook установлен (PlayersOnline always-open trick)');
+        } catch (e) {
+            debugLog(`[TRACKER] Ошибка хука getInterfaceStatus: ${e.message}`);
+        }
+    })();
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  ХУК: window.sendChatInput — команды в чате игры
+    //  Цепочка: этот хук → ZAVOD-хук → оригинал sendChatInput
+    // ═══════════════════════════════════════════════════════════
+    const _ftOrigChat = window.sendChatInput;
+    window.sendChatInput = function (input) {
+        if (typeof input === 'string') {
+            const raw   = input.trim();
+            const parts = raw.split(/\s+/);
+            const cmd   = (parts[0] || '').toLowerCase();
+
+            if (cmd === '/check' && parts.length >= 2) {
+                _ftAdd(parts.slice(1).join(' '));
+                return; // не передаём в игру
+            }
+            if (cmd === '/uncheck' && parts.length >= 2) {
+                _ftRemove(parts.slice(1).join(' '));
+                return;
+            }
+            if (cmd === '/checklist') {
+                _ftList();
+                return;
+            }
+        }
+        return (typeof _ftOrigChat === 'function')
+            ? _ftOrigChat.apply(this, arguments)
+            : undefined;
+    };
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  ХУК: processUpdates — команды из Telegram
+    //  /check Иван Петров      /check_Иван_Петров
+    //  /uncheck Иван Петров    /uncheck_Иван_Петров
+    //  /checklist
+    // ═══════════════════════════════════════════════════════════
+    const _ftOrigProcUpd = processUpdates;
+    processUpdates = function (updates) {
+        const pass = [];
+
+        for (const upd of updates) {
+            let consumed = false;
+
+            if (upd.message && upd.message.text) {
+                const msgText   = upd.message.text.trim();
+                const msgChatId = String(upd.message.chat.id);
+
+                if (config.chatIds.includes(msgChatId)) {
+
+                    // /check Иван Петров  или  /check_Иван_Петров
+                    // Отрицательный lookahead: не матчить /checklist
+                    const addM = msgText.match(/^\/check(?!list)[_ ](.+)$/i);
+                    if (addM) {
+                        _ftAdd(addM[1].trim().replace(/_/g, ' '));
+                        config.lastUpdateId = upd.update_id;
+                        setSharedLastUpdateId(config.lastUpdateId);
+                        consumed = true;
+                    }
+
+                    // /uncheck Иван Петров  или  /uncheck_Иван_Петров
+                    if (!consumed) {
+                        const remM = msgText.match(/^\/uncheck[_ ](.+)$/i);
+                        if (remM) {
+                            _ftRemove(remM[1].trim().replace(/_/g, ' '));
+                            config.lastUpdateId = upd.update_id;
+                            setSharedLastUpdateId(config.lastUpdateId);
+                            consumed = true;
+                        }
+                    }
+
+                    // /checklist
+                    if (!consumed && /^\/checklist$/i.test(msgText)) {
+                        _ftList();
+                        config.lastUpdateId = upd.update_id;
+                        setSharedLastUpdateId(config.lastUpdateId);
+                        consumed = true;
+                    }
+                }
+            }
+
+            if (!consumed) pass.push(upd);
+        }
+
+        if (pass.length > 0) _ftOrigProcUpd(pass);
+    };
+
+
+    debugLog(
+        '[TRACKER] Friend Tracker v2 загружен.\n' +
+        '  Каналы: [1] onUpdatePlayersList  [2] interface Proxy (fixed)  [3] авто-опрос\n' +
+        '  Команды: /check <ник> | /uncheck <ник> | /checklist\n' +
+        '  Детект авторизации: lastLevel (level 0 → >0) via Канал 2'
+    );
+
+})();
+// ==================== END FRIEND TRACKER MODULE ====================
+// ╔══════════════════════════════════════════════════════════╗
+// ║  MODULE: SOBESED (уведомления о собеседованиях/наборах)   ║
+// ║  • Жёлтое SMS (FFFF00): точные шаблоны из мода (7 орг.)    ║
+// ║        → "Планируется собеседование: ..."                 ║
+// ║  • Синяя гос-волна (4466CC)                               ║
+// ║        → "Обнаружено собеседование: ..."                  ║
+// ║        несколько сообщений от одного ника в течение       ║
+// ║        1 минуты → редактируем одно сообщение в TG         ║
+// ║  • Кнопка "Увед. о собесе" в Функции (TG + /hb)           ║
+// ║        с выбором: этот аккаунт / все аккаунты             ║
+// ║  • Выбор организации: все / одна / несколько (TG-меню)    ║
+// ║    Правительство, МВД, ФСИН, МО, МЗ, ТРК, МЧС             ║
+// ║  • По умолчанию — ВЫКЛ (организации: все)                 ║
+// ║  • После ВКЛ/ВЫКЛ — возврат сообщения к исходному         ║
+// ║    виду (текст welcome + кнопки Управление и т.д.)        ║
+// ╚══════════════════════════════════════════════════════════╝
+// START SOBESED MODULE //
+const SOBESED_SMS_COLOR = '0xFFFF00';   // жёлтые SMS
+const SOBESED_GOV_COLOR = '0x4466CC';   // синяя гос-волна
+const SOBESED_AGG_WINDOW_MS = 60 * 1000; // 1 минута — окно склейки по нику
+
+if (config.sobesNotifications === undefined) config.sobesNotifications = false; // ← изначально ВЫКЛ
+// Какие организации отслеживаем: 'all' или массив ключей из SOBES_ORGS
+if (config.sobesOrgs === undefined) config.sobesOrgs = 'all';
+
+// ТОЧНЫЕ тексты из мода (user_13 → events.pwn). Ничего «примерного» не ловим: строка должна
+// совпасть с одной из зашитых в моде. Если сервер поменяет текст — обновить таблицы ниже.
+const SOBES_ORGS = [
+    { key: "gov", label: "Правительство" },
+    { key: "mvd", label: "МВД" },
+    { key: "fsin", label: "ФСИН" },
+    { key: "mo", label: "МО" },
+    { key: "mz", label: "МЗ" },
+    { key: "trk", label: "ТРК" },
+    { key: "mchs", label: "МЧС" }
+];
+const SOBES_ORG_KEYS = SOBES_ORGS.map(function (o) { return o.key; });
+
+// Синяя гос-волна: Events:AddAlerts → Events:SendAlert. Строка в чате: «<Ранг> <Ник>: <текст>»,
+// start = объявление набора, replay = напоминание, finish = завершение.
+// МО = армия и Нац. гвардия (общий шаблон); у ФСБ шаблона нет.
+const SOBES_ALERTS = {
+    gov: [
+        ["start", "Уважаемые граждане! Правительство Нижегородской области объявляет набор сотрудников."],
+        ["start", "Мы гарантируем стабильную зарплату, карьерный рост и участие в развитии региона."],
+        ["start", "Критерии: высшее образование, водительские права и медицинская карта."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что в данный момент проходит собеседование в Правительство Нижегородской области."],
+        ["replay", "Желающим присоединиться просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в Правительство Нижегородской области завершено."],
+        ["finish", "Благодарим всех, кто проявил интерес к государственной службе."]
+    ],
+    mvd: [
+        ["start", "Уважаемые граждане! Министерство внутренних дел объявляет набор сотрудников."],
+        ["start", "Служба в полиции - это гарантия стабильной работы, уважения и возможности внести вклад в общественную безопасность."],
+        ["start", "Критерии: водительские права, медицинская карта, военный билет и лицензия на оружие."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что в данный момент проходит собеседование в Министерство внутренних дел."],
+        ["replay", "Желающим присоединиться просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в Министерство внутренних дел завершено."],
+        ["finish", "Благодарим всех, кто проявил интерес к службе в органах правопорядка."]
+    ],
+    fsin: [
+        ["start", "Уважаемые граждане! Федеральная служба исполнения наказаний объявляет набор на службу."],
+        ["start", "Работа в ФСИН - это стабильность, дисциплина и участие в обеспечении правопорядка."],
+        ["start", "Критерии: водительские права, медицинская карта, военный билет и лицензия на оружие."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что проходит собеседование в ФСИН."],
+        ["replay", "Желающим поступить на службу прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в ФСИН завершено. Благодарим за интерес к службе в системе исполнения наказаний."]
+    ],
+    mo: [
+        ["start", "Уважаемые граждане! Министерство обороны объявляет набор добровольцев."],
+        ["start", "Служба в армии — это долг, честь и гарантия достойного будущего."],
+        ["start", "Критерии: хорошая физическая подготовка, медицинская карта и водительские права."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что в данный момент проходит собеседование в Министерство обороны."],
+        ["replay", "Желающим пройти отбор просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в Министерство обороны завершено. Благодарим всех, кто готов служить на благо Родины."]
+    ],
+    mz: [
+        ["start", "Уважаемые граждане! Министерство здравоохранения объявляет набор сотрудников."],
+        ["start", "Работа в системе здравоохранения — это помощь людям, стабильность и развитие профессиональных навыков."],
+        ["start", "Критерии: медицинская карта и водительские права."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что в данный момент проходит собеседование в Министерство здравоохранения."],
+        ["replay", "Желающим присоединиться просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в Министерство здравоохранения завершено. Благодарим за интерес к медицинской службе."]
+    ],
+    trk: [
+        ["start", "Телерадиокомпания 'Ритм' приглашает творческих и инициативных людей присоединиться к нашему коллективу."],
+        ["start", "Работа у нас - это возможность реализовать себя в сфере медиа, стабильный доход..."],
+        ["start", "... и участие в создании информационного контента."],
+        ["start", "Критерии: прописка от 4 лет, грамотная речь, медицинская карта и водительские права."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Напоминаем, что в данный момент проходит собеседование в телерадиокомпанию 'Ритм'."],
+        ["replay", "Желающим присоединиться просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в ТРК 'Ритм' завершено. Благодарим всех, кто хочет внести вклад в развитие региональных СМИ."]
+    ],
+    mchs: [
+        ["start", "Уважаемые граждане! Министерство по чрезвычайным ситуациям объявляет набор спасателей."],
+        ["start", "Служба в МЧС — это готовность прийти на помощь, стабильность и работа в сплочённой команде."],
+        ["start", "Критерии: физическая подготовка, медицинская карта и водительские права."],
+        ["start", "Ждём всех желающих в месте проведения собеседования."],
+        ["replay", "Уважаемые граждане! Напоминаем, что проходит собеседование в Министерство по чрезвычайным ситуациям."],
+        ["replay", "Желающим присоединиться просьба прибыть к месту проведения собеседования."],
+        ["finish", "Собеседование в МЧС завершено. Благодарим всех, кто готов защищать жизни и помогать в экстренных ситуациях."]
+    ]
+};
+// Жёлтое SMS при СОЗДАНИИ собеседования: Events:SendSMSOfCreation, получают только игроки
+// без организации. Строка: «SMS: <текст>. Отправитель: <Ник> [т. N]»; %02d:%02d = время начала.
+const SOBES_SMS_TPL = [
+    ["gov", "Правительство Нижегородской области проводит собеседование сегодня в %02d:%02d. Подробнее по телефону."],
+    ["mvd", "МВД объявляет набор. Собеседование сегодня в %02d:%02d. Подробнее по телефону"],
+    ["fsin", "ФСИН проводит набор. Приходите сегодня в %02d:%02d. к зданию ФСИН. Подробнее по телефону"],
+    ["mo", "Минобороны ждёт добровольцев сегодня в %02d:%02d. в военкомате. Подробнее по телефону"],
+    ["mz", "Мин. здрав. ищет сотрудников! Собеседование сегодня в %02d:%02d. в больнице. Подробнее по телефону"],
+    ["trk", "ТРК Ритм ищет кадры! Собеседование сегодня в %02d:%02d. в редакции. Подробнее по телефону"],
+    ["mchs", "МЧС набирает спасателей. Собеседование сегодня в %02d:%02d. в здании МЧС. Подробнее по телефону"]
+];
+
+function _sobesNorm(str) { return String(str).replace(/\s+/g, ' ').trim(); }
+// плоская таблица шаблонов гос-волны
+const _SOBES_ALERT_FLAT = [];
+Object.keys(SOBES_ALERTS).forEach(function (org) {
+    SOBES_ALERTS[org].forEach(function (pr) { _SOBES_ALERT_FLAT.push({ org: org, type: pr[0], text: _sobesNorm(pr[1]) }); });
+});
+// регэкспы SMS строятся из тех же шаблонов: спецсимволы экранируем, %02d:%02d → (\d{2}):(\d{2})
+const _SOBES_SMS_RE = SOBES_SMS_TPL.map(function (pr) {
+    const body = _sobesNorm(pr[1]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split('%02d').join('(\\d{2})');
+    return { org: pr[0], re: new RegExp('^SMS: ' + body + '\\. Отправитель: (.+?) \\[т\\. (\\d+)\\]') };
+});
+
+function _sobesOrgLabel(key) {
+    const o = SOBES_ORGS.find(function (x) { return x.key === key; });
+    return o ? o.label : null;
 }
-function _c3SmsCollapseAll() {
-    try {
-        var menus = document.querySelectorAll('.code3-sms-menu');
-        for (var i = 0; i < menus.length; i++) _c3SmsCollapse(menus[i]);
-    } catch (e) {}
+// Строка гос-волны → { orgs: [организации с таким текстом], type } или null (текст не из шаблонов).
+// Часть строк общая для нескольких организаций («Ждём всех желающих…», «Желающим присоединиться…»,
+// «Критерии…» у МВД и ФСИН) — тогда organizations несколько, а какая именно, решает пачка.
+function _sobesMatchAlert(text) {
+    const t = _sobesNorm(text);
+    let c = _SOBES_ALERT_FLAT.filter(function (x) { return x.text === t; });
+    // строка могла прийти обрезанной (лимит длины сообщения) — принимаем начало известной строки
+    if (!c.length && t.length >= 30) c = _SOBES_ALERT_FLAT.filter(function (x) { return x.text.indexOf(t) === 0; });
+    if (!c.length) return null;
+    const type = c[0].type;
+    if (c.some(function (x) { return x.type !== type; })) return null;
+    const orgs = [];
+    c.forEach(function (x) { if (orgs.indexOf(x.org) === -1) orgs.push(x.org); });
+    return { orgs: orgs, type: type };
 }
-// Строка сообщения чата (flex: время + текст), под которой показываем выбор
-function _c3SmsRow(btn) {
-    var el = btn;
-    for (var i = 0; i < 6 && el && el.parentNode; i++) {
-        if (el.classList && el.classList.contains('chat-message')) return el;
-        el = el.parentNode;
+// SMS → ключ организации или null (обычная SMS от игрока)
+function _sobesMatchSms(clean) {
+    const t = _sobesNorm(clean);
+    for (const x of _SOBES_SMS_RE) { if (x.re.test(t)) return x.org; }
+    return null;
+}
+
+function _sobesOrgAllowed(key) {
+    if (config.sobesOrgs === 'all' || !Array.isArray(config.sobesOrgs) || !config.sobesOrgs.length) return true;
+    return config.sobesOrgs.indexOf(key) !== -1;
+}
+function _sobesOrgsText() {
+    if (config.sobesOrgs === 'all' || !Array.isArray(config.sobesOrgs) || !config.sobesOrgs.length) return 'все';
+    return config.sobesOrgs.map(_sobesOrgLabel).filter(Boolean).join(', ');
+}
+// Для рассылки: приёмник #HBGLOBAL разбирает значение как \w+ → разделитель '_' (запятые нельзя)
+function _sobesOrgsToVal() {
+    return (config.sobesOrgs === 'all' || !Array.isArray(config.sobesOrgs) || !config.sobesOrgs.length)
+        ? 'all' : config.sobesOrgs.join('_');
+}
+function _sobesOrgsFromVal(val) {
+    if (!val || val === 'all') return 'all';
+    const arr = String(val).split('_').filter(function (k) { return SOBES_ORG_KEYS.indexOf(k) !== -1; });
+    return arr.length ? arr : 'all';
+}
+// Клик по организации в меню: из режима «все» → выбрана только она; снятие последней → снова «все»
+function _sobesToggleOrg(key) {
+    if (key === 'all') { config.sobesOrgs = 'all'; return; }
+    let cur = Array.isArray(config.sobesOrgs) ? config.sobesOrgs.slice() : [];
+    const i = cur.indexOf(key);
+    if (i === -1) cur.push(key); else cur.splice(i, 1);
+    cur = SOBES_ORG_KEYS.filter(function (k) { return cur.indexOf(k) !== -1; }); // стабильный порядок
+    config.sobesOrgs = cur.length ? cur : 'all';
+}
+
+const _sobesGovAgg = {}; // nick -> { lastTime, sender, lines[], ids[{chatId,messageId}] }
+
+function _sobesEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function _sobesBuildGovMsg(entry) {
+    const orgLbl = _sobesOrgLabel(entry.org);
+    const head = entry.type === 'finish' ? '🏁 Собеседование завершено'
+               : entry.type === 'replay' ? '🔁 Идёт собеседование'
+               :                           '🏛 Обнаружено собеседование';
+    return '<b>' + head + (orgLbl ? ' — ' + _sobesEsc(orgLbl) : '') + ' (' + displayName + '):</b>\n' +
+           '👤 ' + _sobesEsc(entry.sender) + '\n' +
+           entry.lines.map(_sobesEsc).join('\n');
+}
+
+// ── Обработка чата ───────────────────────────────────────────
+function _sobesOnChat(msg, colorArg) {
+    if (!config.sobesNotifications) return;
+    const color = normalizeColor(colorArg);
+    // {RRGGBB} — цвета; {btn:a:b:c} — кнопка-маршрут, которую мод дописывает к строкам «Ждём всех желающих…»
+    const clean = _sobesNorm(String(msg).replace(/\{[0-9A-Fa-f]{6}\}/g, '').replace(/\{btn:[^}]*\}/g, ''));
+    if (!clean) return;
+
+    // 1) Жёлтое SMS — только точные шаблоны Events:SendSMSOfCreation
+    if (color === SOBESED_SMS_COLOR && clean.indexOf('SMS:') === 0) {
+        const smsOrg = _sobesMatchSms(clean);
+        if (!smsOrg) return; // обычная SMS от игрока
+        if (!_sobesOrgAllowed(smsOrg)) {
+            debugLog('[SOBESED] SMS: организация ' + smsOrg + ' не выбрана → пропуск');
+            return;
+        }
+        debugLog('[SOBESED] SMS о собеседовании (' + smsOrg + ') → уведомление');
+        sendToTelegram('📅 <b>Планируется собеседование — ' + _sobesEsc(_sobesOrgLabel(smsOrg)) + ' (' + displayName + '):</b>\n' + _sobesEsc(clean), false, null);
+        return;
+    }
+
+    // 2) Синяя гос-волна — только точные шаблоны Events:AddAlerts, склейка по нику в течение 1 минуты
+    if (color === SOBESED_GOV_COLOR) {
+        const m = clean.match(/^([^:]+?):\s*([\s\S]+)$/);
+        if (!m) return;
+        const senderFull = m[1].trim();
+        const text       = m[2].trim();
+        const nickM = senderFull.match(/([A-Za-z]+_[A-Za-z]+)/);
+        const nick  = nickM ? nickM[1] : null;
+        // FIX: игнорируем сообщения без ника (свалка, системные и т.д.)
+        if (!nick) {
+            debugLog('[SOBESED] Гос-волна без ника → игнорируем');
+            return;
+        }
+        const hit = _sobesMatchAlert(text);
+        if (!hit) {
+            debugLog('[SOBESED] Гос-волна от ' + nick + ': текст не из шаблонов собеседований → игнорируем');
+            return;
+        }
+
+        const now = Date.now();
+        let entry = _sobesGovAgg[nick];
+        const inWin = !!(entry && (now - entry.lastTime) <= SOBESED_AGG_WINDOW_MS);
+
+        // Организация: если текст есть только у одной — она; если текст общий — из пачки этого же ника
+        // (первая строка пачки всегда содержит название организации). Нет контекста → неизвестна.
+        let org = null;
+        if (hit.orgs.length === 1) org = hit.orgs[0];
+        else if (inWin && hit.orgs.indexOf(entry.org) !== -1) org = entry.org;
+
+        if (!_sobesOrgAllowed(org)) {
+            // запоминаем пачку, чтобы её общие строки тоже глушились
+            _sobesGovAgg[nick] = { lastTime: now, sender: senderFull, lines: [], ids: [], org: org, type: hit.type, skipped: true };
+            debugLog('[SOBESED] Гос-волна от ' + nick + ': организация ' + (org || '?') + ' не выбрана → пропуск');
+            return;
+        }
+
+        // FIX: убрали проверку entry.ids.length из условия.
+        // Причина: три части собеседования приходят за доли секунды. sendToTelegram
+        // асинхронный (XHR), поэтому callback с messageId ещё не вернулся когда
+        // приходят 2-е и 3-е сообщения → entry.ids пуст → старый код шёл в else
+        // и отправлял новое сообщение вместо редактирования существующего.
+        // Теперь: проверяем только окно времени; если IDs ещё нет — буферизуем
+        // строки, а callback сам сделает editMessageText после получения ID.
+        if (inWin && !entry.skipped && entry.org === org && entry.type === hit.type) {
+            // Пришло ещё сообщение той же пачки (тот же ник, организация и тип) в окне 1 мин
+            entry.lastTime = now;
+            entry.lines.push(text);
+            if (entry.ids.length) {
+                // ID уже есть → редактируем сразу
+                const full = _sobesBuildGovMsg(entry);
+                entry.ids.forEach(function (id) { editMessageText(id.chatId, id.messageId, full); });
+                debugLog('[SOBESED] Гос-волна от ' + nick + ' → редактируем сообщение');
+            } else {
+                // Callback ещё не вернул ID — строки уже в entry.lines,
+                // callback сам отредактирует когда получит ID
+                debugLog('[SOBESED] Гос-волна от ' + nick + ' → буферизуем (ID ещё не получен)');
+            }
+        } else {
+            entry = { lastTime: now, sender: senderFull, lines: [text], ids: [], org: org, type: hit.type };
+            _sobesGovAgg[nick] = entry;
+            debugLog('[SOBESED] Гос-волна от ' + nick + ' (' + (org || '?') + ', ' + hit.type + ') → новое сообщение');
+            sendToTelegram(_sobesBuildGovMsg(entry), false, null, function (chatId, messageId) {
+                entry.ids.push({ chatId: chatId, messageId: messageId });
+                // FIX: если пока ждали callback накопились ещё строки → редактируем
+                if (entry.lines.length > 1) {
+                    editMessageText(chatId, messageId, _sobesBuildGovMsg(entry));
+                    debugLog('[SOBESED] Callback: редактируем после получения ID (строк: ' + entry.lines.length + ')');
+                }
+            });
+        }
+    }
+}
+
+// ── Встраиваемся в цепочку OnChatAddMessage ──────────────────
+// ⚠️ FIX для Load.js (WAIT_CODE2): Code2.js eval'ится РАНЬШЕ, чем
+// Load.js вызовет __botInit() → initializeChatMonitor(), которая
+// делает `window.OnChatAddMessage = function(...)` и перезаписывает
+// обёртку, поставленную при eval. Поэтому ставим обёртку сразу
+// (если обработчик уже есть) И патчим initializeChatMonitor, чтобы
+// восстанавливать обёртку после каждого её вызова (включая retry).
+function _sobesInstallChatHook() {
+    const cur = window.OnChatAddMessage;
+    if (typeof cur === 'function' && !cur.__sobesWrapped) {
+        const wrapped = function (e, colorArg, t) {
+            cur.call(this, e, colorArg, t);
+            try { if (!__c2Stale()) _sobesOnChat(String(e), colorArg); } catch (err) { debugLog('[SOBESED] Ошибка: ' + err.message); }
+        };
+        wrapped.__sobesWrapped = true;
+        window.OnChatAddMessage = wrapped;
+        debugLog('[SOBESED] ✅ Хук OnChatAddMessage установлен');
+    }
+}
+// 1) Бот уже инициализирован (запуск без WAIT_CODE2) — wrap сразу
+_sobesInstallChatHook();
+// 2) Инициализация впереди (Load.js) — перехватываем момент
+if (typeof initializeChatMonitor === 'function' && !initializeChatMonitor.__sobesPatched) {
+    const _sobesOrigInitMonitor = initializeChatMonitor;
+    const patchedInitMonitor = function () {
+        const res = _sobesOrigInitMonitor.apply(this, arguments);
+        _sobesInstallChatHook(); // восстанавливаем обёртку после перезаписи
+        return res;
+    };
+    patchedInitMonitor.__sobesPatched = true;
+    initializeChatMonitor = patchedInitMonitor;
+    debugLog('[SOBESED] ✅ initializeChatMonitor пропатчена — хук переживёт перезапись');
+}
+
+// ── Глобальный broadcast toggle_sobes ────────────────────────
+const _sobesOrigHandleGlobal = handleGlobalBroadcastCommand;
+handleGlobalBroadcastCommand = function (cmd, val, fromBroadcast) {
+    if (cmd === 'toggle_sobes') {
+        const isOn = val === 'on';
+        config.sobesNotifications = isOn;
+        showScreenNotification("Hassle", '[Global] Собес ' + (isOn ? 'ВКЛ' : 'ВЫКЛ'));
+        sendToTelegram((isOn ? '🔔' : '🔕') + ' <b>Увед. о собесе ' + (isOn ? 'ВКЛ' : 'ВЫКЛ') + ' (' + displayName + ')</b>', true, null);
+        if (fromBroadcast) sendWelcomeMessage(true); // получатели тоже возвращаются к welcome
+        debugLog('[GLOBAL] Применена команда: toggle_sobes = ' + val);
+        return;
+    }
+    if (cmd === 'sobes_orgs') {
+        config.sobesOrgs = _sobesOrgsFromVal(val);
+        showScreenNotification("Hassle", '[Global] Собес: ' + _sobesOrgsText());
+        debugLog('[GLOBAL] Применена команда: sobes_orgs = ' + val);
+        return; // тихо: без сообщения в TG, чтобы N аккаунтов не спамили на каждый клик
+    }
+    return _sobesOrigHandleGlobal(cmd, val, fromBroadcast);
+};
+
+// ── Telegram-меню: кнопка в "Функции" + выбор скоупа ─────────
+showFunctionsMenu = function (chatId, messageId, uniqueIdParam) {
+    const uid = uniqueIdParam || uniqueId;
+    if (!config.accountInfo.nickname) {
+        sendToTelegram('❌ <b>Ошибка ' + displayName + '</b>\nНик не определен', false, null);
+        return;
+    }
+    const isPaused = !!window.getInterfaceStatus("PauseMenu");
+    const isAutoLoginDisabled = hbOfflineByButton();
+    const pauseLabel     = isPaused ? "▶️ Выйти с паузы" : "⏸️ Уйти на паузу";
+    const pauseStyle     = isPaused ? 'success' : 'danger';
+    const autoLoginLabel = isAutoLoginDisabled ? "✅ Зайти" : "🔌 Отключиться";
+    const autoLoginStyle = isAutoLoginDisabled ? 'success' : 'danger';
+    const kacStyle       = config.kacAutoReply ? 'success' : 'danger';
+    const afkActive      = !!(config.afkCycle && config.afkCycle.active);
+    const afkStyle       = afkActive ? 'success' : 'danger';
+    const otygrovkaStyle = globalState.otygrovkaAuto ? 'success' : 'danger';
+    const sobesStyle     = config.sobesNotifications ? 'success' : 'danger';
+    const replyMarkup = {
+        inline_keyboard: [
+            [createButton("🚶 Движение", `func_action_movement_local_${uid}`)],
+            [createButton(`🛡️ КАЧ/ЗП автоответ ${config.kacAutoReply ? '🟢' : '🔴'}`, `func_select_kac_${uid}`, kacStyle)],
+            [createButton(`🌙 AFK Ночь ${afkActive ? '🟢' : '🔴'}`, `func_select_afk_${uid}`, afkStyle)],
+            [createButton(`🎭 Отыгровка 27 мин ${globalState.otygrovkaAuto ? '🟢' : '🔴'}`, `func_select_otygrovka_${uid}`, otygrovkaStyle)],
+            [createButton(`🏛 Увед. о собесе ${config.sobesNotifications ? '🟢' : '🔴'}`, `sobes_scope_${uid}`, sobesStyle)],
+            [createButton("📝 Написать в чат", `request_chat_message_${uid}`)],
+            [createButton(pauseLabel, `func_select_pause_${uid}`, pauseStyle), createButton(autoLoginLabel, `func_select_autologin_${uid}`, autoLoginStyle)],
+            [createButton(`🔑 Автовход ${autoLoginConfig.enabled ? '🟢' : '🔴'}`, `func_select_alogin_${uid}`, autoLoginConfig.enabled ? 'success' : 'danger')],
+            [createButton("⬅️ Вернуться назад", `show_controls_${uid}`)]
+        ]
+    };
+    // текст возвращается, если до этого его перезаписало другое меню (собес, настройки, отыгровка...)
+    if (typeof _ctlShowMenu === 'function') _ctlShowMenu(chatId, messageId, replyMarkup);
+    else editMessageReplyMarkup(chatId, messageId, replyMarkup);
+};
+
+function showSobesScopeMenu(chatId, messageId, uid) {
+    editMessageText(chatId, messageId, '🏛 <b>Увед. о собесе</b>\n\nДля кого применить изменения?', {
+        inline_keyboard: [
+            [createButton("👤 Для этого аккаунта", `sobes_action_local_${uid}`, 'primary'),
+             createButton("👥 Для всех аккаунтов", `sobes_action_global_${uid}`, 'primary')],
+            [createButton("⬅️ Вернуться назад", `show_functions_${uid}`)]
+        ]
+    });
+}
+function showSobesToggleMenu(chatId, messageId, scope, uid) {
+    const on = config.sobesNotifications;
+    editMessageText(chatId, messageId,
+        '🏛 <b>Увед. о собесе</b>\nСейчас: ' + (on ? '🟢 ВКЛ' : '🔴 ВЫКЛ') +
+        '\nОрганизации: ' + _sobesEsc(_sobesOrgsText()) +
+        '\nСкоуп: ' + (scope === 'global' ? '👥 все аккаунты' : '👤 ' + displayName), {
+        inline_keyboard: [
+            [createButton("🔔 ВКЛ", `sobes_on_${scope}_${uid}`, 'success'),
+             createButton("🔕 ВЫКЛ", `sobes_off_${scope}_${uid}`, 'danger')],
+            [createButton("🏢 Организации: " + _sobesOrgsText(), `sobes_orgs_${scope}_${uid}`, 'primary')],
+            [createButton("⬅️ Вернуться назад", `sobes_scope_${uid}`)]
+        ]
+    });
+}
+function showSobesOrgsMenu(chatId, messageId, scope, uid) {
+    const isAll = _sobesOrgsText() === 'все';
+    const sel = function (k) { return Array.isArray(config.sobesOrgs) && config.sobesOrgs.indexOf(k) !== -1; };
+    const rows = [[createButton((isAll ? '✅ ' : '⬜ ') + 'Все организации', `sobes_ot_${scope}_all_${uid}`, isAll ? 'success' : undefined)]];
+    for (let i = 0; i < SOBES_ORGS.length; i += 2) {
+        rows.push(SOBES_ORGS.slice(i, i + 2).map(function (o) {
+            const on = !isAll && sel(o.key);
+            return createButton((on ? '✅ ' : '⬜ ') + o.label, `sobes_ot_${scope}_${o.key}_${uid}`, on ? 'success' : undefined);
+        }));
+    }
+    rows.push([createButton("⬅️ Назад", `sobes_action_${scope}_${uid}`)]);
+    editMessageText(chatId, messageId,
+        '🏢 <b>Организации для собеседований</b>\nВыбрано: ' + _sobesEsc(_sobesOrgsText()) +
+        '\nСкоуп: ' + (scope === 'global' ? '👥 все аккаунты' : '👤 ' + displayName) +
+        '\n\nНажимайте на организации, чтобы включать/выключать. Снять все = «Все организации».',
+        { inline_keyboard: rows });
+}
+
+// ── Перехват callback'ов sobes_* в processUpdates ────────────
+function _sobesParseUid(data) {
+    let mm = data.match(/^sobes_ot_(?:local|global)_(?:all|gov|mvd|fsin|mo|mz|trk|mchs)_(.+)$/);
+    if (mm) return mm[1];
+    mm = data.match(/^sobes_orgs_(?:local|global)_(.+)$/);
+    if (mm) return mm[1];
+    const prefixes = ['sobes_scope_', 'sobes_action_local_', 'sobes_action_global_',
+                      'sobes_on_local_', 'sobes_on_global_', 'sobes_off_local_', 'sobes_off_global_'];
+    for (const p of prefixes) {
+        if (data.startsWith(p)) return data.slice(p.length);
     }
     return null;
 }
-// Подгоняем рамку: одна скруглённая рамка по ширине самого длинного из двух - сообщения или строки кнопок (а не на весь чат).
-// Размеры берём из getBoundingClientRect (экранные px) и переводим в px вёрстки через эталон: у чата может быть scale/transform.
-// getComputedStyle в этом движке может вернуть значение в vh/vw/em (напр. "1.55vh"), а не в px - переводим в px вёрстки сами
-function _c3Px(val, el) {
-    try {
-        var str = String(val == null ? '' : val).trim();
-        var n = parseFloat(str);
-        if (!isFinite(n)) return 0;
-        if (/vh\s*$/i.test(str)) return n * (window.innerHeight || 1080) / 100;
-        if (/vw\s*$/i.test(str)) return n * (window.innerWidth || 1920) / 100;
-        if (/em\s*$/i.test(str) && !/rem\s*$/i.test(str)) {
-            var fs = el ? _c3Px(getComputedStyle(el).fontSize, null) : 16;
-            return n * (fs || 16);
-        }
-        return n;
-    } catch (e) { return 0; }
+function _sobesHandleCallback(cq) {
+    const data = cq.data;
+    const chatId = cq.message.chat.id;
+    const messageId = cq.message.message_id;
+    const uid = _sobesParseUid(data);
+    answerCallbackQuery(cq.id);
+    if (typeof _ctlOnCallback === 'function') _ctlOnCallback(cq);   // исходное сообщение для «Назад»
+    if (data.startsWith('sobes_scope_')) { showSobesScopeMenu(chatId, messageId, uid); return; }
+    if (data.startsWith('sobes_orgs_')) {
+        showSobesOrgsMenu(chatId, messageId, data.startsWith('sobes_orgs_global_') ? 'global' : 'local', uid);
+        return;
+    }
+    if (data.startsWith('sobes_ot_')) {
+        const om = data.match(/^sobes_ot_(local|global)_(all|gov|mvd|fsin|mo|mz|trk|mchs)_/);
+        if (!om) return;
+        _sobesToggleOrg(om[2]);
+        if (om[1] === 'global') broadcastGlobalCommand('sobes_orgs', _sobesOrgsToVal()); // остальным аккаунтам
+        showSobesOrgsMenu(chatId, messageId, om[1], uid); // остаёмся в меню — можно выбрать несколько
+        return;
+    }
+    if (data.startsWith('sobes_action_')) {
+        const scope = data.startsWith('sobes_action_local_') ? 'local' : 'global';
+        showSobesToggleMenu(chatId, messageId, scope, uid);
+        return;
+    }
+    // ── ВКЛ / ВЫКЛ ──
+    const isOn  = data.startsWith('sobes_on_');
+    const scope = data.includes('_global_') ? 'global' : 'local';
+    config.sobesNotifications = isOn;
+    if (scope === 'global') {
+        handleGlobalBroadcastCommand('toggle_sobes', isOn ? 'on' : 'off'); // применяем у себя
+        broadcastGlobalCommand('toggle_sobes', isOn ? 'on' : 'off');       // остальным
+    } else {
+        sendToTelegram((isOn ? '🔔' : '🔕') + ' <b>Увед. о собесе ' + (isOn ? 'ВКЛ' : 'ВЫКЛ') + ' для ' + displayName + '</b>', false, null);
+    }
+    // ✅ Как остальные функции: возвращаем сообщение к исходному виду —
+    // текст welcome + клавиатура с "⚙️ Управление", "💰 Инфо", "🔔 Настройки"
+    sendWelcomeMessage(true);
 }
-function _c3SmsFit(row, menu, btn) {
-    try {
-        if (!SMS_OUTLINE_COLOR || !row || !menu || !menu.parentNode) return;
-        var kids = row.children, lastR = kids && kids.length ? kids[kids.length - 1] : null;
-        var lastM = menu.lastElementChild;
-        if (!lastR || !lastM) return;
-        // 1) масштаб чата (экранные px -> px вёрстки): отношение экранной ширины строки к её offsetWidth; без масштаба = 1
-        var scale = 1;
-        try {
-            var _rw = row.getBoundingClientRect().width, _ow = row.offsetWidth;
-            if (_rw > 0 && _ow > 0) scale = _rw / _ow;
-            if (!(scale > 0.4 && scale < 2.5) || Math.abs(scale - 1) < 0.03) scale = 1;
-        } catch (_) { scale = 1; }
-        // 2) естественные ширины (до наших отступов)
-        var rr = row.getBoundingClientRect(), mm = menu.getBoundingClientRect();
-        var lr = lastR.getBoundingClientRect(), lm = lastM.getBoundingClientRect();
-        var padM = _c3Px(getComputedStyle(menu).paddingLeft, menu);
-        var padR = padM;
-        var bw = _c3Px(getComputedStyle(row).borderLeftWidth, row); // толщина границы рамки
-        var mR = _c3Px(getComputedStyle(lastM).marginRight, lastM);
-        var w1 = (lr.right - rr.left) / scale + padR * 2 + bw * 2; // сообщение
-        var w2 = (lm.right - mm.left) / scale + mR + padM + bw * 2; // кнопки
-        // 2b) подпись «Ответ» -> «Закрыть» длиннее на ~2 буквы, а движок пересчитывает её не сразу.
-        //     Движок отдаёт размеры прошлого кадра (с подписью «Ответ»), поэтому запас закладываем вручную, иначе «Закрыть» не влезает и переносится вниз.
-        var reserve = 0;
-        try {
-            var bfs = _c3Px(getComputedStyle(btn).fontSize, btn) || 16;
-            if (bfs < 6) bfs = (window.innerHeight || 1080) * 0.0155; // страховка: шрифт кнопки ~1.55vh
-            // «Закрыть» шире «Ответ» на ~25px при шрифте ~16.8px (замер по скриншотам: 100px против 75px) = ~0.75 шрифта на лишнюю букву.
-            // + запас 0.6 шрифта (~10px), чтобы кнопка гарантированно не переносилась на вторую строку. Свойство min-width на кнопку в чате движок игнорирует
-            reserve = Math.max(0, SMS_LABEL_CLOSE.length - SMS_LABEL.length) * bfs * 0.75 + bfs * 0.6;
-        } catch (_) {}
-        w1 += reserve;
-        var full = rr.width / scale;                        // ширина списка сообщений
-        var W = Math.ceil(Math.max(w1, w2)) + 4;            // +4px запаса: иначе из-за округления текст/кнопки могут перенестись
-        if (full > 0) W = Math.min(W, Math.floor(full));
-        try { console.log('[CODE3][SMS] рамка: scale=' + scale.toFixed(3) + ' сообщение=' + Math.round(w1) + ' (запас ' + Math.round(reserve) + ') кнопки=' + Math.round(w2) + ' список=' + Math.round(full) + ' -> ' + W + 'px'); } catch (_) {}
-        if (!(W > 0)) return;
-        // 3) обе части одной ширины = одна рамка
-        row.style.boxSizing = 'border-box';
-        row.style.paddingLeft = padR + 'px';
-        row.style.paddingRight = padR + 'px';
-        row.style.width = W + 'px';
-        row.style.flexGrow = '0'; row.style.flexShrink = '0'; row.style.alignSelf = 'flex-start';
-        menu.style.width = W + 'px';
-        menu.style.flexWrap = 'nowrap';
-        menu.style.flexGrow = '0'; menu.style.flexShrink = '0'; menu.style.alignSelf = 'flex-start';
-        // 4) сообщение, которое и так умещалось в одну строку, держим в одну строку; длинные (в несколько строк) переносятся как обычно
-        if (full > 0 && w1 + 40 < full) row.classList.add('code3-sms-row--nowrap');
-    } catch (e) { try { console.log('[CODE3][SMS] ошибка подгонки рамки', e); } catch (_) {} }
-}
-function _c3SmsExpand(btn, number) {
-    try {
-        if (!btn || !btn.parentNode) return false;
-        // повторный клик по «Ответ» сворачивает выбор
-        if (btn._c3Menu && btn._c3Menu.parentNode) { _c3SmsCollapse(btn._c3Menu); return true; }
-        _c3SmsCollapseAll(); // одновременно раскрыта только одна кнопка
-        var mobile = btn.classList.contains('code3-sms-btn--mobile');
-        var menu = document.createElement('div');
-        menu.className = 'code3-sms-menu';
-        menu._c3Btn = btn;
-        var isNew = btn.classList.contains('code3-sms-new');
-        if (isNew) {
-            menu.classList.add('code3-sms-menu--new');
-            menu.style.fontSize = (_c3SmsFontVh(_c3SmsChat()) * 0.8).toFixed(2) + 'vh';
+const _sobesOrigProcessUpdates = processUpdates;
+processUpdates = function (updates) {
+    const rest = [];
+    for (const u of updates) {
+        const cq = u.callback_query;
+        if (cq && typeof cq.data === 'string' && cq.data.startsWith('sobes_') && _sobesParseUid(cq.data) === uniqueId) {
+            config.lastUpdateId = u.update_id;
+            setSharedLastUpdateId(config.lastUpdateId);
+            try { _sobesHandleCallback(cq); } catch (e) { debugLog('[SOBESED] callback error: ' + e.message); }
+            continue;
         }
-        var opts = [
-            { label: SMS_LABEL_PLACE, text: function () { return SMS_TEXT; } },
-            { label: SMS_LABEL_PRICE, text: _c3SmsPriceText }
-        ];
-        opts.forEach(function (o) {
-            var b = document.createElement('span');
-            b.className = 'code3-sms-opt' + (mobile ? ' code3-sms-opt--mobile' : '');
-            b.textContent = o.label;
-            b.addEventListener('click', function (ev) {
-                try { ev.stopPropagation(); ev.preventDefault(); } catch (_) {}
-                try { _c3SmsSend(number, o.text()); } catch (e) {
-                    try { console.log('[CODE3] SMS: ошибка отправки', e); } catch (_) {}
-                }
-                _c3SmsCollapse(menu); // отправили -> выбор убирается, остаётся одна кнопка «Ответ»
-            });
-            menu.appendChild(b);
-        });
-        btn.classList.add('code3-sms-btn--open'); // «Закрыть» + стрелка вверх (до замеров рамки: подпись меняет ширину)
-        var row = _c3SmsRow(btn);
-        if (row && row.parentNode) {
-            row.parentNode.insertBefore(menu, row.nextSibling); // отдельной строкой под сообщением
-            menu._c3Row = row;
-            if (isNew) {
-                row.classList.add('code3-sms-row--new-active');
-                var ch = _c3SmsChat();   // меню под последним сообщением уходит за край - докручиваем чат
-                if (!menu.parentNode.nextElementSibling && ch && ch.$refs && ch.$refs.scrolling) {
-                    setTimeout(function () { try { ch.$refs.scrolling.scrollToBottom(); } catch (_) {} }, 50);
-                }
-            } else {
-                row.classList.add('code3-sms-row--active');        // контур вокруг «своего» сообщения + строки кнопок
-                menu.classList.add('code3-sms-menu--attached');
-                _c3SmsFit(row, menu, btn);
-            }
-        } else btn.parentNode.appendChild(menu);
-        btn._c3Menu = menu;
-        if (SMS_MENU_TIMEOUT > 0) menu._c3Timer = setTimeout(function () { _c3SmsCollapse(menu); }, SMS_MENU_TIMEOUT);
+        rest.push(u);
+    }
+    if (rest.length) _sobesOrigProcessUpdates(rest);
+};
+
+// ── /hb меню: переключатели в "Функции" и "Общие функции" ────
+showHBLocalFunctionsMenu = function () {
+    currentHBMenu = "local_functions";
+    currentHBPage = 0;
+    const statusOn = "{00FF00}[ВКЛ]";
+    const statusOff = "{FF0000}[ВЫКЛ]";
+    const menuItems = [
+        { name: "{FFD700} > {FFFFFF}Движение", action: "movement" },
+        { name: `{FFFFFF}Увед. правик ${config.govMessagesEnabled ? statusOn : statusOff}`, action: "toggle_soob_local" },
+        { name: `{FFFFFF}Отслеживание ${config.trackLocationRequests ? statusOn : statusOff}`, action: "toggle_mesto_local" },
+        { name: `{FFFFFF}Рация все ${config.radioOfficialNotifications ? statusOn : statusOff}`, action: "toggle_radio_local" },
+        { name: `{FFFFFF}Рация фильтр ${config.radioImportantFilter ? statusOn : statusOff}`, action: "toggle_radio_filter_local" },
+        { name: `{FFFFFF}Выговоры ${config.warningNotifications ? statusOn : statusOff}`, action: "toggle_warning_local" },
+        { name: `{FFFFFF}Автоответ КАЧ/ЗП ${config.kacAutoReply ? statusOn : statusOff}`, action: "toggle_kac_local" },
+        { name: `{FFFFFF}Увед. о собесе ${config.sobesNotifications ? statusOn : statusOff}`, action: "toggle_sobes_local" }
+    ];
+    let menuList = "{FFA500} < Назад <n>";
+    menuItems.forEach((item) => { menuList += `${item.name}<n>`; });
+    window.addDialogInQueue(`[${HB_DIALOG_IDS.LOCAL_FUNCTIONS},2,"{00BFFF}Функции","","Выбрать","Закрыть",0,0]`, menuList, 0);
+};
+showHBGlobalFunctionsMenu = function () {
+    currentHBMenu = "global_functions";
+    currentHBPage = 0;
+    const statusOn = "{00FF00}[ВКЛ]";
+    const statusOff = "{FF0000}[ВЫКЛ]";
+    const menuItems = [
+        { name: `{FFFFFF}PayDay ${config.paydayNotifications ? statusOn : statusOff}`, action: "toggle_payday" },
+        { name: `{FFFFFF}Сообщ. ${config.govMessagesEnabled ? statusOn : statusOff}`, action: "toggle_soob" },
+        { name: `{FFFFFF}Место ${config.trackLocationRequests ? statusOn : statusOff}`, action: "toggle_mesto" },
+        { name: `{FFFFFF}Рация все ${config.radioOfficialNotifications ? statusOn : statusOff}`, action: "toggle_radio" },
+        { name: `{FFFFFF}Рация фильтр ${config.radioImportantFilter ? statusOn : statusOff}`, action: "toggle_radio_filter" },
+        { name: `{FFFFFF}Выговоры ${config.warningNotifications ? statusOn : statusOff}`, action: "toggle_warning" },
+        { name: `{FFFFFF}Автоответ КАЧ/ЗП ${config.kacAutoReply ? statusOn : statusOff}`, action: "toggle_kac_global" },
+        { name: "{FFD700} > {FFFFFF}AFK Ночь", action: "afk_night" },
+        { name: `{FFFFFF}Увед. о собесе ${config.sobesNotifications ? statusOn : statusOff}`, action: "toggle_sobes_global" }
+    ];
+    let menuList = "{FFA500} < Назад <n>";
+    menuItems.forEach((item) => { menuList += `${item.name}<n>`; });
+    window.addDialogInQueue(`[${HB_DIALOG_IDS.GLOBAL_FUNCTIONS},2,"{00BFFF}Общие функции","","Выбрать","Закрыть",0,0]`, menuList, 0);
+};
+const _sobesOrigHBSelection = handleHBMenuSelection;
+handleHBMenuSelection = function (dialogId, button, listitem) {
+    if (button === 1 && dialogId === HB_DIALOG_IDS.LOCAL_FUNCTIONS && listitem === 8) {
+        config.sobesNotifications = !config.sobesNotifications;
+        showScreenNotification("Hassle", `Увед. о собесе ${config.sobesNotifications ? 'включены' : 'отключены'}`);
+        sendToTelegram(`${config.sobesNotifications ? '🔔' : '🔕'} <b>Увед. о собесе ${config.sobesNotifications ? 'ВКЛ' : 'ВЫКЛ'} для ${displayName}</b>`, false, null);
+        setTimeout(() => showHBLocalFunctionsMenu(), 100);
+        return;
+    }
+    if (button === 1 && dialogId === HB_DIALOG_IDS.GLOBAL_FUNCTIONS && listitem === 9) {
+        const val = !config.sobesNotifications;
+        handleGlobalBroadcastCommand('toggle_sobes', val ? 'on' : 'off');
+        broadcastGlobalCommand('toggle_sobes', val ? 'on' : 'off');
+        setTimeout(() => showHBGlobalFunctionsMenu(), 100);
+        return;
+    }
+    return _sobesOrigHBSelection(dialogId, button, listitem);
+};
+debugLog('[SOBESED] Модуль собеседований загружен. Статус: ' + (config.sobesNotifications ? 'ВКЛ' : 'ВЫКЛ'));
+// END SOBESED MODULE //
+
+
+// ==================== START INVITE AUTO-FILL v4 / ЗАПОЛНЕНИЕ ЗАЯВЛЕНИЯ ====================
+(function () {
+'use strict';
+if (window.__inviteAutofillV4__) return;
+window.__inviteAutofillV4__ = true;
+
+// ── Пресеты вариантов ─────────────────────────────────────────────────
+// Оба варианта написаны от лица персонажа (RP) под Radmir CRMP.
+// Лимиты сервера: биография 50-255, качества/причина/судимость до 127, деятельность до 255.
+// Нельзя символы: " ' \\ < > [ ] { } ( )
+var INVITE_PRESETS = {
+    1: {
+        biography:      'Родился в обычной семье в городе Арзамас. С детства занимался спортом и хорошо учился. После школы окончил колледж, затем работал в нескольких организациях штата и научился общаться с людьми. Добрый и отзывчивый, всегда готов помочь. Вредных привычек нет.',
+        posQualities:   'Доброта, отзывчивость, трудолюбие',
+        negQualities:   'Злость, зависть, ливость',   // дословно с фото (если опечатка — поправь на "лживость")
+        reasons:        'Интерес с детства, отзывчивые сотрудники, начальство',
+        criminalRecord: 'Нет',
+        activity:       'Трудовая, игровая, блогерская'
+    },
+    2: {
+        biography:      'Родился в семье рабочих, детство провёл в Нижегородске. Окончил школу с хорошими оценками, отслужил в армии. Позже переехал в Арзамас, сменил несколько профессий и решил связать жизнь со службой в организации. Дисциплинирован, без вредных привычек.',
+        posQualities:   'Ответственность, пунктуальность, стрессоустойчивость',
+        negQualities:   'Излишняя прямолинейность, упрямство',
+        reasons:        'С детства мечтаю служить обществу, хочу расти по службе и приносить пользу штату',
+        criminalRecord: 'Не судим',
+        activity:       'Предприниматель, владею собственным бизнесом, в свободное время занимаюсь спортом'
+    }
+};
+var INVITE_FIELDS = ['biography', 'posQualities', 'negQualities', 'reasons', 'criminalRecord', 'activity'];
+
+var invLeafEl     = null;
+var invStatusEl   = null;
+var invFormProxy  = null;
+var invBtnEls     = {};   // { 1: el, 2: el }
+var selectedVariant = 0;  // 0 = ничего не выбрано
+var _invVisible   = false;
+
+// ── Открыт ли Invite в режиме формы ───────────────────────────────────
+function isInviteFormOpen() {
+    var open = false;
+    try {
+        if (typeof window.getInterfaceStatus === 'function') {
+            open = !!window.getInterfaceStatus('Invite');
+        }
+    } catch (e) {}
+    if (!open) open = !!document.querySelector('.invite');
+    return open && !!document.querySelector('.create-form');
+}
+
+// ── Валидация Vue-прокси CreateForm ───────────────────────────────────
+function isValidFormProxy(p) {
+    try {
+        if (!p || !p.form || typeof p.form !== 'object') return false;
+        if (typeof p.checkForm !== 'function' || typeof p.sendStatement !== 'function') return false;
+        for (var i = 0; i < INVITE_FIELDS.length; i++) {
+            if (!(INVITE_FIELDS[i] in p.form)) return false;
+        }
+        if (p.$ && p.$.isUnmounted) return false;
         return true;
     } catch (e) { return false; }
 }
-// Запоминаем, по какой именно кнопке SMS кликнули (capture: срабатывает раньше обработчика Vue)
-(function _c3SmsClickTracker() {
-    var tries = 0;
-    (function start() {
-        if (!document.body) { if (++tries < 100) setTimeout(start, 100); return; }
-        var onClk = function (e) {
-            try {
-                var t = e.target;
-                _c3SmsLastBtn = (t && t.closest) ? t.closest('.code3-sms-btn') : null;
-            } catch (_) { _c3SmsLastBtn = null; }
-        };
-        document.addEventListener('click', onClk, true);
-        onUndo(function () { document.removeEventListener('click', onClk, true); });
-    })();
-})();
 
-function _c3AddSmsButton(message) {
-    try {
-        if (!SMS_BTN_ENABLED || typeof message !== 'string') return message;
-        if (!licensorReady()) return message;
-        if (message.indexOf(':' + SMS_ACTION + ':') !== -1) return message; // наша кнопка уже есть (чужие не мешают)
-        var m = message.match(SMS_RE);
-        if (!m) return message;
-        return message + ' ' + _c3SmsTags(m[1]);
-    } catch (e) { return message; }
+function searchVnode(vnode, seen, depth) {
+    if (!vnode || typeof vnode !== 'object' || depth > 100) return null;
+    if (seen.has(vnode)) return null;
+    seen.add(vnode);
+    if (vnode.component) {
+        var comp = vnode.component;
+        if (!seen.has(comp)) {
+            seen.add(comp);
+            try { if (isValidFormProxy(comp.proxy)) return comp.proxy; } catch (e) {}
+            if (comp.subTree) {
+                var f = searchVnode(comp.subTree, seen, depth + 1);
+                if (f) return f;
+            }
+        }
+    }
+    if (Array.isArray(vnode.children)) {
+        for (var i = 0; i < vnode.children.length; i++) {
+            var c = vnode.children[i];
+            if (c && typeof c === 'object') {
+                var f2 = searchVnode(c, seen, depth + 1);
+                if (f2) return f2;
+            }
+        }
+    }
+    return null;
 }
 
-(function _c3HookChatAction() {
-    var tries = 0;
-    (function hook() {
-        var orig = window.onChatMessageAction;
-        if (typeof orig !== 'function') {
-            if (++tries < 100 && !_dead) setTimeout(hook, 100);
-            return;
-        }
-        if (orig.__code3Sms) return;   // уже обёрнуто (повторный запуск после cleanup обёртку снимает)
-        var wrapped = function (button, action, value) {
-            if (!_dead && String(action) === String(SMS_ACTION)) {
-                var _b = _c3SmsLastBtn; _c3SmsLastBtn = null;
-                // Раскрываем выбор «Место / Ценовая политика»; если кнопку в DOM не нашли - шлём «Место» как раньше
-                if (!_c3SmsExpand(_b, value)) _c3SmsSend(value, SMS_TEXT);
-                return;
-            }
-            return orig.apply(this, arguments);
-        };
-        wrapped.__code3Sms = true;
-        window.onChatMessageAction = wrapped;
-        onUndo(function () { if (window.onChatMessageAction === wrapped) window.onChatMessageAction = orig; });
-    })();
-})();
-onUndo(function () { try { _c3SmsCollapseAll(); } catch (e) {} });
-
-
-// Главный перехват чата — как в pravo.js: Hud.$refs.chat.add видит КАЖДОЕ сообщение (OnChatAddMessage остаётся запасным
-// путём; дубль одного и того же сообщения отсекается в onChat). Заодно дописывает кнопку SMS к входящим SMS.
-function ensureChatAddHook() {
-    if (_dead) return;
+function getFormProxy() {
+    if (isValidFormProxy(invFormProxy)) return invFormProxy;
+    invFormProxy = null;
     try {
-        var hud = iface('Hud');
-        var chat = hud && hud.$refs && hud.$refs.chat;
-        if (!chat || typeof chat.add !== 'function' || chat.add.__code3) return;
-        var orig = chat.add;
-        var w = function (message) {
-            var args = arguments;
-            if (!_dead && typeof message === 'string') {
-                try { onChat(message); } catch (er) { warn('onChat:', er); }
-                try {
-                    var m2 = _c3AddSmsButton(message);
-                    if (m2 !== message) { args = [].slice.call(arguments); args[0] = m2; }
-                } catch (er2) {}
-            }
-            return orig.apply(this, args);
-        };
-        w.__code3 = true;
-        chat.add = w;
-        dbg('хук Hud.chat.add установлен');
-        onUndo(function () { if (chat.add === w) chat.add = orig; });
+        var invite = (typeof window.interface === 'function') ? window.interface('Invite') : null;
+        if (invite && invite.$ && invite.$.subTree) {
+            invFormProxy = searchVnode(invite.$.subTree, new WeakSet(), 0);
+        }
+    } catch (e) { invFormProxy = null; }
+    return invFormProxy;
+}
+
+// ── Статус ────────────────────────────────────────────────────────────
+function setStatus(text, mode) {
+    if (!invStatusEl) return;
+    invStatusEl.textContent = text;
+    invStatusEl.className = 'inv-leaf__status' +
+        (mode === 'ok'  ? ' inv-leaf__status--ok'  :
+         mode === 'err' ? ' inv-leaf__status--err' : '');
+}
+
+// ── Подсветка выбранного варианта ─────────────────────────────────────
+function setButtonsActive() {
+    for (var k in invBtnEls) {
+        if (invBtnEls[k]) {
+            invBtnEls[k].classList.toggle('inv-leaf__btn--active', Number(k) === selectedVariant);
+        }
+    }
+}
+
+function clearForm(proxy) {
+    for (var i = 0; i < INVITE_FIELDS.length; i++) {
+        proxy.form[INVITE_FIELDS[i]] = '';
+    }
+}
+
+// ── Клик по варианту: заполнить / снять выбор (БЕЗ авто-подачи) ───────
+function applyVariant(num) {
+    var preset = INVITE_PRESETS[num];
+    if (!preset) {
+        setStatus('Вариант ' + num + ': пока пусто', 'err');
+        return;
+    }
+    var proxy = getFormProxy();
+    if (!proxy) {
+        setStatus('Форма не найдена (proxy)', 'err');
+        return;
+    }
+    if (selectedVariant === num) {
+        // повторный клик → снять выбор и стереть всё
+        clearForm(proxy);
+        selectedVariant = 0;
+        setButtonsActive();
+        setStatus('Выбор снят — форма очищена', '');
+        return;
+    }
+    for (var i = 0; i < INVITE_FIELDS.length; i++) {
+        proxy.form[INVITE_FIELDS[i]] = String(preset[INVITE_FIELDS[i]] || '');
+    }
+    selectedVariant = num;
+    setButtonsActive();
+    setStatus('Вариант ' + num + ': заполнено. Подача — кнопкой в бланке', 'ok');
+}
+
+// ── Стили: ОБЕ кнопки одинаковые (контурные), активная — зелёная ──────
+function injectStyles() {
+    var old = document.getElementById('invite-autofill-style');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var st = document.createElement('style');
+    st.id = 'invite-autofill-style';
+    st.textContent = [
+        '.inv-leaf{',
+        '  position:absolute; z-index:60;', /* внутри stacking-context .invite — наружу не вылезает */
+        '  width:26vh; min-width:200px;',
+        '  display:flex; flex-direction:column;',
+        '  background:linear-gradient(160deg,#f7f3e6 0%,#f4f1e1 55%,#ece7d6 100%);',
+        '  border-radius:0.4vh;',
+        '  box-shadow:0 1vh 3vh rgba(1,1,6,0.35),0 0.2vh 0.8vh rgba(1,1,6,0.2);',
+        '  transform:rotate(-1.5deg); transform-origin:top center;',
+        '  font-family:"Open Sans",var(--fallback-font),sans-serif;',
+        '  opacity:0; visibility:hidden; pointer-events:none;',
+        '  transition:opacity 0.25s ease, visibility 0s linear 0.25s;',
+        '}',
+        '.inv-leaf--visible{opacity:1; visibility:visible; pointer-events:auto; transition:opacity 0.25s ease, visibility 0s;}',
+
+        '.inv-leaf__header{padding:1.6vh 1.6vh 1vh; border-bottom:0.09vh solid rgba(20,20,20,0.12); text-align:center;}',
+        '.inv-leaf__title{color:#141414; font-size:2.22vh; font-weight:700; line-height:2vh;}',
+        '.inv-leaf__subtitle{color:#141414; font-size:1.48vh; font-style:italic; font-weight:600; opacity:0.6; white-space:nowrap;}',
+        '.inv-leaf__header::after{content:""; display:block; margin:0.8vh auto 0; width:55%; height:0.19vh; background:#ea4f3d; border-radius:0.1vh; opacity:0.7;}',
+
+        /* кнопки — div, шрифт ЯВНО (в CEF <button> без кириллицы), обе ОДИНАКОВЫЕ */
+        '.inv-leaf__buttons{padding:1.4vh 1.6vh 0.6vh; display:flex; flex-direction:column; gap:0.9vh;}',
+        '.inv-leaf__btn{',
+        '  background:transparent; color:#141414; cursor:pointer;',
+        '  border:0.09vh solid rgba(20,20,20,0.4);',
+        '  font-family:"Open Sans",var(--fallback-font),sans-serif;',
+        '  font-size:1.48vh; font-weight:700; letter-spacing:0.04em;',
+        '  padding:1.6vh 0; text-align:center; opacity:0.85;',
+        '  user-select:none; -webkit-user-select:none;',
+        '  transition:opacity 0.25s, background 0.25s, color 0.25s, border-color 0.25s;',
+        '}',
+        '.inv-leaf__btn:hover{opacity:1;}',
+        '.inv-leaf__btn:active{opacity:0.6;}',
+        /* выбранный вариант — зелёный, как invite__button_green */
+        '.inv-leaf__btn--active{background:#65c466; color:#141414; border-color:#65c466; opacity:1;}',
+        '.inv-leaf__btn--active:hover{background:#65c466; opacity:0.85;}',
+
+        '.inv-leaf__status{padding:0.8vh 1.6vh 1.4vh; font-family:"Open Sans",var(--fallback-font),sans-serif; font-size:1.3vh; font-weight:600; color:rgba(20,20,20,0.55); text-align:center; min-height:1.3vh;}',
+        '.inv-leaf__status--ok{color:#65c466;}',
+        '.inv-leaf__status--err{color:#ea4f3d;}',
+
+        '@media (platform:mobile){',
+        '  .inv-leaf{width:32vh;}',
+        '}',
+    ].join('');
+    document.head.appendChild(st);
+}
+
+// ── Создание листика (в DOM не вешаем — это делает ensureAttached) ────
+function buildLeaf() {
+    if (invLeafEl) return invLeafEl;
+    injectStyles();
+
+    var el = document.createElement('div');
+    el.className = 'inv-leaf';
+
+    var header = document.createElement('div');
+    header.className = 'inv-leaf__header';
+    var title = document.createElement('div');
+    title.className = 'inv-leaf__title';
+    title.textContent = 'Заявление';
+    var subtitle = document.createElement('div');
+    subtitle.className = 'inv-leaf__subtitle';
+    subtitle.textContent = 'авто-подача by konst';
+    header.appendChild(title);
+    header.appendChild(subtitle);
+    el.appendChild(header);
+
+    var buttons = document.createElement('div');
+    buttons.className = 'inv-leaf__buttons';
+
+    // div, а не <button>: в CEF кнопки рендерят кириллицу квадратами
+    var btn1 = document.createElement('div');
+    btn1.className = 'inv-leaf__btn';
+    btn1.textContent = 'Вариант 1';
+    btn1.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        applyVariant(1);
+    });
+
+    var btn2 = document.createElement('div');
+    btn2.className = 'inv-leaf__btn';
+    btn2.textContent = 'Вариант 2';
+    btn2.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        applyVariant(2);
+    });
+
+    invBtnEls[1] = btn1;
+    invBtnEls[2] = btn2;
+    buttons.appendChild(btn1);
+    buttons.appendChild(btn2);
+    el.appendChild(buttons);
+
+    invStatusEl = document.createElement('div');
+    invStatusEl.className = 'inv-leaf__status';
+    invStatusEl.textContent = 'Клик по варианту — заполнить форму';
+    el.appendChild(invStatusEl);
+
+    invLeafEl = el;
+    return el;
+}
+
+// ── Прикрепление ВНУТРЬ интерфейса Invite ─────────────────────────────
+// Листик становится частью DOM .invite → всё, что накрывает Invite
+// (клавиатура, диалоги, другие интерфейсы), накрывает и листик.
+// isolation:isolate создаёт stacking-context: наш z-index:60 остаётся
+// ВНУТРИ и не конкурирует с клавиатурой/диалогами.
+function ensureAttached() {
+    var host = document.querySelector('.invite');
+    if (!host) return false;
+    if (!invLeafEl) buildLeaf();
+    try {
+        var cs = getComputedStyle(host);
+        if (cs.position === 'static') host.style.position = 'relative'; // containing block для absolute
+        host.style.isolation = 'isolate';                                // stacking-context
+    } catch (e) {}
+    if (invLeafEl.parentNode !== host) host.appendChild(invLeafEl);
+    return true;
+}
+
+// ── Удаление листиков старых версий модуля (если остались в DOM) ──────
+function killForeignLeafs() {
+    var nodes = document.querySelectorAll('.inv-leaf');
+    for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i] !== invLeafEl && nodes[i].parentNode) {
+            nodes[i].parentNode.removeChild(nodes[i]);
+        }
+    }
+}
+
+// ── Позиционирование справа от бланка (координаты относительно хоста) ──
+function positionLeaf() {
+    if (!invLeafEl || !invLeafEl.parentNode) return;
+    var host   = invLeafEl.parentNode;
+    var anchor = document.querySelector('.invite__container') || document.querySelector('.invite__wrapper');
+    if (!anchor) return;
+    var hr    = host.getBoundingClientRect();
+    var rect  = anchor.getBoundingClientRect();
+    var gap   = window.innerHeight * 0.02;
+    var leafW = invLeafEl.offsetWidth;
+    var leafH = invLeafEl.offsetHeight;
+    var left  = rect.right + gap;
+    if (left + leafW > window.innerWidth - 8) {
+        left = rect.left - gap - leafW;
+    }
+    if (left < 8) left = 8;
+    var top = rect.top + rect.height * 0.08;
+    if (top + leafH > window.innerHeight - 8) {
+        top = Math.max(8, window.innerHeight - leafH - 8);
+    }
+    invLeafEl.style.left = (left - hr.left) + 'px';
+    invLeafEl.style.top  = (top  - hr.top)  + 'px';
+}
+
+function showLeaf() {
+    if (_invVisible) return;
+    if (!ensureAttached()) return; // Invite ещё не в DOM — попробуем в следующем тике
+    selectedVariant = 0;
+    setButtonsActive();
+    setStatus('Клик по варианту — заполнить форму', '');
+    _invVisible = true;
+    requestAnimationFrame(function () {
+        positionLeaf();
+        invLeafEl.classList.add('inv-leaf--visible');
+    });
+}
+
+function hideLeaf() {
+    if (!_invVisible || !invLeafEl) return;
+    invLeafEl.classList.remove('inv-leaf--visible');
+    _invVisible = false;
+    selectedVariant = 0;
+    invFormProxy = null;
+    // элемент НЕ отцепляем: он уйдёт вместе с DOM .invite при размонтировании
+}
+
+// ── Цикл видимости ────────────────────────────────────────────────────
+function tick() {
+    try {
+        if (isInviteFormOpen()) {
+            showLeaf();
+            killForeignLeafs();
+            positionLeaf();
+        } else if (_invVisible) {
+            hideLeaf();
+        }
     } catch (e) {}
 }
 
-// ══════════════════════════ УСТАНОВКА ХУКОВ ══════════════════════════
-(function installHooks() {
-
-    // Консоль: режим /code3 (если игра/другой скрипт переприсвоит console.* — ставим фильтр заново)
-    ensureConsoleFilter();
-    every(ensureConsoleFilter, 2000);
-    // Чат-команды + счёт отправленного в антифлуд. Цепочка как у Code.js: window.sendChatInputCustom || sendChatInput
-    var origChatWin = window.sendChatInputCustom;
-    var origChatVar = null;
-    try { if (typeof sendChatInput === 'function') origChatVar = sendChatInput; } catch (e) {}
-    // FIX: цепляемся к ТЕКУЩЕМУ внешнему слою sendChatInput, а не к window.sendChatInputCustom.
-    // Custom — это обёртка Code.js (/hb), снятая ДО хуков Code2 (ZAVOD, Friend Tracker /check,
-    // /uncheck, /checklist). Если брать её, наш myChat обходит все хуки Code2 и команды уходят на сервер.
-    prevChat = origChatVar || origChatWin;
-    var myChat = function (e) {
-        if (!_dead && typeof e === 'string') {
-            var a = e.trim().split(/\s+/), cmd = (a[0] || '').toLowerCase();
-            if (cmd === '/code3') {   // работает всегда (не только лицензёру): вкл/выкл «в консоли только логи Code3»
-                var ca = (a[1] || '').toLowerCase();
-                setOnly((ca === 'on' || ca === '1' || ca === 'вкл') ? true : (ca === 'off' || ca === '0' || ca === 'выкл') ? false : !STATE.only);
-                return;
-            }
-            if (cmd === '/licmenu' || (cmd === '/dahk' && licensorReady())) { showLicMenu(); return; }
-            // /givelic и /givelic <ID>: штатная команда уходит на сервер как раньше + наш диалог поверх (если мы лицензёр)
-            if (cmd === '/givelic' && a.length <= 2) {
-                floodNote(1);
-                if (typeof prevChat === 'function') prevChat.apply(this, arguments);
-                if (licensorReady()) { if (a.length === 1) showIdInput(); else showTypeDialog(a[1]); }
-                return;
-            }
-        }
-        floodNote(1);
-        if (typeof prevChat === 'function') return prevChat.apply(this, arguments);
-    };
-    window.sendChatInputCustom = myChat;
-    try { sendChatInput = myChat; } catch (e) {}
-    onUndo(function () {
-        if (window.sendChatInputCustom === myChat) window.sendChatInputCustom = origChatWin;
-        try { if (sendChatInput === myChat) sendChatInput = origChatVar || origChatWin; } catch (e) {}
+function init() {
+    // убираем остатки старых версий листика (висели на body или в .invite)
+    try {
+        document.querySelectorAll('.inv-leaf').forEach(function (n) {
+            if (n.parentNode) n.parentNode.removeChild(n);
+        });
+    } catch (e) {}
+    window.addEventListener('resize', function () {
+        if (__c2Stale()) return;
+        if (_invVisible) positionLeaf();
     });
+    const _invTimer = setInterval(function () {
+        if (__c2Stale()) { clearInterval(_invTimer); return; }
+        tick();
+    }, 300);
+    tick();
+}
 
-    // События клиента: клики по нашим кнопкам Interactions и ответы на наши диалоги
-    var origEvtWin = window.sendClientEventCustom;
-    var origEvtVar = null;
-    try { if (typeof sendClientEvent === 'function') origEvtVar = sendClientEvent; } catch (e) {}
-    var prevEvt = origEvtWin || origEvtVar;
-    var myEvt = function (event) {
-        if (!_dead) {
-            var args = [].slice.call(arguments, 1);
-            try {
-                if (args[0] === 'OnInteractionsClick' && onInteractionsClick(parseInt(args[1]))) return;
-                if (args[0] === 'OnDialogResponse' && onDialogResponse(args)) return;
-            } catch (er) { warn('sendClientEvent:', er); }
-        }
-        if (typeof prevEvt === 'function') return prevEvt.apply(this, arguments);
-        if (typeof window.sendClientEventHandle === 'function') return window.sendClientEventHandle.apply(window, arguments);
-    };
-    window.sendClientEventCustom = myEvt;
-    try { sendClientEvent = myEvt; } catch (e) {}
-    onUndo(function () {
-        if (window.sendClientEventCustom === myEvt) window.sendClientEventCustom = origEvtWin;
-        try { if (sendClientEvent === myEvt) sendClientEvent = origEvtVar || origEvtWin; } catch (e) {}
-    });
-
-    // openInterface: Interactions (наши пункты поверх серверных) и PlayerInteraction (круговое меню + пункт в круге)
-    hookProp('openInterface', function (prev) {
-        openPrev = prev;
-        return function (name, params) {
-            if (_dead) return prev.apply(this, arguments);
-
-            if (name === 'Interactions' && panelAllowed()) {
-                var server = parseServerItems(params);
-                if (server.length) lastServerItems = server;
-                var combined = ownItems().concat(server);
-                intOpen = true;
-                var inst = iface('Interactions');
-                if (inst && isOpen('Interactions')) {
-                    // оригинал делает early-return, если интерфейс уже открыт, — обновляем список напрямую
-                    hookSetInfo();
-                    inst.setInfo(JSON.stringify(combined));
-                    return;
-                }
-                var res = prev.call(this, name, JSON.stringify(combined));
-                setTimeout(hookSetInfo, 50);   // движок может вызвать setInfo уже после открытия и затереть список
-                return res;
-            }
-
-            if (name === 'PlayerInteraction') {
-                var was = isOpen('PlayerInteraction');
-                if (!was) {
-                    if (circle.pending) { tr('OPEN/ПРОПУСК', 'повторный openInterface, пока идёт определение ID (circle.pending)'); return Promise.resolve(); }   // это открытие уже обрабатываем
-                    var nick = parseNick(params);
-                    if (STATE.circle && nick && giveTarget !== -1 && typeof window.IsDialogOpened === 'function' && window.IsDialogOpened() && norm(giveNick) === norm(nick)) {
-                        // выбор типа для этого игрока уже на экране — второй перехват заменил бы диалог (визуально «переоткрывается»)
-                        tr('OPEN/ПРОПУСК', 'выбор лицензии для ' + nickInfo(nick) + ' уже открыт — повторно не открываем');
-                        srvSend('MenuInt_OnCloseInterface', 0);   // сервер считает меню открытым — сбрасываем
-                        return Promise.resolve();
-                    }
-                    rmBegin(params, nick);
-                    var intercept = false;
-                    try { intercept = !!nick && circleCanIntercept(nick); } catch (e) { tr('OPEN/ОШИБКА', 'circleCanIntercept', e); }
-                    if (!nick) tr('OPEN/ник пуст', 'не меню игрока (машина/дом/NPC) или params не разобрались — перехвата не будет');
-                    if (intercept) {
-                        try { circleHandle(nick, params); } catch (e) { tr('OPEN/ОШИБКА', 'circleHandle бросил', e); circleShowNormal(params, nick, 'исключение в circleHandle'); }
-                        return Promise.resolve();
-                    }
-                } else {
-                    tr('OPEN/уже открыто', 'openInterface(PlayerInteraction) при открытом меню', 'params=' + tstr(params).slice(0, 200));
-                }
-                var r = prev.apply(this, arguments);
-                if (!was) {
-                    tr('OPEN/штатное меню открыто', 'piOpen=' + isOpen('PlayerInteraction'), 'дальше inject пункта «Выдача лицензии»');
-                }
-                try { Radial.onOpen(params, was); Chat.kick(); } catch (e) { tr('OPEN/ОШИБКА', 'после открытия', e); }
-                return r;
-            }
-            return prev.apply(this, arguments);
-        };
-    });
-
-    // closeInterface: сервер закрывает Interactions — наши пункты должны остаться; PlayerInteraction — убираем слой под чат
-    hookProp('closeInterface', function (prev) {
-        return function (name) {
-            if (!_dead && name === 'Interactions' && intOpen) {
-                if (panelAllowed()) {
-                    lastServerItems = [];
-                    try {
-                        var ic = iface('Interactions');
-                        if (ic && typeof ic.setInfo === 'function') ic.setInfo(JSON.stringify(ownItems()));
-                    } catch (e) {}
-                    return;
-                }
-                intOpen = false;   // нам панель больше не положена — закрываем по-настоящему
-            }
-            var r = prev.apply(this, arguments);
-            if (!_dead && name === 'PlayerInteraction') { tr('CLOSE/closeInterface', 'PlayerInteraction закрыт', 'circle.pending=' + circle.pending); try { Chat.teardown(); } catch (e) {} }
-            return r;
-        };
-    });
-
-    // updateParams: сервер может обновить меню игрока на лету
-    hookProp('updateParams', function (prev) {
-        if (typeof prev !== 'function') return prev;
-        return function (name, params) {
-            var r = prev.apply(this, arguments);
-            if (!_dead && name === 'PlayerInteraction') {
-                try { tr('UPDATE/updateParams', 'PlayerInteraction', 'params=' + tstr(params).slice(0, 200)); Radial.onUpdate(params); } catch (e) { tr('UPDATE/ОШИБКА', e); }
-            }
-            return r;
-        };
-    });
-
-    // Чат
-    ensureChatHook();
-    every(ensureChatHook, 1500);
-    ensureChatAddHook();
-    every(ensureChatAddHook, 1500);   // чат (Hud) может появиться позже или пересоздаться — ставим заново
-
-    // Клавиатура: хуки на setDrawLabelStatus / hideKeyboard
-    kbEnsureHooks();
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
 })();
+// ==================== END INVITE AUTO-FILL v4 / ЗАПОЛНЕНИЕ ЗАЯВЛЕНИЯ ====================
 
-// ══════════════════════════ ЗАПУСК ══════════════════════════
-// Звание могло смениться (повышение/понижение): раз в минуту перечитываем уже загруженный профиль (без запросов к серверу)
-every(function () { if (isGovSkin() && _rank) pullRank(); }, 60000);
-setTimeout(function () { if (!_dead) { ensureRank(); updatePanel(); } }, 1500);
-
-// Для отладки из консоли: __code3.state(), __code3.menu(), __code3.opts
-window.__code3 = {
-    version: VERSION,
-    opts: OPTS,
-    state: function () { return { skin: _skin, gov: isGovSkin(), rank: _rank, licensor: isLicensor(), ready: licensorReady(), last: STATE.last, tea: STATE.tea, circle: STATE.circle, panel: intOpen }; },
-    menu: showLicMenu,
-    only: function (v) { return (v === undefined) ? !!STATE.only : setOnly(v); },   // __code3.only() — состояние, __code3.only(true/false) — переключить
-    panel: updatePanel,
-    refreshRank: ensureRank,
-    // API для Telegram-вкладки «Лицензёр» (Code2.js)
-    types: LIC_TYPES,
-    ready: licensorReady,
-    give: function (id, idx, nick) { return licensorReady() && giveByIndex(String(id), idx, nick); },   // nick — необязательный: если задан, /id сверит ник с ID перед /givelic
-    reissue: function () { if (!licensorReady() || !STATE.last || STATE.last.done) return false; reissueLic(); return true; },
-    cancel: function () { return cancelOffer(); },                       // /cancel — отозвать своё исходящее предложение (кнопка «Отменить» в Telegram)
-    cancelAt: function () { return _cancelAt; },
-    reissueCancelAt: function () { return _reissueCancelAt; },
-    reissueRecovering: function () { return !!(_reissueNoCancelAt && Date.now() - _reissueNoCancelAt < 6000); },   // перевыдача без /cancel только что упёрлась в занятый слот — Telegram молчит, пока идёт автоповтор
-    // Переключатели из меню лицензёра (то же, что пункты «Круговое меню» / «Просьба о чае» в игре); возвращают новое состояние или null
-    toggleTea: function () { if (!licensorReady()) return null; toggleTea(); return !!STATE.tea; },
-    toggleCircle: function () { if (!licensorReady()) return null; toggleCircle(); return !!STATE.circle; },
-    // Ответ по SMS (кнопка «Ответ» в Telegram): kind = 'place' («Место») | 'price' («Ценовая политика»); возвращает отправленный текст или ''
-    smsReply: function (number, kind) {
-        var num = String(number == null ? '' : number).replace(/\D/g, '');
-        if (!num || !licensorReady()) return '';
-        var text = kind === 'price' ? _c3SmsPriceText() : SMS_TEXT;
-        _c3SmsSend(num, text);
-        return text;
-    },
-    // Ответ на входящий звонок в разговоре: /p + текст «Место» / «Ценовая политика»; результат приходит в cb({ ok, text, reason })
-    callReply: function (number, kind, cb) { _c3CallReply(number, kind, cb); },
-    // Разговор, на который уже ответили: { num, who } или null (нужен Telegram-вкладке, чтобы узнать, чьи реплики пересылать)
-    callActive: function () { var a = _c3CallActive; return a && Date.now() - a.at <= CALL_ACTIVE_TTL ? { num: a.num, who: a.who } : null; },
-    // Ответ текстом в идущем разговоре (без /p): cb({ ok, text, reason })
-    callSay: function (number, kind, cb) { _c3CallSay(number, kind, cb); },
-    last: function () { return STATE.last; },
-    whenNick: function (id, cb) { whenNick(id, cb); },
-    // Логирование: __code3.trace(80) — последние 80 строк (массив) · traceText(150) — текстом · traceCopy() — в буфер обмена
-    trace: function (n) { return n ? _trBuf.slice(-n) : _trBuf.slice(); },
-    traceText: function (n) { return (n ? _trBuf.slice(-n) : _trBuf).join('\n'); },
-    traceClear: function () { _trBuf.length = 0; return true; },
-    traceCopy: function (n) {
-        var txt = (n ? _trBuf.slice(-n) : _trBuf).join('\n');
-        try {
-            var ta = document.createElement('textarea');
-            ta.value = txt; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
-            document.body.appendChild(ta); ta.select();
-            var ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-            return ok ? 'скопировано строк: ' + (n ? Math.min(n, _trBuf.length) : _trBuf.length) : 'не удалось скопировать — используйте __code3.traceText()';
-        } catch (e) { return 'не удалось скопировать: ' + tstr(e); }
-    },
-    lastFail: function () { return _lastFail; },   // снимок последнего «не удалось определить ID»: ник, причина, состояние, 60 строк трассы
-    diag: function () { return { version: VERSION, state: stateInfo(), lastResolve: _lastResolve, session: _rmSid, circle: { pending: circle.pending }, radial: Radial.state(), target: Target.last() }; }
-};
-tr('INIT', VERSION + ' загружен', stateInfo());
-log(VERSION + ' загружен. Помощник лицензёра активен только в правительственном скине со званием «Лицензёр». /dahk — меню.');
-
-})(); } catch (e) { try { console.error('[CODE3] ошибка загрузки помощника лицензёра:', e); } catch (e2) {} }
 
 // ╔══════════════════════════════════════════════════════════╗
-// ║  MODULE: LICENSOR (Telegram)                             ║
-// ║  Описание: вкладка «🪪 Лицензёр» в «Функции»:            ║
-// ║   • «Сообщения игроков рядом» — пересылка в Telegram     ║
-// ║     сообщений игроков из чата, сказанных РЯДОМ (радиус   ║
-// ║     CLOSE), а не только фракции; config.licNearOnly=false ║
-// ║     вернёт пересылку всех радиусов;                      ║
-// ║   • «Круговое меню» и «Просьба о чае» — переключатели    ║
-// ║     как в игровом меню лицензёра;                        ║
-// ║   • «Ответ» под входящим SMS и под сообщениями           ║
-// ║     собеседника в разговоре (входящий или исходящий      ║
-// ║     звонок, после ответа):                               ║
-// ║     «Место» / «Ценовая политика»; SMS — ответ по /sms,   ║
-// ║     в разговоре — текст сразу в звонок (без /p);         ║
-// ║   • «Выдача лицензий» — выбор лицензии → ID игрока →     ║
-// ║     /givelic через Code3.js (window.__code3);            ║
-// ║     в нашем клиенте (konstt) ещё «📍 Игроки рядом»:       ║
-// ║     кнопки с расстоянием → игрок → лицензия (Near.js);   ║
-// ║   • под сообщением игрока — те же кнопки, что у сообщений ║
-// ║     сотрудников фракции + внизу «Выдача лицензии»        ║
-// ║     (выдача / перевыдача этому игроку);                  ║
-// ║   • под сообщением сотрудника фракции (от Code.js) тоже   ║
-// ║     есть «Выдача лицензии»; дубль этого сообщения не шлётся ║
-// ║   • кнопка выдачи в одно нажатие сверху, если по тексту  ║
-// ║     игрока определился тип лицензии; необязательный      ║
-// ║     фильтр «только про лицензии» (по умолчанию выкл).    ║
-// ║  Работает только в правительственном скине (любом из     ║
-// ║  списка) и со званием «Лицензёр», иначе всё молчит.      ║
-// ║  Всё через перехваты — Code.js и Code2.js НЕ меняются:   ║
-// ║  showFunctionsMenu, processUpdates, OnChatAddMessage.    ║
+// ║  MODULE: PHONE & OFFERS (звонки, SMS, предложения)       ║
+// ║  Формат строк взят из серверных phone.pwn / offer.pwn.   ║
+// ║  • Входящий звонок  → кнопки «Ответить (/p)» «Сбросить (/h)»
+// ║  • После ответа сообщение остаётся: «Положить трубку (/h)»,
+// ║    реплики собеседника «[Тел]» пересылаются, реплаем можно ответить
+// ║  • Ответ/сброс в игре сам обновляет сообщение в Telegram
+// ║  • SMS от игрока    → кнопка «Ответить SMS» (/sms номер текст)
+// ║  • SMS банка/оператора → тихо, без кнопок                ║
+// ║  • Предложения (рукопожатие, документы, сделки, свадьба, ║
+// ║    приглашения…)   → кнопки «Принять (/yes)» «Отклонить (/no)»
+// ║  • Кнопки в Telegram: Функции → «Звонки / SMS» и         ║
+// ║    «Предложения» (этот аккаунт / все аккаунты)           ║
+// ║  • По умолчанию — ВКЛ                                    ║
+// ║  Вставляется в КОНЕЦ Code2.js (после остальных модулей). ║
 // ╚══════════════════════════════════════════════════════════╝
-// START LICENSOR TG MODULE //
-try { (function () {
+// START PHONE & OFFERS MODULE //
+(function () {
     'use strict';
-    function c3Dbg(m) { try { console.log('[CODE3][TG] ' + m); } catch (e) {} }   // раньше debugLog из Code.js — под /code3 он скрыт
-    // Модуль ходит в переменные Code.js (config, uniqueId, processUpdates…): работает, только если Code3 выполнен
-    // в той же области видимости (Load.js подклеивает Code3.js к Code2.js перед eval). Иначе тихо пропускаем.
-    if (typeof config === 'undefined' || typeof processUpdates !== 'function' || typeof showFunctionsMenu !== 'function') {
-        try { console.warn('[CODE3] Telegram-вкладка «Лицензёр» не установлена: нет доступа к Code.js'); } catch (e) {}
-        return;
+
+    if (config.phoneNotifications === undefined) config.phoneNotifications = true;
+    if (config.offerNotifications === undefined) config.offerNotifications = true;
+
+    const FLAGS = {
+        phone: { cfg: 'phoneNotifications', title: '📞 Звонки / SMS',  bcast: 'toggle_phone' },
+        offer: { cfg: 'offerNotifications', title: '🤝 Предложения',   bcast: 'toggle_offer' }
+    };
+
+    // ── утилиты ─────────────────────────────────────────────────
+    function clean(s) {
+        return String(s)
+            .replace(/\{btn:[^}]*\}/g, '')          // кнопки чата
+            .replace(/\{v:([^}]*)\}/g, '$1')        // «безопасное» имя
+            .replace(/\{[0-9A-Fa-f]{6}\}/g, '')     // цвета
+            .replace(/\s+/g, ' ')
+            .trim();
     }
-    if (typeof config.licAllMessages !== 'boolean') config.licAllMessages = false;
-    if (typeof config.licNearOnly !== 'boolean') config.licNearOnly = true;   // true — «Все сообщения игроков» пересылает только те, что сказаны рядом (радиус CLOSE); false — как раньше, все радиусы
-    if (typeof config.licFilter !== 'boolean') config.licFilter = false;  // false — пересылаются все сообщения; true — только про лицензии (радиус «рядом»)
-
-    const PFX = 'lic|';   // callback_data: lic|<действие>|<арг...>|<uid>
-    const PROMPT_MARK = 'LIC_UID: ';
-
+    function sessionLog(s) {
+        try { if (typeof addSessionLog === 'function') addSessionLog(s); } catch (e) {}
+    }
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function money(n) { return Number(n).toLocaleString('ru-RU') + ' ₽'; }
-    function api() { return window.__code3 || null; }
-    function ready() { try { const a = api(); return !!(a && a.ready && a.ready()); } catch (e) { return false; } }
-    function types() { const a = api(); return (a && a.types) || []; }
-    function btn(t, d, st) { return createButton(t, d, st); }
-
-    function notReadyText() {
-        const a = api();
-        if (!a) return '❌ <b>Помощник лицензёра не загружен</b>\nCode3.js не найден (' + esc(displayName) + ').';
-        let st = {};
-        try { st = a.state() || {}; } catch (e) {}
-        return '❌ <b>Выдача недоступна (' + esc(displayName) + ')</b>\n' +
-            'Нужен правительственный скин и звание «Лицензёр».\n' +
-            'Скин: ' + (st.gov ? '✅' : '❌') + ' | Звание: ' + esc(st.rank || '—');
-    }
-
-    // ── Вкладка «Лицензёр» (правим только клавиатуру — текст сообщения остаётся, «назад» в «Функции» работает) ──
-    function apiState() { try { return (api() && api().state && api().state()) || {}; } catch (e) { return {}; } }
-    function showMenu(chatId, messageId, uid) {
-        const last = (api() && api().last && api().last()) || null;
-        const stt = apiState();   // круговое меню / чай — то же состояние, что в игровом меню лицензёра
-        const rows = [
-            [btn('Помощник: ' + (ready() ? '🟢 активен' : '🔴 недоступен'), PFX + 'menu|' + uid)],
-            [btn('💬 Сообщения игроков рядом ' + (config.licAllMessages ? '🟢' : '🔴'), PFX + 'toggle|' + uid, config.licAllMessages ? 'success' : 'danger')],
-            [btn('🎯 Только про лицензии ' + (config.licFilter ? '🟢' : '🔴'), PFX + 'filter|' + uid, config.licFilter ? 'success' : 'danger')],
-            [btn('⭕ Круговое меню ' + (stt.circle ? '🟢' : '🔴'), PFX + 'circle|' + uid, stt.circle ? 'success' : 'danger')],
-            [btn('☕ Просьба о чае ' + (stt.tea ? '🟢' : '🔴'), PFX + 'tea|' + uid, stt.tea ? 'success' : 'danger')],
-            [btn('🪪 Выдача лицензий', PFX + 'types|' + uid, 'primary')]
-        ];
-        rows.push([btn('❌ Отменить предложение (/cancel)', PFX + 'cancel|' + uid, 'danger')]);
-        if (last && !last.done) rows.push([btn('🔁 Перевыдать: ' + last.name + ' → ' + last.targetId, PFX + 'reissue|' + uid)]);
-        rows.push([btn('⬅️ Вернуться назад', 'show_functions_' + uid)]);
-        editMessageReplyMarkup(chatId, messageId, { inline_keyboard: rows });
-    }
-    // Выбор лицензии → потом спросим ID ответом на сообщение
-    function showTypes(chatId, messageId, uid) {
-        const rows = [];
-        if (nearAvailable()) rows.push([btn('📍 Игроки рядом', PFX + 'near|' + uid, 'primary')]);   // только в нашем клиенте (konstt) и при загруженном Near.js
-        types().forEach(function (t, i) {
-            rows.push([btn(t.name + ' — ' + money(t.price), PFX + 'pick|' + i + '|' + uid)]);
-        });
-        rows.push([btn('⬅️ Вернуться назад', PFX + 'menu|' + uid)]);
-        editMessageReplyMarkup(chatId, messageId, { inline_keyboard: rows });
-    }
-
-    // ── «Игроки рядом»: список кнопками с расстоянием → выбор игрока → выбор лицензии ──
-    // Работает только в нашем клиенте: Code.js проверяет константу KONSTT-CLIENT (window.KONSTT_CLIENT.ours === true),
-    // список игроков отдаёт мод Near через Near.js (window.NearPlayers). callback_data: lic|near|<uid> (список),
-    // lic|nearp|<ID сообщения>|<uid> (то же из меню лицензий под сообщением игрока), lic|np|<ID>|<uid> (игрок → типы лицензий), lic|npg|<ID>|<тип>|<uid> (выдать). Зелёным 🟢 отмечены только те, до кого /givelic достаёт (6 м), остальные без отметки.
-    // Пока экран открыт, кнопки сами обновляются раз в NEAR_LIVE_MS (3 с), автообновление гаснет через 3 мин без нажатий.
-    const NEAR_R = 6;      // /givelic работает до 6 м (IsPlayerInRangeOfPoint 6.0)
-    const NEAR_MAX = 20;   // сколько ближайших игроков показывать кнопками
-    function isOurClient() { try { return !!(window.KONSTT_CLIENT && window.KONSTT_CLIENT.ours === true); } catch (e) { return false; } }
-    function nearApi() { try { return (window.NearPlayers && typeof window.NearPlayers.refresh === 'function') ? window.NearPlayers : null; } catch (e) { return null; } }
-    function nearAvailable() { return isOurClient() && !!nearApi(); }
-    function nearDist(p) { return p.d != null ? p.d : (p.d2 != null ? p.d2 : null); }
-    function nearFmt(d) { return d == null ? '?' : (d < 10 ? d.toFixed(1) : String(Math.round(d))) + ' м'; }
-    function nearName(p) { return String(p.nick || p.label || '?').replace(/_/g, ' '); }
-    // Отмечаем ТОЛЬКО тех, до кого /givelic достаёт (сервер: IsPlayerInRangeOfPlayer 6.0, 3D): прогнозная дистанция на момент прихода команды ≤ 6 м.
-    // Остальные — без значка и без цвета.
-    function nearReach(na, p) {
-        let m = null;
-        try { m = na.measure(p); } catch (e) {}
-        const d = m ? m.dp : nearDist(p);
-        return d != null && d <= NEAR_R;
-    }
-    // ── Расстояние до автора сообщения в Telegram (сообщения игроков и сотрудников фракции) ──
-    // Сервер (SendMessageInChat, radius = 30) красит строку по 3D-расстоянию от говорящего до вас в момент рассылки:
-    //   < 7,5 м (R/4) — 0xCECECE «рядом» · < 15 м (R/2) — 0x999999 «средний» · до 30 м — 0x6B6B6B «далеко». Это жёсткое знание сервера.
-    // Наш клиент + Near.js: на КАЖДОЕ сообщение — свежий запрос к моду (chatDist) и сверка с цветом строки: оценка в своём диапазоне — пишем число.
-    // Всё остальное (не наш клиент, нет мода Near, мод молчит, игрока нет в зоне видимости, оценка не сходится с цветом) — расстояние НЕ пишем вовсе:
-    // ни диапазон по цвету («до 7.5 м»), ни границу («≈7.5 м») — чтобы не путать с измеренным значением.
-    const CHAT_R = 30;               // SendMessageInChat(radius = 30.0) на сервере
-    const NEAR_MSG_WAIT = 700;       // ждать мод не дольше (мс)
-    let _nearMsgDeadUntil = 0;
-    function chatBand(radius) {
-        const q = CHAT_R / 4, h = CHAT_R / 2;
-        if (radius === CHAT_RADIUS.CLOSE) return { lo: 0, hi: q, txt: 'до ' + q + ' м' };
-        if (radius === CHAT_RADIUS.MEDIUM) return { lo: q, hi: h, txt: q + '–' + h + ' м' };
-        if (radius === CHAT_RADIUS.FAR) return { lo: h, hi: CHAT_R, txt: h + '–' + CHAT_R + ' м' };
-        return null;
-    }
-    function nearMsgText(est, band) {   // ' · 📏 4.2 м' | '' — пишем ТОЛЬКО реально измеренное число; граница «7.5»/диапазон по цвету — не расстояние, не пишем
-        if (est == null || !isFinite(est)) return '';                    // не наш клиент / мод молчит / игрока нет в зоне видимости — без расстояния
-        if (band && !(est >= band.lo && est < band.hi)) return '';       // оценка не сходится с цветом строки сервера — не угадываем и не рисуем границу
-        return ' · 📏 ' + nearFmt(est);
-    }
-    function nearMsgSuffix(id, radius, cb) {   // cb(строка) — ровно один раз; к моменту вызова сообщение уже пришло в чат
-        let done = false;
-        const band = chatBand(radius), t0 = Date.now();
-        const fin = function (est) { if (done) return; done = true; let t = ''; try { t = nearMsgText(est, band); } catch (e) {} try { cb(t); } catch (e) { c3Dbg('[LIC] near dist cb error: ' + e.message); } };
-        try {
-            if (!nearAvailable() || Date.now() < _nearMsgDeadUntil) { fin(null); return; }
-            const na = nearApi();
-            const t = setTimeout(function () { _nearMsgDeadUntil = Date.now() + 30000; fin(null); }, NEAR_MSG_WAIT);   // мод молчит — 30 с не мучаем каждое сообщение
-            const onRes = function (r) {
-                clearTimeout(t);
-                if (!r || r.ok === false) { _nearMsgDeadUntil = Date.now() + 30000; fin(null); return; }
-                fin(r.found ? (r.est != null ? r.est : r.d) : null);
-            };
-            if (typeof na.chatDist === 'function') na.chatDist(id, t0, onRes);
-            else na.refresh(function (j) { onRes(j && j.ok ? { ok: true, found: true, est: nearFromSnap(j, id) } : null); });   // Near.js старой версии — сырая дистанция
-        } catch (e) { c3Dbg('[LIC] near dist error: ' + e.message); fin(null); }
-    }
-    function nearFromSnap(j, id) {
-        const arr = (j && j.ok && j.n) || [];
-        for (let i = 0; i < arr.length; i++) if (String(arr[i].id) === String(id)) return nearDist(arr[i]);
-        return null;
-    }
-    // Откуда открыли «Игроки рядом»: из вкладки «Выдача лицензий» (Назад → типы) или из меню лицензий под сообщением игрока (Назад → это меню)
-    const _nearCtx = {};   // 'chatId:messageId' → { id } — открыто из сообщения игрока с этим ID
-    function nearBackRow(uid, chatId, messageId) {
-        const c = _nearCtx[chatId + ':' + messageId];
-        return [btn('⬅️ Назад', c ? PFX + 'open|' + c.id + '|' + uid : PFX + 'types|' + uid)];
-    }
-
-    // ── Автообновление: пока открыт список / карточка игрока, кнопки перерисовываются сами ──
-    // Тик раз в NEAR_LIVE_MS; одно «живое» сообщение за раз. Останавливается: уход на другой экран меню, прошло NEAR_LIVE_MAX без нажатий,
-    // клиент перестал быть нашим, /reload. По остановке заголовок меняется на «⏸ … нажмите — обновлять» (нажатие снова включает автообновление).
-    // Telegram дёргаем, только если кнопки реально изменились.
-    const NEAR_LIVE_MS = 3000, NEAR_LIVE_MAX = 3 * 60 * 1000;
-    let _nl = null;   // { chatId, messageId, uid, mode: 'list'|'player', id, until, busy, last, timer }
-    function nearSame(l, chatId, messageId) { return !!(l && String(l.chatId) === String(chatId) && String(l.messageId) === String(messageId)); }
-    function nearIsLive(chatId, messageId) { return nearSame(_nl, chatId, messageId); }
-    function nearRerender(l) {   // перерисовать экран без автообновления (заголовок «⏸»)
-        if (l.mode === 'player') showNearPlayer(l.chatId, l.messageId, l.uid, l.id); else showNear(l.chatId, l.messageId, l.uid);
-    }
-    function nearLiveStop(rerender) {
-        const l = _nl; if (!l) return;
-        clearInterval(l.timer); _nl = null;
-        if (rerender) nearRerender(l);
-    }
-    function nearLiveStart(chatId, messageId, uid, mode, id) {
-        if (_nl && !nearSame(_nl, chatId, messageId)) nearLiveStop(true);   // прошлое сообщение остаётся как есть, но с «⏸»
-        if (!_nl) {
-            const l = { chatId: chatId, messageId: messageId, uid: uid, mode: mode, id: id, until: 0, busy: false, last: '', timer: null };
-            l.timer = setInterval(nearLiveTick, NEAR_LIVE_MS);
-            _nl = l;
-        }
-        _nl.uid = uid; _nl.mode = mode; _nl.id = id; _nl.until = Date.now() + NEAR_LIVE_MAX;
-    }
-    function nearLiveTick() {
-        const l = _nl; if (!l) return;
-        let stale = false;
-        try { stale = (typeof __hassleStale === 'function' && !!__hassleStale()); } catch (e) {}
-        if (stale || !ready() || !isOurClient()) { nearLiveStop(false); return; }
-        if (Date.now() > l.until) { nearLiveStop(true); return; }
-        if (l.busy) return;   // прошлый запрос к моду ещё не вернулся
-        l.busy = true;
-        if (l.mode === 'player') showNearPlayer(l.chatId, l.messageId, l.uid, l.id, l); else showNear(l.chatId, l.messageId, l.uid, l);
-    }
-    // Правка клавиатуры; auto — «живой» объект (тик): если за время запроса экран сменился, правку отбрасываем; одинаковую клавиатуру не шлём
-    function nearPut(chatId, messageId, markup, auto) {
-        if (auto && _nl !== auto) { auto.busy = false; return; }
-        const js = JSON.stringify(markup), l = nearSame(_nl, chatId, messageId) ? _nl : null;
-        if (auto) auto.busy = false;
-        if (auto && l && l.last === js) return;
-        if (l) l.last = js;
-        editMessageReplyMarkup(chatId, messageId, markup);
-    }
-    function nearStatusMarkup(uid, text, chatId, messageId) { return { inline_keyboard: [[btn(text, PFX + 'near|' + uid, 'danger')], nearBackRow(uid, chatId, messageId)] }; }
-    // Свежий снимок от мода → onOk(na, j, put); при ошибке показываем причину кнопкой (в автообновлении она сама сменится списком, когда мод оживёт)
-    function nearFetch(chatId, messageId, uid, onOk, auto) {
-        const put = function (mk) { nearPut(chatId, messageId, mk, auto); };
-        const na = nearApi();
-        if (!isOurClient()) { put(nearStatusMarkup(uid, (window.KONSTT_CLIENT && window.KONSTT_CLIENT.denied) ? '🚫 Нет доступа к модам' : '❌ Клиент не наш (нет KONSTT-CLIENT)', chatId, messageId)); return; }
-        if (!na) { put(nearStatusMarkup(uid, '❌ Near.js не загружен', chatId, messageId)); return; }
-        na.refresh(function (j) {
-            if (!j) { put(nearStatusMarkup(uid, '❌ Мод Near не отвечает — повторить', chatId, messageId)); return; }
-            if (!j.ok) { put(nearStatusMarkup(uid, '⏳ Мод не готов: ' + (j.stage || 'нет данных') + ' — обновить', chatId, messageId)); return; }
-            onOk(na, j, put);
-        });
-    }
-    function nearSorted(arr) {
-        return arr.slice().sort(function (a, b) { const da = nearDist(a), db = nearDist(b); return (da == null ? 1e9 : da) - (db == null ? 1e9 : db); });
-    }
-    // Список игроков рядом (ближайшие первыми); нажатие на игрока → выбор лицензии
-    function showNear(chatId, messageId, uid, auto) {
-        nearFetch(chatId, messageId, uid, function (na, j, put) {
-            const arr = nearSorted(j.n || []), shown = arr.slice(0, NEAR_MAX), live = nearIsLive(chatId, messageId);
-            const rows = [[btn((live ? '🔄 Рядом: ' : '⏸ Рядом: ') + arr.length + ' · 🟢 — достаёт (до ' + NEAR_R + ' м)' + (live ? ' · авто' : ' · нажмите — обновлять'), PFX + 'near|' + uid)]];
-            shown.forEach(function (p) {
-                const ok = nearReach(na, p);
-                rows.push([btn((ok ? '🟢 ' : '') + nearName(p) + ' [' + p.id + '] — ' + nearFmt(nearDist(p)), PFX + 'np|' + p.id + '|' + uid, ok ? 'success' : undefined)]);
-            });
-            if (!arr.length) rows.push([btn('Рядом никого нет', PFX + 'near|' + uid)]);
-            else if (arr.length > shown.length) rows.push([btn('… и ещё ' + (arr.length - shown.length) + ' (дальше)', PFX + 'near|' + uid)]);
-            rows.push(nearBackRow(uid, chatId, messageId));
-            put({ inline_keyboard: rows });
-        }, auto);
-    }
-    // Выбранный игрок: сверху — ник, ID и свежая дистанция (нажатие обновляет), ниже — типы лицензий
-    function showNearPlayer(chatId, messageId, uid, id, auto) {
-        nearFetch(chatId, messageId, uid, function (na, j, put) {
-            const p = (j.n || []).filter(function (q) { return String(q.id) === String(id); })[0];
-            if (!p) {   // вышел из зоны видимости — назад к списку (автообновление продолжается уже на списке)
-                if (nearSame(_nl, chatId, messageId)) _nl.mode = 'list';
-                showNear(chatId, messageId, uid, auto);
-                return;
-            }
-            const ok = nearReach(na, p), live = nearIsLive(chatId, messageId);
-            const rows = [[btn((ok ? '🟢 ' : '') + nearName(p) + ' [' + p.id + '] — ' + nearFmt(nearDist(p)) + (live ? ' · авто' : ' · нажмите — обновлять'), PFX + 'np|' + p.id + '|' + uid, ok ? 'success' : undefined)]];
-            types().forEach(function (t, i) { rows.push([btn(t.name + ' — ' + money(t.price), PFX + 'npg|' + p.id + '|' + i + '|' + uid)]); });
-            rows.push([btn('⬅️ К списку игроков', PFX + 'near|' + uid)]);
-            put({ inline_keyboard: rows });
-        }, auto);
-    }
-    // Выдача выбранному игроку: свежая проверка дальности; явно «вне радиуса» — не шлём (серверу лишнего не отправляем), иначе /givelic с ником для сверки по /id
-    function giveToNear(chatId, messageId, uid, id, idx) {
-        const na = nearApi();
-        if (!na || !isOurClient()) { sendToTelegram('❌ <b>Игроки рядом недоступны (' + esc(displayName) + ')</b>\nНужен наш клиент и Near.js.', false, null); return; }
-        na.check(id, NEAR_R, function (r) {
-            const t = types()[idx];
-            if (r && r.ok && r.found && r.verdict === 'no') {
-                sendToTelegram('📍 <b>Игрок далеко (' + esc(displayName) + ')</b>\n👤 ' + esc(r.nick || '?') + ' [' + esc(id) + '] — ~' + r.dp.toFixed(1) + ' м, а /givelic работает до ' + NEAR_R + ' м.\n' + (t ? esc(t.name) + ': ' : '') + 'не отправлено — подойдите ближе и нажмите ещё раз.', false, null);
-                showNearPlayer(chatId, messageId, uid, id);
-                return;
-            }
-            doGive(id, idx, (r && r.ok && r.found && r.nick) ? r.nick : '');
-        });
-    }
-    // Когда пришёл последний ответ сервера на выдачу (handleEvent) — по нему сторож понимает, ушёл ли запрос
-    let _evAt = 0;
-    const WATCH_MS = 12000;
-    function cancelBtn() { return btn('❌ Отменить', PFX + 'cancel|' + uniqueId, 'danger'); }
-    // Сервер всегда отвечает на /givelic («Вы предложили…» либо причина отказа). Нет ответа за WATCH_MS — пишем в Telegram, а не молчим
-    function watchGive(giveAt, target) {
-        setTimeout(function () {
-            if (_evAt >= giveAt) return;   // сервер уже ответил — событие ушло в Telegram
-            const l = lastGive();
-            const went = !!(l && l.at >= giveAt && String(l.targetId) === String(target));
-            if (went) {
-                sendToTelegram('❔ <b>Нет ответа сервера на /givelic (' + esc(displayName) + ')</b>\nНеизвестно, ушёл ли запрос (антифлуд / чат скрыт). Если игрок предложения не видит — отмените и выдайте заново.', false, { inline_keyboard: [[cancelBtn()]] });
-            } else {
-                sendToTelegram('⚠️ <b>/givelic НЕ отправлен (' + esc(displayName) + ')</b>\nПомощник не пропустил команду (проверка ник ↔ ID или антифлуд) — подробности в игре.', false, null);
-            }
-        }, WATCH_MS);
-    }
-    function doGive(target, idx, nick) {
-        const t = types()[idx];
-        if (!t) return false;
-        if (!ready()) { sendToTelegram(notReadyText(), false, null); return false; }
-        const giveAt = Date.now();
-        const ok = !!api().give(target, idx, nick);
-        if (ok) {
-            // Сразу ничего не пишем: в Telegram уйдёт ответ сервера («Вы предложили…» / причина отказа) — см. handleEvent
-            watchGive(giveAt, target);
-        } else {
-            sendToTelegram('❌ <b>Не удалось отправить /givelic (' + esc(displayName) + ')</b>', false, null);
-        }
-        return ok;
-    }
-
-    // Перевыдача последней лицензии — только если она всё ещё предназначена этому игроку
-    function reissueFor(tid) {
-        if (!ready()) { sendToTelegram(notReadyText(), false, null); return false; }
-        const last = lastGive();
-        if (!last) { sendToTelegram('❌ <b>Нет данных для перевыдачи (' + esc(displayName) + ')</b>', false, null); return false; }
-        if (last.done && String(last.targetId) === String(tid)) {
-            sendToTelegram('ℹ️ <b>Перевыдача не нужна (' + esc(displayName) + ')</b>\n' + (last.done === 'куплено' ? 'Игрок уже купил эту лицензию.' : 'У игрока уже есть эта лицензия.') + ' Для другой — «Выдать лицензию».', true, null);
-            refreshPlayerKeyboards(tid);
-            return false;
-        }
-        if (String(last.targetId) !== String(tid)) {
-            sendToTelegram('⚠️ <b>Перевыдача отменена (' + esc(displayName) + ')</b>\nПоследняя выдача была другому игроку: ID <code>' + esc(last.targetId) + '</code> (' + esc(nickOf(last.targetId) || '—') + ').', false, null);
-            return false;
-        }
-        const giveAt = Date.now();
-        const ok = !!api().reissue();
-        if (ok) watchGive(giveAt, tid);   // успех молчим: дальше придёт «Вы предложили…» (его же правим при исходе); сбой — сообщаем
-        else sendToTelegram('❌ <b>Не удалось перевыдать (' + esc(displayName) + ')</b>', false, null);
-        return ok;
-    }
-
-    // ── Кнопки под сообщением игрока ────────────────────────────
-    // Верх — те же кнопки, что под сообщением сотрудника фракции (Ответить / Движения / Пауза / Авторизация / Управление),
-    // низ — «Выдача лицензии». По нажатию кнопки заменяются на: [Перевыдать, если этому игроку уже выдавали] + типы лицензий + «Назад».
-    function licOpenRow(id) { return [btn('🪪 Выдача лицензии', PFX + 'open|' + id + '|' + uniqueId, 'primary')]; }
-    // Для Voice.js: строка «Выдача лицензии» под голосовым. Вместо ID — метка %P, мод подставляет ID говорящего. Нет прав лицензёра — null.
-    window.__licVoiceRow = function () { try { return ready() ? licOpenRow('%P') : null; } catch (e) { return null; } };
-
-    // Какую лицензию просит игрок — по словам в его сообщении (регистр и «ё» не важны)
-    const LIC_WORD = {
-        1: /(^|[^а-я])права(ми|х|м)?(?![а-я])|водительск|водит\.?\s*удост|удостоверен/,
-        2: /проф[а-я.]*\s*(?:прав|удост|вод)|профессиональн/,
-        3: /оруж|(^|[^а-я])ствол/,
-        4: /рыбал|рыболов/,
-        5: /охот(?:[ауые]|ой)(?![а-я])|охотнич/
-    };
-    const LIC_ANY = /лиценз|лицух|лицк|(^|[^а-я])лиц(?![а-я])/;
-    function normTxt(x) { return String(x).toLowerCase().replace(/ё/g, 'е'); }
-    function detectTypes(text) {   // → номера типов (как поле type в types()): 1 права, 2 проф., 3 оружие, 4 рыбалка, 5 охота
-        const t = normTxt(text);
-        let out = [1, 2, 3, 4, 5].filter(function (k) { return LIC_WORD[k].test(t); });
-        if (out.indexOf(2) !== -1) out = out.filter(function (k) { return k !== 1; });   // «проф права» — только проф., без обычных
-        return out;
-    }
-    function isLicText(text) { return detectTypes(text).length > 0 || LIC_ANY.test(normTxt(text)); }
-    // Кнопки «в одно нажатие» (до 3 штук) — сразу выдают то, что просит игрок
-    function quickRows(id, text) {
-        if (!ready()) return [];
-        const all = types();
-        return detectTypes(text).slice(0, 3).map(function (k) {
-            const i = all.findIndex(function (t) { return Number(t.type) === k; });
-            return i < 0 ? null : [btn('⚡ ' + all[i].name + ' — ' + money(all[i].price), PFX + 'qgive|' + id + '|' + i + '|' + uniqueId, 'success')];
-        }).filter(Boolean);
-    }
-    function wrapRows(rows, id, text) {   // быстрые кнопки — сверху, «Выдача лицензии» — снизу
-        // «🔁 Перевыдать» — прямо над «Выдача лицензии» (только если последняя выдача была этому игроку); внутри меню лицензий её больше нет
-        return quickRows(id, text).concat(rows, (ready() && canReissue(id)) ? [[reissueBtn(id)]] : [], ready() ? [licOpenRow(id)] : []);
-    }
-    function playerMarkup(id, text) {
-        let rows = [];
-        try { const m = getNotificationReplyMarkup(); rows = ((m && m.inline_keyboard) || []).map(function (r) { return r.slice(); }); } catch (e) {}
-        return { inline_keyboard: wrapRows(rows, id, text || '') };
-    }
-    function licMenuMarkup(id) {
-        const rows = [];
-        const l = lastGive();
-        if (nearAvailable()) rows.push([btn('📍 Игроки рядом', PFX + 'nearp|' + id + '|' + uniqueId, 'primary')]);   // вдруг рядом стоит его друг — выдать можно прямо отсюда
-        types().forEach(function (t, i) { rows.push([btn(t.name + ' — ' + money(t.price), PFX + 'pgive|' + id + '|' + i + '|' + uniqueId)]); });
-        rows.push([btn('⬅️ Назад', PFX + 'back|' + id + '|' + uniqueId)]);
-        return { inline_keyboard: rows };
-    }
-
-    // ── «Ответ» под входящим SMS и звонком ──────────────────────
-    // Кнопка «💬 Ответ ▾» раскрывается в «📍 Место» / «💰 Ценовая политика» (те же тексты, что у кнопки «Ответ» в игровом чате).
-    //  • под SMS — ответ уходит SMS на номер отправителя (/sms <номер> <текст>, с разбиением и антифлудом из Code3);
-    //  • под звонком — отвечаем на звонок (/p) и говорим текст прямо в разговоре (в SMS не пишем).
-    // callback_data: lic|aro|<номер>|<s/c>|<uid> (раскрыть), lic|arb|<номер>|<s/c>|<uid> (свернуть),
-    //                lic|ars|<номер>|<0 место / 1 цены>|<uid> (SMS), lic|arc|<номер>|<0/1>|<uid> (в звонке)
-    const AR = PFX + 'ar';
-    const CALL_CARD_BTN = false;   // true — вернуть «Ответ» ещё и на карточку ВХОДЯЩЕГО звонка до ответа (ответ /p + текст); по умолчанию «Ответ» появляется на карточке «Идёт разговор» (после ответа на звонок) и под репликами собеседника
-    const _arMsgs = {};   // 'chatId:messageId' → { num, kind } — сообщения с кнопкой «Ответ» (переживают перерисовку клавиатуры)
-    function arK(kind) { return kind === 'call' ? 'c' : kind === 'talk' ? 't' : 's'; }
-    function arKind(k) { return k === 'c' ? 'call' : k === 't' ? 'talk' : 'sms'; }
-    function arOpenRow(num, kind) { return [btn('💬 Ответ ▾', PFX + 'aro|' + num + '|' + arK(kind) + '|' + uniqueId, 'primary')]; }
-    function arOptionRows(num, kind) {
-        const act = kind === 'talk' ? 'art' : kind === 'call' ? 'arc' : 'ars';
-        return [
-            [btn('📍 Место', PFX + act + '|' + num + '|0|' + uniqueId, 'success'), btn('💰 Ценовая политика', PFX + act + '|' + num + '|1|' + uniqueId, 'success')],
-            [btn('🔼 Закрыть', PFX + 'arb|' + num + '|' + arK(kind) + '|' + uniqueId)]
-        ];
-    }
-    function arIsRow(r) { return r.some(function (b) { return b && typeof b.callback_data === 'string' && b.callback_data.indexOf(AR) === 0; }); }
-    function arMarkup(cq, num, kind, open) {   // клавиатура сообщения без наших строк + свёрнутая/раскрытая «Ответ»
-        let rows = [];
-        try { rows = ((cq.message && cq.message.reply_markup && cq.message.reply_markup.inline_keyboard) || []).filter(function (r) { return !arIsRow(r); }); } catch (e) {}
-        return { inline_keyboard: rows.concat(open ? arOptionRows(num, kind) : [arOpenRow(num, kind)]) };
-    }
-    const AR_FAIL = {
-        no_call: 'Звонок уже завершён или сброшен — ответ не отправлен',
-        busy: 'Ответ на звонок уже выполняется',
-        timeout: 'Не удалось ответить на звонок (нет подтверждения от сервера)',
-        not_ready: 'Помощник лицензёра недоступен'
-    };
-
-    // Что уже ушло в Telegram (последние сообщения): если Code.js сам прислал уведомление об этом звонке/SMS, дописываем кнопку к нему, а не шлём второе
-    const _sent = [];
-    let _ownSend = false;   // true, пока мы сами шлём уведомление (чтобы не принять его за чужое)
-    function trackSent(message, replyMarkup, onMessageSent) {
-        if (typeof message !== 'string' || _ownSend) return onMessageSent;
-        const rec = { text: message, rows: ((replyMarkup && replyMarkup.inline_keyboard) || []).map(function (r) { return r.slice(); }), at: Date.now(), cid: null, mid: null };
-        _sent.push(rec);
-        while (_sent.length > 20) _sent.shift();
-        return function (cid, mid) {
-            rec.cid = cid; rec.mid = mid;
-            if (typeof onMessageSent === 'function') onMessageSent(cid, mid);
-        };
-    }
-    // Карточки звонков/SMS из модуля PHONE & OFFERS (Code2.js) уходят через tgApi('sendMessage'), а не через sendToTelegram:
-    //  «📞 <b>Входящий звонок (ник)</b>\n👤 …\n📱 Номер: <code>N</code>» и «✉️ <b>SMS (ник)</b>\n👤 …  📱 <code>N</code>\n💬 …».
-    // Дописываем к ним строку «Ответ» прямо при отправке (второе уведомление не шлём) и запоминаем, что карточка для номера есть.
-    const CARD_CALL_RE = /^📞\s*<b>Входящий звонок[^\n]*<\/b>\n[\s\S]*?Номер:\s*<code>(\d+)<\/code>/;
-    const CARD_SMS_RE = /^✉\uFE0F?\s*<b>SMS[^\n]*<\/b>\n[\s\S]*?📱\s*<code>(\d+)<\/code>/;
-    const _cards = [];   // { num, kind, at } — карточки Code2, к которым «Ответ» уже дописан
-    // Карточка РАЗГОВОРА из Code2 (модуль PHONE & OFFERS): «📞 <b>Звонок (ник)</b>\n👤 …\n📱 Номер: <code>N</code>\n🟢 <i>Идёт разговор…</i>»
-    // (для исходящего — «Исходящий звонок»). Это то самое сообщение с «Положить трубку / Ответить / Движения / Пауза…».
-    // Code2 шлёт его через tgApi('sendMessage') (если бот не видел начала звонка) и правит через editMessageText (когда вы ответили на звонок).
-    // Дописываем к нему «💬 Ответ ▾» — «Место» / «Ценовая политика» уходят сразу в разговор (без /p), как под репликой собеседника.
-    const CARD_TALK_RE = /^📞\s*<b>(?:Звонок|Исходящий звонок)[^\n]*<\/b>\n[\s\S]*?🟢\s*<i>Идёт разговор/;
-    const CARD_NUM_RE = /Номер:\s*<code>(\d+)<\/code>/;
-    // Реплика собеседника из Code2 (addLine): «💬 <b>Ник</b> (аккаунт)\n<code>текст</code>» + кнопки «Ответить / Положить» (callback phn_r_…).
-    // К ней дописываем «💬 Ответ ▾» (текст уходит сразу в разговор), поэтому отдельное сообщение «📞 текст · в разговоре» больше не шлём.
-    const CARD_LINE_RE = /^💬\s*<b>[^\n]*<\/b>[^\n]*\n<code>/;
-    function isCallLineCard(payload) {
-        return typeof payload.text === 'string' && CARD_LINE_RE.test(payload.text) &&
-               typeof payload.reply_markup === 'string' && payload.reply_markup.indexOf('"phn_r_') !== -1;
-    }
-    function talkCardNum(text) {   // null — это не карточка разговора; иначе номер собеседника ('' если в карточке его нет)
-        if (typeof text !== 'string' || !CARD_TALK_RE.test(text)) return null;
-        const nm = text.match(CARD_NUM_RE);
-        return nm ? nm[1] : '';
-    }
-    if (typeof tgApi === 'function' && !tgApi.__licApiWrapped) {
-        const origApi = tgApi;
-        const wrappedApi = function (method, payload, onSuccess, onError, retryCount) {
-            try {
-                if (method === 'sendMessage' && !retryCount && payload && typeof payload.text === 'string' && typeof payload.reply_markup === 'string' && ready()) {
-                    let tn = talkCardNum(payload.text);   // карточка разговора (отправлена сразу в состоянии «Идёт разговор»)
-                    let lineNum = null;                  // реплика собеседника из Code2 — «Ответ» дописываем к ней (номер берём из активного звонка)
-                    if (tn === null && isCallLineCard(payload)) {
-                        let act = null;
-                        try { act = api().callActive && api().callActive(); } catch (e) {}
-                        lineNum = (act && act.num) || '';
-                    }
-                    const mc = (tn === null && lineNum === null && CALL_CARD_BTN) ? payload.text.match(CARD_CALL_RE) : null, ms = (tn !== null || mc || lineNum !== null) ? null : payload.text.match(CARD_SMS_RE);
-                    if (tn !== null || lineNum !== null || mc || ms) {
-                        const isLine = lineNum !== null;
-                        const num = tn !== null ? tn : isLine ? lineNum : (mc || ms)[1], kind = (tn !== null || isLine) ? 'talk' : mc ? 'call' : 'sms';
-                        const kb = JSON.parse(payload.reply_markup);
-                        if (kb && Array.isArray(kb.inline_keyboard) && !kb.inline_keyboard.some(arIsRow)) {
-                            kb.inline_keyboard.push(arOpenRow(num, kind));
-                            payload = Object.assign({}, payload, { reply_markup: JSON.stringify(kb) });
-                            if (tn === null && !isLine) {
-                                _cards.push({ num: num, kind: kind, at: Date.now() });
-                                while (_cards.length > 20) _cards.shift();
-                            }
-                            const prevOk = onSuccess, chatId = payload.chat_id;
-                            onSuccess = function (data) {
-                                try { if (data && data.result) _arMsgs[chatId + ':' + data.result.message_id] = { num: num, kind: kind, talkCard: tn !== null }; } catch (e) {}
-                                if (typeof prevOk === 'function') prevOk(data);
-                            };
-                        }
-                    }
-                }
-            } catch (e) { c3Dbg('[LIC] tgApi wrap error: ' + e.message); }
-            return origApi.call(this, method, payload, onSuccess, onError, retryCount);
-        };
-        wrappedApi.__licApiWrapped = true;
-        tgApi = wrappedApi;
-    }
-    // Правка карточки разговора: когда вы ответили на звонок, Code2 делает editMessageText(…, «🟢 Идёт разговор…», кнопки) —
-    // добавляем «Ответ ▾» и запоминаем сообщение (после «Пауза» / «Движения» / «Управление» кнопка возвращается через editMessageReplyMarkup).
-    // Когда карточка меняется на другой статус («Отправлено /h…», «Звонок окончен») или кнопки снимаются — забываем её.
-    if (typeof editMessageText === 'function' && !editMessageText.__licTalkWrapped) {
-        const origEditText = editMessageText;
-        const wrappedEditText = function (chatId, messageId, text, replyMarkup) {
-            try {
-                const key = chatId + ':' + messageId, ent = _arMsgs[key], tn = talkCardNum(text);
-                const kbOk = !!(replyMarkup && Array.isArray(replyMarkup.inline_keyboard));
-                if (tn !== null && kbOk && ready()) {
-                    if (!replyMarkup.inline_keyboard.some(arIsRow)) {
-                        replyMarkup = { inline_keyboard: replyMarkup.inline_keyboard.concat([arOpenRow(tn, 'talk')]) };
-                    }
-                    _arMsgs[key] = { num: tn, kind: 'talk', talkCard: true };
-                } else if (ent && ent.talkCard) {
-                    delete _arMsgs[key];   // карточка больше не «Идёт разговор» (или без кнопок) — «Ответ» не возвращаем
-                }
-            } catch (e) { c3Dbg('[LIC] editMessageText wrap error: ' + e.message); }
-            return origEditText.call(this, chatId, messageId, text, replyMarkup);
-        };
-        wrappedEditText.__licTalkWrapped = true;
-        editMessageText = wrappedEditText;
-    }
-    function normNick(x) { return String(x).toLowerCase().replace(/ё/g, 'е').replace(/[_\s]+/g, ' ').trim(); }
-
-    // Форматы строк чата (phone.pwn мода): «SMS: текст | Отправитель: Ник [т.123456]» и «Входящий звонок | Номер: 123456 | Вызывает Ник»
-    const SMS_IN_RE = /^SMS:\s*([\s\S]*)\s*\|\s*Отправитель:\s*(.+?)\s*\[т\.(\d+)\]/;
-    const CALL_IN_RE = /^Входящий звонок\s*\|\s*Номер:\s*(\d+)\s*\|\s*Вызывает\s+(.+)$/;
-    function handleIncoming(cm) {   // true — это входящее SMS/звонок (дальше строку не разбираем)
-        let kind = null, num = '', who = '', text = '';
-        const sm = cm.match(SMS_IN_RE);
-        if (sm) { kind = 'sms'; text = sm[1].trim(); who = sm[2].trim(); num = sm[3]; }
-        else {
-            const cl = cm.match(CALL_IN_RE);
-            if (cl) { kind = 'call'; num = cl[1]; who = cl[2].trim(); }
-        }
-        if (!kind) return false;
-        if (kind === 'call' && !CALL_CARD_BTN) return true;   // под входящим звонком кнопки нет: «Ответ» появится под репликами собеседника, когда вы ответите
-        if (/^(оператор|банк)$/i.test(who)) return true;   // служебные SMS оператора связи / банка — без кнопки
-        if (kind === 'sms' && config.sobesNotifications && /набор/i.test(text)) return true;   // «набор» ловит модуль SOBESED (как в Code2)
-        if (!ready()) return true;                   // не лицензёр — авто-ответ не нужен
-        if (!once('in|' + kind + '|' + num + '|' + text, 3000)) return true;
-        // небольшая пауза: Code.js (если он шлёт своё уведомление) успевает отправить его раньше нас
-        setTimeout(function () {
-            try { deliverIncoming(kind, num, who, text); } catch (e) { c3Dbg('[LIC] incoming error: ' + e.message); }
-        }, 1800);
+    const _recent = {};
+    function once(key) {
+        const now = Date.now();
+        if (_recent[key] && now - _recent[key] < 3000) return false;
+        _recent[key] = now;
         return true;
     }
-    function deliverIncoming(kind, num, who, text) {
-        if (!ready()) return;
-        const now0 = Date.now();
-        if (_cards.some(function (c) { return c.num === num && c.kind === kind && now0 - c.at < 15000; })) return;   // «Ответ» уже дописан к карточке Code2
-        const now = Date.now(), numRe = new RegExp('(^|\\D)' + num + '(\\D|$)'), nk = normNick(who);
-        const kindRe = kind === 'call' ? /звон|вызов/i : /sms|смс/i;
-        let found = null;
-        for (let i = _sent.length - 1; i >= 0 && !found; i--) {
-            const r = _sent[i];
-            if (!r.mid || now - r.at > 8000 || PLAYER_TG_RE.test(r.text)) continue;   // ещё не отправлено / старое / сообщение игрока
-            if (numRe.test(r.text) || (nk && normNick(r.text).indexOf(nk) !== -1 && kindRe.test(r.text))) found = r;
-        }
-        if (found) {   // дописываем кнопку к уведомлению Code.js
-            _arMsgs[found.cid + ':' + found.mid] = { num: num, kind: kind };
-            editMessageReplyMarkup(found.cid, found.mid, { inline_keyboard: found.rows.filter(function (r) { return !arIsRow(r); }).concat([arOpenRow(num, kind)]) });
+    function btn(text, data) { return { text: text, callback_data: data }; }
+    function baseRows() {
+        try {
+            const m = getNotificationReplyMarkup();
+            return (m && m.inline_keyboard) || [];
+        } catch (e) { return []; }
+    }
+
+    // Отправить сообщение с кнопками и запомнить его id (чтобы потом снять кнопки)
+    function sendWithButtons(html, keyboard, silent) {
+        const rec = { html: html, msgs: [], done: false };
+        config.chatIds.forEach(function (chatId) {
+            tgApi('sendMessage', {
+                chat_id: chatId, text: html, parse_mode: 'HTML',
+                disable_notification: !!silent,
+                reply_markup: JSON.stringify(keyboard)
+            }, function (data) {
+                if (data && data.result) rec.msgs.push({ chatId: chatId, messageId: data.result.message_id });
+            });
+        });
+        return rec;
+    }
+    function finish(rec, note, keyboard) {
+        if (!rec || rec.done) return;
+        rec.done = true;
+        rec.msgs.forEach(function (m) { editMessageText(m.chatId, m.messageId, rec.html + '\n\n' + note, keyboard || null); });
+    }
+
+    // ── Звонки и SMS ────────────────────────────────────────────
+    //  phone.pwn:1471  «Входящий звонок | Номер: %d {FFCD00}| Вызывает %s …»  (цвет 3399FF)
+    //  phone.pwn:2214  «SMS: %s | Отправитель: %s [т.%d] …»                   (цвет FFFF00)
+    //  phone.pwn:2247  «SMS: … | Получатель: …» — наше собственное, пропускаем
+    //  phone.pwn:1690  «Вы ответили на звонок %s»            (0xDD90FF) — ответили (кнопкой, /p или в телефоне)
+    //  phone.pwn:1693  «%s ответил на Ваш звонок»            (0xDD90FF) — ответили на наш звонок
+    //  phone.pwn:2627  «[Тел] %s: %s»                        (0xFFFF00) — реплика собеседника во время разговора
+    //  phone.pwn:1725+ «Звонок окончен» / «Вы отклонили входящий вызов» — конец (кто бы ни сбросил)
+    //  new.pwn:17552   пока идёт разговор, ЛЮБОЙ обычный текст из чата уходит собеседнику как «[Тел]»
+    // activeCall = { rec, state:'ringing'|'talking', caller, number, outgoing, hanging, lines[], lastLine }
+    let activeCall = null;
+    const TEL_COLOR = '0xFFFF00';
+    const MAX_TEL_LEN = 83;            // new.pwn:17541 — длиннее сервер не принимает
+
+    function ownNick() {
+        try { return String((config.accountInfo && config.accountInfo.nickname) || '').replace(/_/g, ' ').trim().toLowerCase(); }
+        catch (e) { return ''; }
+    }
+    function callTitle(c) { return c.outgoing ? 'Исходящий звонок' : (c.state === 'ringing' ? 'Входящий звонок' : 'Звонок'); }
+    function callHtml(c, status) {
+        return '📞 <b>' + callTitle(c) + ' (' + displayName + ')</b>\n👤 ' + esc(c.caller) +
+               (c.number ? '\n📱 Номер: <code>' + esc(c.number) + '</code>' : '') + (status ? '\n' + status : '');
+    }
+    function talkKeyboard(withReply) {
+        const row = withReply
+            ? [btn('✍️ Ответить', 'phn_r_' + uniqueId), btn('📵 Положить (/h)', 'phn_h_' + uniqueId)]
+            : [btn('📵 Положить трубку (/h)', 'phn_h_' + uniqueId)];
+        return { inline_keyboard: [row].concat(baseRows()) };
+    }
+    // сменить текст/кнопки уже отправленного сообщения (keyboard = null — убрать кнопки)
+    function editCard(rec, html, keyboard) {
+        if (!rec) return;
+        rec.html = html;
+        rec.msgs.forEach(function (m) { editMessageText(m.chatId, m.messageId, html, keyboard); });
+    }
+    function stripButtons(rec) {
+        if (!rec) return;
+        rec.msgs.forEach(function (m) { editMessageText(m.chatId, m.messageId, rec.html, null); });
+    }
+    // «Перезвонить»: номер берём из карточки; если бот не видел начала звонка — из «телефонной книги» (имя → номер)
+    //  phone.pwn: /call работает только для служебных номеров, обычные набираются из телефона событием
+    //  Phone_OnPlayerCall(number) — его и шлёт кнопка «Набор номера» (та же проверка баланса/занятости на сервере)
+    const phoneBook = {};
+    function rememberNumber(name, number) {
+        if (name && number) phoneBook[String(name).replace(/_/g, ' ').toLowerCase()] = String(number);
+    }
+    function lookupNumber(name) {
+        return (name && phoneBook[String(name).replace(/_/g, ' ').toLowerCase()]) || '';
+    }
+    function redialKeyboard(number, label) {
+        return { inline_keyboard: [[btn(label || '📞 Перезвонить', 'phn_cb_' + number + '_' + uniqueId)]].concat(baseRows()) };
+    }
+    function sendDial(number) {
+        const n = parseInt(number, 10);
+        if (!n || n < 1) return false;
+        const evt = (window.gm && window.gm.EVENT_EXECUTE_PUBLIC !== undefined) ? window.gm.EVENT_EXECUTE_PUBLIC : 0;
+        // «сырой» путь — игровой sendClientEvent теряет события при открытом чате
+        try {
+            if (typeof window.sendClientEventHandle === 'function') { window.sendClientEventHandle(evt, 'Phone_OnPlayerCall', n); return true; }
+        } catch (e) { debugLog('[PHONE] sendClientEventHandle: ' + e.message); }
+        try {
+            if (typeof window.sendClientEvent === 'function') { window.sendClientEvent(evt, { ignoreChat: true }, 'Phone_OnPlayerCall', n); return true; }
+        } catch (e) { debugLog('[PHONE] sendClientEvent: ' + e.message); }
+        return false;
+    }
+    let redialPending = null;   // { number, at } — ждём реакцию сервера на перезвон (ошибки приходят строками чата)
+    const REDIAL_ERR_RE = /^(Абонент занят|Набранный Вами номер не обслуживается|Данный номер не обслуживается|Телефон абонента вне зоны доступа|Ваш телефон отключен|Закончите текущий разговор|На счету недостаточно средств|В данный момент человек не может вам ответить|Нельзя звонить человеку, который находится в AFK|У Вас нет телефона|В данный момент Вы не можете использовать это|Вы не можете пользоваться этим когда сидите в тюрьме)/;
+
+    // note — подпись под карточкой; noRedial — не предлагать перезвонить (звонок заменён новым)
+    function endCall(note, noRedial) {
+        const c = activeCall;
+        if (!c) return;
+        activeCall = null;
+        if (c.timer) clearTimeout(c.timer);
+        stripButtons(c.lastLine);
+        const number = c.number || lookupNumber(c.caller);
+        finish(c.rec, note, (number && !noRedial) ? redialKeyboard(number) : null);
+    }
+    // звонок принят → то же сообщение остаётся с кнопкой «Положить трубку»
+    function startTalking(name, outgoing) {
+        let c = activeCall;
+        if (!c) {   // бот не видел начала звонка (перезапуск и т.п.) — создаём карточку разговора
+            c = activeCall = { rec: null, state: 'talking', caller: name, number: lookupNumber(name), outgoing: !!outgoing, hanging: false, lines: [], lastLine: null };
+            sessionLog('📞 Разговор с ' + name);
+            c.rec = sendWithButtons(callHtml(c, '🟢 <i>Идёт разговор</i>'), talkKeyboard(false), true);
             return;
         }
-        const head = kind === 'call' ? '📞 <b>Входящий звонок</b>' : '📩 <b>' + esc(text) + '</b>';
-        _ownSend = true;
+        c.state = 'talking';
+        c.hanging = false;
+        if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+        if (name) c.caller = name;
+        sessionLog('📞 Разговор с ' + c.caller);
+        editCard(c.rec, callHtml(c, '🟢 <i>Идёт разговор — отвечайте реплаем на сообщения собеседника</i>'), talkKeyboard(false));
+    }
+    // реплика собеседника → отдельное сообщение (приходит уведомлением) с кнопками
+    function addLine(c, sender, text) {
+        const key = sender + ':' + text, now = Date.now();
+        if (c.lastKey === key && now - c.lastKeyAt < 1500) return;   // защита от двойного вызова хука
+        c.lastKey = key; c.lastKeyAt = now;
+        stripButtons(c.lastLine);
+        const rec = sendWithButtons('💬 <b>' + esc(sender) + '</b> (' + esc(displayName) + ')\n<code>' + esc(text) + '</code>', talkKeyboard(true), false);
+        c.lastLine = rec;
+        c.lines.push(rec);
+        sessionLog('💬 [Тел] ' + sender + ': ' + text.slice(0, 40));
+    }
+    function isCallMessage(c, chatId, messageId) {
+        if (!c) return false;
+        const all = [c.rec].concat(c.lines);
+        return all.some(function (r) {
+            return r && r.msgs.some(function (m) { return String(m.chatId) === String(chatId) && m.messageId === messageId; });
+        });
+    }
+    // текст из Telegram → собеседнику (обычное сообщение в чат игры, мод превратит его в «[Тел]»)
+    function sendCallText(text) {
+        const c = activeCall;
+        if (!c || c.state !== 'talking') {
+            sendToTelegram('⚠️ <b>Сейчас нет разговора (' + esc(displayName) + ')</b> — сообщение не отправлено', false, null);
+            return;
+        }
+        if (!text) return;
+        if (/^[\/!]/.test(text)) {
+            sendToTelegram('⚠️ <b>Не отправлено (' + esc(displayName) + ')</b>: текст не должен начинаться с / или !', false, null);
+            return;
+        }
+        if (text.length > MAX_TEL_LEN) {
+            sendToTelegram('⚠️ <b>Слишком длинно (' + esc(displayName) + ')</b>: ' + text.length + ' из ' + MAX_TEL_LEN + ' символов — сократите', false, null);
+            return;
+        }
         try {
-            sendToTelegram(head + '\n👤 ' + esc(who) + ' · т.' + esc(num) + (kind === 'sms' ? ' · SMS' : '') + '\n(' + esc(displayName) + ')', false,
-                { inline_keyboard: [arOpenRow(num, kind)] },
-                function (cid, mid) { _arMsgs[cid + ':' + mid] = { num: num, kind: kind }; });
-        } finally { _ownSend = false; }
+            sendChatInput(text);
+            sendToTelegram('➡️ <b>Вы (' + esc(displayName) + '):</b> <code>' + esc(text) + '</code>', true, null);
+        } catch (e) {
+            sendToTelegram('❌ <b>Не удалось отправить (' + esc(displayName) + '):</b>\n<code>' + esc(e.message) + '</code>', false, null);
+        }
     }
 
-    // ── Реплики собеседника в разговоре (после ответа на звонок) → Telegram с кнопкой «Ответ» ──
-    // Формат строки чата (phone.pwn): «[Тел] Ник: текст». Пересылаем только реплики того, с кем идёт разговор
-    // (свои реплики и «[Тел]» чужих звонков рядом игнорируем).
-    const CALL_TALK_RE = /^\[Тел\]\s*(.+?):\s+([\s\S]+)$/;
-    function handleCallTalk(cm, colorArg) {
-        const tm = cm.match(CALL_TALK_RE);
-        if (!tm) return false;
-        let act = null;
-        try { act = api().callActive && api().callActive(); } catch (e) {}
-        if (!act || normNick(tm[1]) !== normNick(act.who)) return false;   // не наш собеседник
-        const who = tm[1].trim(), text = tm[2].trim(), num = act.num || '';
-        if (!text) return true;
-        if (!once('talk|' + num + '|' + text, 1500)) return true;   // дубль строки чата
-        // Реплику собеседника уже шлёт модуль PHONE & OFFERS (Code2): «💬 Ник / текст» с кнопками «Ответить / Положить».
-        // Второе сообщение не шлём — кнопка «Ответ ▾» дописывается прямо к сообщению Code2 (см. обёртку tgApi: CARD_LINE_RE).
-        // Своё сообщение остаётся только запасным вариантом, когда Code2 реплику не отправит (звонки/SMS выключены или цвет строки не жёлтый).
-        let code2Sends = false;
-        try { code2Sends = !!config.phoneNotifications && typeof normalizeColor === 'function' && normalizeColor(colorArg) === '0xFFFF00'; } catch (e) {}
-        if (code2Sends) return true;
-        _ownSend = true;
-        try {
-            sendToTelegram('📞 <b>' + esc(text) + '</b>\n👤 ' + esc(who) + (num ? ' · т.' + esc(num) : '') + ' · в разговоре\n(' + esc(displayName) + ')', false,
-                { inline_keyboard: [arOpenRow(num, 'talk')] },
-                function (cid, mid) { _arMsgs[cid + ':' + mid] = { num: num, kind: 'talk' }; });
-        } finally { _ownSend = false; }
-        return true;
+    function handlePhone(msg, colorArg) {
+        if (!config.phoneNotifications) return;
+
+        let m = msg.match(/^Входящий звонок \| Номер: (\d+) \| Вызывает (.+)$/);
+        if (m) {
+            if (!once('call:' + m[1])) return;
+            const caller = m[2].trim();
+            sessionLog('📞 Звонок от ' + caller + ' (т.' + m[1] + ')');
+            if (activeCall) endCall('⏭ <i>Новый звонок</i>', true);
+            rememberNumber(caller, m[1]);
+            const c = activeCall = { rec: null, state: 'ringing', caller: caller, number: m[1], outgoing: false, hanging: false, lines: [], lastLine: null };
+            c.rec = sendWithButtons(
+                callHtml(c, ''),
+                { inline_keyboard: [[btn('📞 Ответить (/p)', 'phn_p_' + uniqueId), btn('📵 Сбросить (/h)', 'phn_h_' + uniqueId)]].concat(baseRows()) },
+                false
+            );
+            return;
+        }
+
+        // мы позвонили (вручную в игре или кнопкой «Перезвонить») — карточка исходящего с кнопкой «Отменить»
+        //  phone.pwn:1494  «Исходящий звонок | Номер: %d {FFCD00}| Ожидание ответа от %s...»  (0x66CC00)
+        m = msg.match(/^Исходящий звонок \| Номер: (\d+) \| Ожидание ответа от (.+?)\.*$/);
+        if (m) {
+            if (!once('out:' + m[1])) return;
+            const callee = m[2].trim();
+            redialPending = null;
+            sessionLog('📞 Звоним ' + callee + ' (т.' + m[1] + ')');
+            if (activeCall) endCall('⏭ <i>Новый звонок</i>', true);
+            rememberNumber(callee, m[1]);
+            const c = activeCall = { rec: null, state: 'ringing', caller: callee, number: m[1], outgoing: true, hanging: false, lines: [], lastLine: null };
+            c.rec = sendWithButtons(
+                callHtml(c, '⏳ <i>Ожидание ответа…</i>'),
+                { inline_keyboard: [[btn('📵 Отменить (/h)', 'phn_h_' + uniqueId)]].concat(baseRows()) },
+                true
+            );
+            // страховка: если сервер так и не сообщил об ответе/конце — не оставляем карточку «висеть»
+            c.timer = setTimeout(function () { if (activeCall === c && c.state === 'ringing') endCall('⌛ <i>Нет ответа</i>'); }, 60000);
+            return;
+        }
+
+        // перезвон не удался (занят / вне зоны / нет денег …) — серверная строка приходит сразу после нашего события
+        if (redialPending && Date.now() - redialPending.at < 6000 && REDIAL_ERR_RE.test(msg)) {
+            const num = redialPending.number;
+            redialPending = null;
+            sendWithButtons(
+                '⚠️ <b>Перезвонить не получилось (' + esc(displayName) + ')</b>\n📱 Номер: <code>' + esc(num) + '</code>\n<i>' + esc(msg) + '</i>',
+                redialKeyboard(num, '🔁 Повторить'), false
+            );
+            return;
+        }
+
+        // ответили (кнопкой в Telegram, /p или прямо в телефоне в игре) — сообщение остаётся, появляется «Положить трубку»
+        if (normalizeColor(colorArg) === '0xDD90FF') {
+            m = msg.match(/^Вы ответили на звонок (.+)$/);
+            if (m) { startTalking(m[1].trim(), false); return; }
+            m = msg.match(/^(.+) ответил на Ваш звонок$/);
+            if (m) { startTalking(m[1].trim(), true); return; }
+        }
+
+        // конец звонка: сбросил я (в игре или кнопкой), сбросил собеседник, отклонили
+        if (activeCall && /^(Звонок окончен|Вы отклонили входящий вызов)/.test(msg)) {
+            endCall(activeCall.state === 'talking' ? '☎️ <i>Звонок окончен</i>' : '☎️ <i>' + esc(msg) + '</i>');
+            return;
+        }
+        if (activeCall && activeCall.state === 'ringing' && /^Нет входящих вызовов/.test(msg)) {
+            endCall('⌛ <i>Звонок уже завершён</i>');
+            return;
+        }
+
+        // реплика собеседника во время разговора (жёлтая; серая — это эхо моих слов и чужие разговоры рядом)
+        m = msg.match(/^\[Тел\] (.+?): (.*)$/);
+        if (m && normalizeColor(colorArg) === TEL_COLOR) {
+            const sender = m[1].trim();
+            if (sender.replace(/_/g, ' ').toLowerCase() === ownNick()) return;
+            if (!activeCall) startTalking(sender, false);
+            else if (activeCall.state !== 'talking') startTalking(activeCall.caller, activeCall.outgoing);
+            addLine(activeCall, sender, m[2]);
+            return;
+        }
+
+        if (/^SMS: /.test(msg) && !/\| Получатель:/.test(msg)) {
+            m = msg.match(/^SMS: (.*) \| Отправитель: (.+?) \[т\.(\d+)\]$/);
+            if (m) {
+                const text = m[1], sender = m[2].trim(), phone = m[3];
+                const isService = /^(Оператор|Банк)$/i.test(sender);
+                if (!isService) rememberNumber(sender, phone);
+                // «набор» в жёлтых SMS ловит модуль SOBESED — не дублируем
+                if (config.sobesNotifications && /набор/i.test(text)) return;
+                if (!once('sms:' + phone + ':' + text)) return;
+                sessionLog('✉️ SMS от ' + sender);
+                const html = (isService ? '🏦' : '✉️') + ' <b>SMS (' + displayName + ')</b>\n👤 ' + esc(sender) +
+                             '  📱 <code>' + esc(phone) + '</code>\n💬 <code>' + esc(text) + '</code>';
+                if (isService) {
+                    sendToTelegram(html, true, null);
+                } else {
+                    sendWithButtons(html,
+                        { inline_keyboard: [[btn('✉️ Ответить SMS', 'phn_sms_' + phone + '_' + uniqueId)]].concat(baseRows()) },
+                        false);
+                }
+                return;
+            }
+            m = msg.match(/^SMS: (.*) \| Отправитель: (.+)$/);   // банк / оператор без номера
+            if (m && once('sms:' + m[2] + ':' + m[1])) {
+                sendToTelegram('🏦 <b>SMS (' + displayName + ')</b>\n👤 ' + esc(m[2]) + '\n💬 <code>' + esc(m[1]) + '</code>', true, null);
+            }
+        }
+    }
+
+    // ── Предложения ─────────────────────────────────────────────
+    //  offer.pwn: SendClientMessage(to_player, 0x3399FFFF, fmt_str); принять — /yes, отказать — /no.
+    //  Время на решение 15 с, покупка личного ТС — 40 с.
+    const OFFER_COLOR = '0x3399FF';
+    const OFFER_RE = /(предлагает|протягивает|просит вас о помощи|хочет показать|хочет продать|хочет записать|попросил вас предъявить|запрашивает разрешение)/i;
+    const OFFER_SKIP_RE = /^(Вы |Входящий звонок|Ставка )/;
+    const OFFER_RISKY_RE = /(руб|рублей|жениться|замуж|руку и сердце|вступить|лидером|на контроль|смен\w* пол|на свободу|наркотик)/i;
+    let pendingOffer = null;
+
+    function offerTimeoutMs(text) { return /купить транспорт/i.test(text) ? 40000 : 15000; }
+
+    function closeOffer(note) {
+        if (!pendingOffer) return;
+        const p = pendingOffer; pendingOffer = null;
+        if (p.timer) clearTimeout(p.timer);
+        finish(p.rec, note);
+    }
+
+    function showOffer(text) {
+        if (!once('offer:' + text)) return;
+        closeOffer('⏭ <i>Заменено новым предложением</i>');
+        const risky = OFFER_RISKY_RE.test(text);
+        const html =
+            '🤝 <b>Вам предлагают (' + displayName + ')</b>\n<code>' + esc(text) + '</code>\n' +
+            (risky ? '⚠️ <i>В предложении деньги или важные последствия — подумайте</i>\n' : '') +
+            '⏱ <i>На решение ' + Math.round(offerTimeoutMs(text) / 1000) + ' сек</i>';
+        const cur = { text: text, rec: null, timer: null };
+        cur.rec = sendWithButtons(html, {
+            inline_keyboard: [[btn('✅ Принять (/yes)', 'offer_yes_' + uniqueId), btn('❌ Отклонить (/no)', 'offer_no_' + uniqueId)]].concat(baseRows())
+        }, false);
+        pendingOffer = cur;
+        sessionLog('🤝 Предложение: ' + text.slice(0, 60));
+        cur.timer = setTimeout(function () {
+            if (pendingOffer === cur) closeOffer('⌛ <i>Время на решение истекло</i>');
+        }, offerTimeoutMs(text) + 500);
+    }
+
+    function handleOffer(msg, colorArg) {
+        if (!config.offerNotifications) return;
+        if (pendingOffer && /Время на принятие решения истекло|отозвал свое предложение/i.test(msg)) {
+            closeOffer('⌛ <i>' + esc(msg) + '</i>');
+            return;
+        }
+        if (normalizeColor(colorArg) !== OFFER_COLOR) return;
+        if (OFFER_SKIP_RE.test(msg) || !OFFER_RE.test(msg)) return;
+        showOffer(msg);
+    }
+
+    // ── Хук чата (переживает перезапись в initializeChatMonitor — как в SOBESED) ──
+    function onChat(raw, colorArg) {
+        const msg = clean(raw);
+        try { handlePhone(msg, colorArg); } catch (e) { debugLog('[PHONE] ошибка: ' + e.message); }
+        try { handleOffer(msg, colorArg); } catch (e) { debugLog('[OFFER] ошибка: ' + e.message); }
+    }
+    function installChatHook() {
+        const cur = window.OnChatAddMessage;
+        if (typeof cur === 'function' && !cur.__phnWrapped) {
+            const wrapped = function (e, colorArg, t) {
+                cur.call(this, e, colorArg, t);
+                if (!__c2Stale()) onChat(String(e), colorArg);
+            };
+            wrapped.__phnWrapped = true;
+            window.OnChatAddMessage = wrapped;
+            debugLog('[PHONE/OFFER] ✅ Хук OnChatAddMessage установлен');
+        }
+    }
+    installChatHook();
+    if (typeof initializeChatMonitor === 'function' && !initializeChatMonitor.__phnPatched) {
+        const origInit = initializeChatMonitor;
+        const patched = function () {
+            const res = origInit.apply(this, arguments);
+            installChatHook();
+            return res;
+        };
+        patched.__phnPatched = true;
+        initializeChatMonitor = patched;
     }
 
     // ── Нажатия кнопок ──────────────────────────────────────────
-    function parse(data) {   // lic|action|a|b|uid → {action, args, uid}
-        const p = data.split('|');
-        return { action: p[1], args: p.slice(2, -1), uid: p[p.length - 1] };
-    }
-    function msgText(cq) {   // текст игрока из Telegram-сообщения «💬 текст / 👤 ник [ID: n]»
-        const m = ((cq.message && cq.message.text) || '').match(PLAYER_TG_RE);
-        return m ? m[1] : '';
-    }
-    function handleCallback(cq) {
-        if (!ready()) { sendToTelegram(notReadyText(), false, null); return; }   // скин сменили / звание не Лицензёр — кнопки неактивны
-        const d = parse(cq.data), chatId = cq.message.chat.id, messageId = cq.message.message_id;
+    function handleButton(cq) {
+        const data = cq.data, chatId = cq.message.chat.id, messageId = cq.message.message_id;
         answerCallbackQuery(cq.id);
-        // Ушли с экрана «Игроки рядом» на другой экран того же сообщения — автообновление выключаем (экран перерисует сам переход)
-        if (_nl && d.action !== 'near' && d.action !== 'nearp' && d.action !== 'np' && d.action !== 'npg' && nearSame(_nl, chatId, messageId)) nearLiveStop(false);
-        switch (d.action) {
-            case 'menu':   showMenu(chatId, messageId, d.uid); break;
-            case 'toggle':
-                config.licAllMessages = !config.licAllMessages;
-                c3Dbg('[LIC] Все сообщения игроков: ' + (config.licAllMessages ? 'ВКЛ' : 'ВЫКЛ'));
-                showMenu(chatId, messageId, d.uid);
-                break;
-            case 'filter':
-                config.licFilter = !config.licFilter;
-                c3Dbg('[LIC] Фильтр «только про лицензии»: ' + (config.licFilter ? 'ВКЛ' : 'ВЫКЛ'));
-                showMenu(chatId, messageId, d.uid);
-                break;
-            case 'circle': {   // «Круговое меню» — как пункт игрового меню лицензёра
-                const r = api().toggleCircle();
-                c3Dbg('[LIC] Круговое меню: ' + (r ? 'ВКЛ' : 'ВЫКЛ'));
-                showMenu(chatId, messageId, d.uid);
-                break;
+        if (typeof _ctlOnCallback === 'function') _ctlOnCallback(cq);   // исходное сообщение для «Назад»
+
+        // предложения
+        if (data.indexOf('offer_yes_') === 0 || data.indexOf('offer_no_') === 0) {
+            const accept = data.indexOf('offer_yes_') === 0;
+            if (!pendingOffer) {
+                editMessageText(chatId, messageId, '⌛ <b>Предложение уже неактуально</b> (' + esc(displayName) + ')', null);
+                return;
             }
-            case 'tea': {      // «Просьба о чае» — как пункт игрового меню лицензёра
-                const r = api().toggleTea();
-                c3Dbg('[LIC] Просьба о чае: ' + (r ? 'ВКЛ' : 'ВЫКЛ'));
-                showMenu(chatId, messageId, d.uid);
-                break;
+            const p = pendingOffer;
+            sendChatInput(accept ? '/yes' : '/no');
+            closeOffer(accept ? '✅ <b>Принято</b> — отправлено /yes' : '❌ <b>Отклонено</b> — отправлено /no');
+            if (accept && OFFER_RISKY_RE.test(p.text)) {
+                sendToTelegram('ℹ️ <i>Если игра попросит подтверждение — диалог придёт отдельным сообщением (' + displayName + ')</i>', true, null);
             }
-            // ── «Ответ» под входящим SMS / звонком: раскрыть, свернуть, отправить ──
-            case 'aro': editMessageReplyMarkup(chatId, messageId, arMarkup(cq, d.args[0], arKind(d.args[1]), true)); break;
-            case 'arb': editMessageReplyMarkup(chatId, messageId, arMarkup(cq, d.args[0], arKind(d.args[1]), false)); break;
-            case 'ars': {   // под SMS: ответ SMS
-                const num = d.args[0], kind = d.args[1] === '1' ? 'price' : 'place', label = kind === 'price' ? 'Ценовая политика' : 'Место';
-                if (once('ars|' + num + '|' + kind, 4000)) {   // повторное нажатие в течение 4 с игнорируем
-                    const sent = api().smsReply(num, kind);
-                    sendToTelegram(sent
-                        ? '✅ <b>Ответ отправлен SMS (' + esc(displayName) + ')</b>\n📱 т.' + esc(num) + ' · ' + label + '\n💬 ' + esc(sent)
-                        : '❌ <b>Не удалось отправить ответ (' + esc(displayName) + ')</b>', true, null);
-                }
-                editMessageReplyMarkup(chatId, messageId, arMarkup(cq, num, 'sms', false));   // как в игре: после отправки выбор сворачивается
-                break;
-            }
-            case 'arc': {   // под звонком: /p и текст в разговоре
-                const num = d.args[0], kind = d.args[1] === '1' ? 'price' : 'place', label = kind === 'price' ? 'Ценовая политика' : 'Место';
-                if (once('arc|' + num + '|' + kind, 4000)) {
-                    api().callReply(num, kind, function (r) {
-                        sendToTelegram(r && r.ok
-                            ? '✅ <b>Ответил на звонок (' + esc(displayName) + ')</b>\n📱 т.' + esc(num) + ' · ' + label + '\n🗣 ' + esc(r.text)
-                            : '❌ <b>' + esc(AR_FAIL[r && r.reason] || 'Не удалось ответить на звонок') + ' (' + esc(displayName) + ')</b>\n📱 т.' + esc(num), true, null);
-                    });
-                }
-                editMessageReplyMarkup(chatId, messageId, arMarkup(cq, num, 'call', false));
-                break;
-            }
-            case 'art': {   // под репликой собеседника в разговоре: текст сразу в звонок (без /p)
-                const num = d.args[0], kind = d.args[1] === '1' ? 'price' : 'place', label = kind === 'price' ? 'Ценовая политика' : 'Место';
-                if (once('art|' + num + '|' + kind, 4000)) {
-                    api().callSay(num, kind, function (r) {
-                        sendToTelegram(r && r.ok
-                            ? '✅ <b>Ответил в разговоре (' + esc(displayName) + ')</b>\n📱 ' + (num ? 'т.' + esc(num) + ' · ' : '') + label + '\n🗣 ' + esc(r.text)
-                            : '❌ <b>' + esc(AR_FAIL[r && r.reason] || 'Не удалось ответить в разговоре') + ' (' + esc(displayName) + ')</b>' + (num ? '\n📱 т.' + esc(num) : ''), true, null);
-                    });
-                }
-                editMessageReplyMarkup(chatId, messageId, arMarkup(cq, num, 'talk', false));
-                break;
-            }
-            case 'types':
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                delete _nearCtx[chatId + ':' + messageId];   // вернулись во вкладку «Выдача лицензий»
-                showTypes(chatId, messageId, d.uid);
-                break;
-            case 'nearp':  // «Игроки рядом» из меню лицензий под сообщением игрока: «Назад» вернёт в это меню
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                _nearCtx[chatId + ':' + messageId] = { id: d.args[0] };
-                nearLiveStart(chatId, messageId, d.uid, 'list');
-                showNear(chatId, messageId, d.uid);
-                break;
-            case 'near':   // список «Игроки рядом» (кнопки с расстоянием)
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                nearLiveStart(chatId, messageId, d.uid, 'list');
-                showNear(chatId, messageId, d.uid);
-                break;
-            case 'np':     // выбран игрок из списка → типы лицензий
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                nearLiveStart(chatId, messageId, d.uid, 'player', d.args[0]);
-                showNearPlayer(chatId, messageId, d.uid, d.args[0]);
-                break;
-            case 'npg':    // тип лицензии выбран → выдать этому игроку (клавиатура остаётся — можно выдать другую)
-                if (nearSame(_nl, chatId, messageId)) _nl.until = Date.now() + NEAR_LIVE_MAX;   // нажатие продлевает автообновление
-                if (once('npg|' + d.args[0] + '|' + d.args[1], 4000)) giveToNear(chatId, messageId, d.uid, d.args[0], parseInt(d.args[1], 10));
-                break;
-            case 'to':   // из пересланного сообщения игрока
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                sendToTelegram('🪪 <b>Выдача лицензии — ' + esc(displayName) + '</b>\n👤 Игрок: ID <code>' + esc(d.args[0]) + '</code>\nКакую лицензию выдать?', false, {
-                    inline_keyboard: types().map(function (t, i) {
-                        return [btn(t.name + ' — ' + money(t.price), PFX + 'give|' + d.args[0] + '|' + i + '|' + d.uid)];
-                    }).concat([[btn('✖️ Закрыть', PFX + 'close|' + d.uid)]])
-                });
-                break;
-            case 'pick': {   // тип выбран → просим ID ответом на сообщение
-                const idx = parseInt(d.args[0], 10), t = types()[idx];
-                if (!t) break;
-                sendToTelegram('🪪 <b>' + esc(t.name) + ' — ' + money(t.price) + '</b>\nОтветьте на это сообщение ID игрока.\n' +
-                    '🔑 ' + PROMPT_MARK + d.uid + ' | тип ' + idx, false, { force_reply: true });
-                break;
-            }
-            case 'give': {
-                const r = doGive(d.args[0], parseInt(d.args[1], 10));
-                if (r) deleteMessage(chatId, messageId);
-                break;
-            }
-            case 'reissue':
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                {
-                    const lg0 = lastGive();
-                    if (lg0 && lg0.done) { reissueFor(lg0.targetId); break; }
-                    const giveAt = Date.now(), lg = lastGive(), okRe = !!api().reissue();
-                    if (okRe && lg) watchGive(giveAt, lg.targetId);
-                    if (!okRe) sendToTelegram('❌ <b>Нет данных для перевыдачи (' + esc(displayName) + ')</b>', false, null);
-                }
-                break;
-            case 're':   // кнопка «Перевыдать» под событием выдачи: только если это всё ещё последняя цель
-                reissueFor(d.args[0]);
-                break;
-            case 'cancel': {   // кнопка «Отменить»: /cancel — отозвать своё исходящее предложение (если /givelic не прошёл из-за прошлого — тоже оно)
-                if (!once('cancel', 3000)) break;   // двойное нажатие
-                const okc = !!api().cancel();
-                // нажали «Отменить» под самим тихим предложением — итог (отозвано) придёт правкой этого же сообщения, отдельное «/cancel отправлен» не шлём
-                const onOffer = !!(okc && offerFresh() && _offerMsg.msgs.some(function (m) { return String(m.cid) === String(chatId) && m.mid === messageId; }));
-                if (!onOffer) sendToTelegram(okc
-                    ? '🗑 <b>/cancel отправлен (' + esc(displayName) + ')</b>\n⏳ <i>Жду ответ сервера: отозвано ли предложение…</i>'
-                    : '❌ <b>Не удалось отправить /cancel (' + esc(displayName) + ')</b>', true, null);
-                try {   // у сообщения, под которым нажали, убираем кнопку «Отменить» (остальные остаются)
-                    const old = (cq.message && cq.message.reply_markup && cq.message.reply_markup.inline_keyboard) || [];
-                    const kept = old.filter(function (r) { return !r.some(function (b) { return b && typeof b.callback_data === 'string' && b.callback_data.indexOf(PFX + 'cancel|') === 0; }); });
-                    if (kept.length !== old.length) editMessageReplyMarkup(chatId, messageId, { inline_keyboard: kept });
-                } catch (e) {}
-                break;
-            }
-            // ── Кнопка «Выдача лицензии» под сообщением игрока: клавиатура меняется на месте (сообщение не удаляется) ──
-            case 'open':
-                if (!ready()) { sendToTelegram(notReadyText(), false, null); break; }
-                editMessageReplyMarkup(chatId, messageId, licMenuMarkup(d.args[0]));
-                break;
-            case 'back':
-                editMessageReplyMarkup(chatId, messageId, playerMarkup(d.args[0], msgText(cq)));
-                break;
-            case 'pgive':
-                if (doGive(d.args[0], parseInt(d.args[1], 10))) editMessageReplyMarkup(chatId, messageId, playerMarkup(d.args[0], msgText(cq)));
-                break;
-            case 'pre':
-                if (reissueFor(d.args[0])) editMessageReplyMarkup(chatId, messageId, playerMarkup(d.args[0], msgText(cq)));
-                break;
-            case 'qgive':   // выдача в одно нажатие: клавиатура не меняется; повторное нажатие в течение 4 с игнорируем
-                if (once('qg|' + d.args[0] + '|' + d.args[1], 4000)) doGive(d.args[0], parseInt(d.args[1], 10));
-                break;
-            case 'close': deleteMessage(chatId, messageId); break;
+            return;
         }
+
+        // звонок: ответить / положить трубку
+        if (data.indexOf('phn_p_') === 0 || data.indexOf('phn_h_') === 0) {
+            const answer = data.indexOf('phn_p_') === 0;
+            const c = activeCall;
+            sendChatInput(answer ? '/p' : '/h');
+            if (!c) {   // бот потерял состояние (перезапуск) — команда всё равно ушла
+                editMessageText(chatId, messageId, (answer ? '✅ Отправлено /p' : '📵 Отправлено /h') + ' (' + esc(displayName) + ')', null);
+                return;
+            }
+            if (answer) {
+                // не убираем кнопки: сервер ответит «Вы ответили на звонок …» → startTalking()
+                if (c.state === 'ringing') editCard(c.rec, callHtml(c, '⏳ <i>Отправлено /p — жду соединения…</i>'), talkKeyboard(false));
+            } else {
+                c.hanging = true;
+                stripButtons(c.lastLine);
+                editCard(c.rec, callHtml(c, '📵 <i>Отправлено /h…</i>'), null);
+                if (c.timer) clearTimeout(c.timer);
+                // обычно раньше придёт «Звонок окончен» из чата; это — страховка
+                c.timer = setTimeout(function () { if (activeCall === c) endCall('📵 <b>Сброшено</b> — отправлено /h'); }, 4000);
+            }
+            return;
+        }
+
+        // «📞 Перезвонить» / «🔁 Повторить»: phn_cb_<номер>_<uid>
+        if (data.indexOf('phn_cb_') === 0) {
+            const number = data.slice('phn_cb_'.length).split('_')[0];
+            if (!/^\d{1,9}$/.test(number)) {
+                sendToTelegram('⚠️ <b>Не удалось перезвонить (' + esc(displayName) + ')</b>: некорректный номер', false, null);
+                return;
+            }
+            if (!once('phn_cb:' + number)) return;   // двойное нажатие
+            if (activeCall && activeCall.state === 'talking') {
+                sendToTelegram('⚠️ <b>Сначала завершите текущий разговор (' + esc(displayName) + ')</b>', false, null);
+                return;
+            }
+            redialPending = { number: number, at: Date.now() };
+            if (!sendDial(number)) {
+                redialPending = null;
+                sendToTelegram('❌ <b>Не удалось набрать (' + esc(displayName) + ')</b>: нет связи с игрой', false, null);
+                return;
+            }
+            sessionLog('📞 Перезвон на т.' + number);
+            // кнопка с карточки уходит (повторное нажатие не нужно); текст оставляем как есть
+            editMessageReplyMarkup(chatId, messageId, { inline_keyboard: baseRows() });
+            // карточка «Исходящий звонок» появится сама, когда сервер ответит строкой «Исходящий звонок | Номер: …»;
+            // если сервер промолчит (напр. служебный номер), подсказываем через 6 с
+            setTimeout(function () {
+                if (redialPending && redialPending.number === number) {
+                    redialPending = null;
+                    if (!activeCall) sendToTelegram('ℹ️ <i>Ответа от игры на набор т.' + esc(number) + ' нет (' + esc(displayName) + ')</i>', true, null);
+                }
+            }, 6000);
+            return;
+        }
+
+        // «✍️ Ответить» собеседнику: просим ввести текст (force_reply)
+        if (data.indexOf('phn_r_') === 0) {
+            _abortPollSafe();
+            sendToTelegram(
+                '✍️ <b>Ответ собеседнику (' + esc(displayName) + ')</b>\n' +
+                '<i>до ' + MAX_TEL_LEN + ' символов — уйдёт в телефонный разговор. Можно и просто ответить реплаем на любое сообщение звонка.</i>\n' +
+                '🔑 TEL_UID: ' + uniqueId, false, { force_reply: true });
+            return;
+        }
+
+        // ответ на SMS: просим ввести текст (force_reply)
+        if (data.indexOf('phn_sms_') === 0) {
+            const rest = data.slice('phn_sms_'.length);           // «номер_uid»
+            const phone = rest.split('_')[0];
+            _abortPollSafe();
+            sendToTelegram(
+                '✉️ <b>Введите SMS для т.' + esc(phone) + '</b> (' + esc(displayName) + '):\n' +
+                '<i>до 66 символов — уйдёт как /sms ' + esc(phone) + ' ваш_текст</i>\n' +
+                '🔑 PHN_UID: ' + uniqueId, false, { force_reply: true });
+            return;
+        }
+
+        // меню включения/выключения: ntf_<ключ>_<шаг>_<uid>
+        const m = data.match(/^ntf_(phone|offer)_(scope|action_local|action_global|on_local|on_global|off_local|off_global)_(.+)$/);
+        if (m) handleToggleMenu(m[1], m[2], m[3], chatId, messageId);
+    }
+    function _abortPollSafe() {
+        try { if (typeof _abortPollAndRestartFast === 'function') _abortPollAndRestartFast(); } catch (e) {}
     }
 
-    // ── Кнопка в «Функции» (строка перед «Вернуться назад») ─────
-    if (typeof showFunctionsMenu === 'function' && !showFunctionsMenu.__licPatched) {
+    function isMine(data) {
+        if (data.indexOf('offer_') === 0 || data.indexOf('phn_') === 0) return data.endsWith('_' + uniqueId);
+        const m = data.match(/^ntf_(?:phone|offer)_(?:scope|action_local|action_global|on_local|on_global|off_local|off_global)_(.+)$/);
+        return !!m && m[1] === uniqueId;
+    }
+    function isOurCallback(data) {
+        return typeof data === 'string' && /^(offer_(yes|no)_|phn_(p|h|r|sms|cb)_|ntf_(phone|offer)_)/.test(data);
+    }
+
+    // ── Меню «Функции» → тумблеры ───────────────────────────────
+    function handleToggleMenu(key, step, uid, chatId, messageId) {
+        const f = FLAGS[key];
+        if (step === 'scope') {
+            editMessageText(chatId, messageId, '<b>' + f.title + '</b>\n\nДля кого применить изменения?', {
+                inline_keyboard: [
+                    [createButton('👤 Для этого аккаунта', 'ntf_' + key + '_action_local_' + uid, 'primary'),
+                     createButton('👥 Для всех аккаунтов', 'ntf_' + key + '_action_global_' + uid, 'primary')],
+                    [createButton('⬅️ Вернуться назад', 'show_functions_' + uid)]
+                ]
+            });
+            return;
+        }
+        if (step === 'action_local' || step === 'action_global') {
+            const scope = step === 'action_global' ? 'global' : 'local';
+            const on = config[f.cfg];
+            editMessageText(chatId, messageId,
+                '<b>' + f.title + '</b>\nСейчас: ' + (on ? '🟢 ВКЛ' : '🔴 ВЫКЛ') +
+                '\nСкоуп: ' + (scope === 'global' ? '👥 все аккаунты' : '👤 ' + displayName), {
+                inline_keyboard: [
+                    [createButton('🔔 ВКЛ', 'ntf_' + key + '_on_' + scope + '_' + uid, 'success'),
+                     createButton('🔕 ВЫКЛ', 'ntf_' + key + '_off_' + scope + '_' + uid, 'danger')],
+                    [createButton('⬅️ Вернуться назад', 'ntf_' + key + '_scope_' + uid)]
+                ]
+            });
+            return;
+        }
+        const isOn = step.indexOf('on_') === 0;
+        const scope = step.slice(step.indexOf('_') + 1);
+        config[f.cfg] = isOn;
+        if (scope === 'global') {
+            handleGlobalBroadcastCommand(f.bcast, isOn ? 'on' : 'off');
+            broadcastGlobalCommand(f.bcast, isOn ? 'on' : 'off');
+        } else {
+            sendToTelegram((isOn ? '🔔' : '🔕') + ' <b>' + f.title + ' ' + (isOn ? 'ВКЛ' : 'ВЫКЛ') + ' для ' + displayName + '</b>', false, null);
+        }
+        sendWelcomeMessage(true);
+    }
+
+    // Кнопки в меню «Функции» (вставляем строки перед «Вернуться назад»)
+    if (typeof showFunctionsMenu === 'function' && !showFunctionsMenu.__phnPatched) {
         const origShow = showFunctionsMenu;
-        const patched = function () {
+        const patchedShow = function () {
             const origEdit = editMessageReplyMarkup, origEditText = editMessageText;
             const inject = function (markup) {
                 try {
-                    if (ready() && markup && Array.isArray(markup.inline_keyboard)) {
+                    if (markup && Array.isArray(markup.inline_keyboard)) {
+                        const uid = uniqueId;
                         const rows = markup.inline_keyboard;
-                        rows.splice(Math.max(0, rows.length - 1), 0,
-                            [btn('🪪 Лицензёр ' + (config.licAllMessages ? '🟢' : '🔴'), PFX + 'menu|' + uniqueId)]);
+                        const add = [
+                            [createButton(FLAGS.phone.title + ' ' + (config.phoneNotifications ? '🟢' : '🔴'), 'ntf_phone_scope_' + uid, config.phoneNotifications ? 'success' : 'danger')],
+                            [createButton(FLAGS.offer.title + ' ' + (config.offerNotifications ? '🟢' : '🔴'), 'ntf_offer_scope_' + uid, config.offerNotifications ? 'success' : 'danger')]
+                        ];
+                        rows.splice(Math.max(0, rows.length - 1), 0, ...add);
                     }
                 } catch (e) {}
             };
@@ -3575,74 +3588,69 @@ try { (function () {
             try { return origShow.apply(this, arguments); }
             finally { editMessageReplyMarkup = origEdit; editMessageText = origEditText; }
         };
-        patched.__licPatched = true;
-        showFunctionsMenu = patched;
+        patchedShow.__phnPatched = true;
+        showFunctionsMenu = patchedShow;
     }
 
-    // ── Кнопка лицензии переживает перерисовку клавиатуры ───────
-    // Code.js после «Пауза», «Авторизация», «Назад из движений» перерисовывает клавиатуру через getNotificationReplyMarkup() —
-    // для сообщений игроков дописываем обратно строку «Выдача лицензии».
-    const _playerMsgs = {};   // 'chatId:messageId' → { id: ID игрока, text: его сообщение }
-    const PLAYER_TG_RE = /^(?:💬|🏛\uFE0F?|🏥|📺|🪖|🚒|🚓|🕶\uFE0F?|⛓\uFE0F?|🛡\uFE0F?)\s*(?:(?:Правительство|МЗ|ТРК|МО|МЧС|МВД|ФСБ|ФСИН|Нацгвардия)\n)?([\s\S]*?)\n👤[^\n]*?(?:\[ID:\s*|\[)(\d+)\]/;   // 💬 — игрок (наш пересыл), 🏛️ — сотрудник фракции (пересыл Code.js)
-    if (typeof editMessageReplyMarkup === 'function' && !editMessageReplyMarkup.__licWrapped) {
-        const origEditMarkup = editMessageReplyMarkup;
-        const wrappedEdit = function (chatId, messageId, markup) {
-            try {
-                const ent = _playerMsgs[chatId + ':' + messageId];
-                if (ent && markup && Array.isArray(markup.inline_keyboard) && ready()) {
-                    const rows = markup.inline_keyboard;
-                    const has = function (prefix) {
-                        return rows.some(function (r) { return r.some(function (b) { return b && typeof b.callback_data === 'string' && b.callback_data.indexOf(prefix) === 0; }); });
-                    };
-                    if (has('admin_reply_') && !has(PFX + 'open|')) markup = { inline_keyboard: wrapRows(rows, ent.id, ent.text) };
-                }
-                const ar = _arMsgs[chatId + ':' + messageId];   // уведомление о SMS/звонке: «Ответ» не пропадает после «Пауза» / «Движения» и т.п.
-                if (ar && markup && Array.isArray(markup.inline_keyboard) && ready() && !markup.inline_keyboard.some(arIsRow)) {
-                    markup = { inline_keyboard: markup.inline_keyboard.concat([arOpenRow(ar.num, ar.kind)]) };
-                }
-            } catch (e) {}
-            return origEditMarkup.call(this, chatId, messageId, markup);
-        };
-        wrappedEdit.__licWrapped = true;
-        editMessageReplyMarkup = wrappedEdit;
-    }
+    // Глобальные команды broadcast (как toggle_sobes)
+    const origGlobal = handleGlobalBroadcastCommand;
+    handleGlobalBroadcastCommand = function (cmd, val, fromBroadcast) {
+        for (const key in FLAGS) {
+            if (cmd === FLAGS[key].bcast) {
+                const isOn = val === 'on';
+                config[FLAGS[key].cfg] = isOn;
+                showScreenNotification('Hassle', '[Global] ' + FLAGS[key].title.replace(/^\S+\s/, '') + ' ' + (isOn ? 'ВКЛ' : 'ВЫКЛ'));
+                sendToTelegram((isOn ? '🔔' : '🔕') + ' <b>' + FLAGS[key].title + ' ' + (isOn ? 'ВКЛ' : 'ВЫКЛ') + ' (' + displayName + ')</b>', true, null);
+                if (fromBroadcast) sendWelcomeMessage(true);
+                return;
+            }
+        }
+        return origGlobal(cmd, val, fromBroadcast);
+    };
 
-    // ── processUpdates: свои кнопки + ответ с ID игрока ─────────
+    // ── processUpdates: наши кнопки и ответ на SMS ──────────────
     const origProcess = processUpdates;
     processUpdates = function (updates) {
         const rest = [];
         for (const u of updates) {
             const cq = u.callback_query;
-            try {   // сообщение игрока (💬 … 👤 Ник [ID: n]) — запоминаем, чтобы кнопка лицензии не пропадала после «Пауза» / «Движения» и т.п.
-                if (cq && cq.message && typeof cq.message.text === 'string') {
-                    const pm = cq.message.text.match(PLAYER_TG_RE);
-                    if (pm) _playerMsgs[cq.message.chat.id + ':' + cq.message.message_id] = { id: pm[2], text: pm[1] };
-                } else if (cq && cq.message && (cq.message.voice || cq.message.audio || cq.message.document) && typeof cq.message.caption === 'string') {
-                    // голосовое игрока (от Voice.js / мода): подпись «🎙 Ник[ID] · …» — запоминаем, чтобы «Выдача лицензии» не пропадала после «Пауза» / «Движения»
-                    const vm = cq.message.caption.match(/🎙 [^\n]*\[(\d+)\] · /);
-                    if (vm) _playerMsgs[cq.message.chat.id + ':' + cq.message.message_id] = { id: vm[1], text: '' };
-                }
-            } catch (e) {}
-            if (cq && typeof cq.data === 'string' && cq.data.indexOf(PFX) === 0 && config.chatIds.includes(String(cq.message.chat.id))) {
+            if (cq && isOurCallback(cq.data) && config.chatIds.includes(String(cq.message.chat.id))) {
                 config.lastUpdateId = u.update_id;
                 setSharedLastUpdateId(config.lastUpdateId);
-                if (parse(cq.data).uid === uniqueId) {
-                    try { handleCallback(cq); } catch (e) { c3Dbg('[LIC] callback error: ' + e.message); }
+                if (isMine(cq.data)) {
+                    try { handleButton(cq); } catch (e) { debugLog('[PHONE/OFFER] callback error: ' + e.message); }
+                } else {
+                    answerCallbackQuery(cq.id);
                 }
                 continue;
             }
-            const m = u.message;
-            if (m && m.reply_to_message && m.text && config.chatIds.includes(String(m.chat.id))) {
-                const rt = m.reply_to_message.text || '';
-                if (rt.indexOf(PROMPT_MARK + uniqueId) !== -1) {
+            // реплай в разговор: на «✍️ Ответить» или на любое сообщение текущего звонка → собеседнику
+            const tm = u.message;
+            if (tm && tm.reply_to_message && tm.text && config.chatIds.includes(String(tm.chat.id))) {
+                const isPrompt = (tm.reply_to_message.text || '').indexOf('TEL_UID: ' + uniqueId) !== -1;
+                if (isPrompt || isCallMessage(activeCall, tm.chat.id, tm.reply_to_message.message_id)) {
                     config.lastUpdateId = u.update_id;
                     setSharedLastUpdateId(config.lastUpdateId);
-                    const idm = m.text.trim().match(/^\d{1,5}$/);
-                    const tm = rt.match(/\| тип (\d+)/);
-                    if (!idm || !tm) {
-                        sendToTelegram('❌ <b>Нужен числовой ID игрока (' + esc(displayName) + ')</b>', false, null);
-                    } else {
-                        try { doGive(idm[0], parseInt(tm[1], 10)); } catch (e) { c3Dbg('[LIC] give error: ' + e.message); }
+                    sendCallText(tm.text.trim());
+                    continue;
+                }
+            }
+            // ответ (reply) на запрос «Введите SMS…»
+            const mm = u.message;
+            if (mm && mm.reply_to_message && mm.text && config.chatIds.includes(String(mm.chat.id))) {
+                const rt = mm.reply_to_message.text || '';
+                if (rt.indexOf('PHN_UID: ' + uniqueId) !== -1) {
+                    config.lastUpdateId = u.update_id;
+                    setSharedLastUpdateId(config.lastUpdateId);
+                    const pm = rt.match(/т\.(\d+)/);
+                    const text = mm.text.trim().slice(0, 66);
+                    if (pm && text) {
+                        try {
+                            sendChatInput('/sms ' + pm[1] + ' ' + text);
+                            sendToTelegram('✅ <b>SMS отправлено (' + displayName + ')</b>\n📱 <code>' + esc(pm[1]) + '</code>\n💬 <code>' + esc(text) + '</code>', false, null);
+                        } catch (e) {
+                            sendToTelegram('❌ <b>Не удалось отправить SMS (' + displayName + '):</b>\n<code>' + esc(e.message) + '</code>', false, null);
+                        }
                     }
                     continue;
                 }
@@ -3652,401 +3660,617 @@ try { (function () {
         if (rest.length) origProcess(rest);
     };
 
-    // ── Все сообщения игроков → Telegram ────────────────────────
-    // Формат строки чата: «- текст {RRGGBB}({v:Ник})[ID]» (тот же, что разбирает проверка сообщений фракции),
-    // но цвет ника любой, а не только цвет своей фракции.
-    const PLAYER_MSG_RE = /^\s*-\s+(.+?)\s*(?:\{[0-9A-Fa-f]{6}\})?\s*\(\{v:([^}]+)\}\)\[(\d+)\]/;
-    const _recent = {};
-    function once(key, ms) {
-        const now = Date.now();
-        if (_recent[key] && now - _recent[key] < ms) return false;
-        _recent[key] = now;
-        return true;
+    debugLog('[PHONE/OFFER] Загружен. Звонки/SMS: ' + (config.phoneNotifications ? 'ВКЛ' : 'ВЫКЛ') +
+             ' | Предложения: ' + (config.offerNotifications ? 'ВКЛ' : 'ВЫКЛ'));
+})();
+// END PHONE & OFFERS MODULE //
+// ╔══════════════════════════════════════════════════════════╗
+// ║  MODULE: ITEMS TRADE (обмен предметами из Telegram)      ║
+// ║  Клиент: TradeItems.js (Vue-компонент window.interface    ║
+// ║  ('TradeItems')), сервер: ItemsTrade:* в new.pwn.        ║
+// ║  Как работает:                                           ║
+// ║  • Предложение «… предлагает Вам начать обмен            ║
+// ║    предметами» уже приходит кнопками «Принять/Отклонить» ║
+// ║    (модуль PHONE & OFFERS). После принятия сервер        ║
+// ║    открывает интерфейс TradeItems — модуль видит это и   ║
+// ║    присылает карточку обмена с кнопками.                 ║
+// ║  • Карточка сама обновляется (предметы, доплата,         ║
+// ║    готовность обеих сторон); о действиях партнёра        ║
+// ║    приходит отдельное уведомление.                       ║
+// ║  • Кнопки: ➕ Положить предмет (в т.ч. «Деньги» из       ║
+// ║    инвентаря) · ➖ Забрать предмет · 💰 Доплата (ответом  ║
+// ║    числом: 50000, 50к, 2кк) · 🧹 Убрать доплату ·        ║
+// ║    ✅ Готов / ❌ Снять готовность · 🤝 Совершить обмен   ║
+// ║    (с подтверждением) · 🚫 Прекратить обмен              ║
+// ║  События — те же, что шлёт сам интерфейс:                ║
+// ║    OnTradeItemsMove(из_конт, из_слот, в_конт, в_слот, N) ║
+// ║    OnTradeItemsSetReady(0|1, доплата)                    ║
+// ║    OnTradeItemsStart(доплата) · OnTradeItemsCancel()     ║
+// ║  Контейнеры: 0 — инвентарь, 1 — «Вы отдаёте» (12 слотов),║
+// ║              2 — «Вы получаете» (только чтение).         ║
+// ║  Вставляется в КОНЕЦ Code2.js (после PHONE & OFFERS).    ║
+// ╚══════════════════════════════════════════════════════════╝
+// START ITEMS TRADE MODULE //
+(function () {
+    'use strict';
+
+    if (config.tradeControl === undefined) config.tradeControl = true;
+
+    const C_INV = 0, C_MY = 1, C_THEM = 2;
+    const MY_SLOTS = 12;                 // TradeItems.js: slots:12 у «Вы отдаёте»
+    const INV_SLOTS = 20;                // slots:20 у «Инвентаря» (если мало — ищем дальше)
+    const PAGE_SIZE = 8;
+    const POLL_MS = 700;
+    const EDIT_MIN_MS = 1000;
+    const CLOSE_MISSES = 3;              // сколько тиков подряд окно должно отсутствовать, чтобы считать обмен завершённым
+
+    // ── утилиты ─────────────────────────────────────────────────
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function btn(text, data) { return { text: text, callback_data: data }; }
+    function cb(action) { return 'trd_' + action + '_' + uniqueId; }
+    function fmt(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+    function sessionLog(s) { try { if (typeof addSessionLog === 'function') addSessionLog(s); } catch (e) {} }
+    function log(s) { try { debugLog('[TRADE] ' + s); } catch (e) {} }
+    function short(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+    function sendRaw(html, keyboard, silent) {
+        const rec = { html: html, kb: keyboard || null, msgs: [] };
+        config.chatIds.forEach(function (chatId) {
+            const p = { chat_id: chatId, text: html, parse_mode: 'HTML', disable_notification: !!silent };
+            if (keyboard) p.reply_markup = JSON.stringify(keyboard);
+            tgApi('sendMessage', p, function (data) {
+                if (data && data.result) rec.msgs.push({ chatId: chatId, messageId: data.result.message_id });
+            });
+        });
+        return rec;
     }
-    function cleanMsg(s) {
-        return String(s).replace(/\{btn:[^}]*\}/g, '').replace(/\{v:([^}]*)\}/g, '$1').replace(/\{[0-9A-Fa-f]{6}\}/g, '').replace(/\s+/g, ' ').trim().replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/, '');   // метка времени чата «[16:17:02] » не мешает ^-шаблонам
+    function editRec(rec, html, keyboard) {
+        if (!rec) return;
+        rec.html = html; rec.kb = keyboard || null;
+        rec.msgs.forEach(function (m) { editMessageText(m.chatId, m.messageId, html, keyboard || null); });
     }
-    function lastGive() { try { return (api() && api().last && api().last()) || null; } catch (e) { return null; } }
-    function nickOf(id) {
+    function deleteRec(rec) {
+        if (!rec) return;
+        rec.msgs.forEach(function (m) { try { deleteMessage(m.chatId, m.messageId); } catch (e) {} });
+        rec.msgs = [];
+    }
+    function say(html, silent) { sendToTelegram(html, silent !== false, null); }
+
+    // отправка события серверу «сырым» способом — игровой sendClientEvent молча теряет события при открытом чате
+    function srv(name) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        const evt = (window.gm && window.gm.EVENT_EXECUTE_PUBLIC !== undefined) ? window.gm.EVENT_EXECUTE_PUBLIC : 0;
+        log('→ ' + name + '(' + args.join(', ') + ')');
         try {
-            const lg = lastGive();   // ник, запомненный при /givelic (ответ сервера на /id)
-            if (lg && lg.nickFresh && lg.rawNick && String(lg.targetId) === String(id)) return lg.rawNick;
-            return null;
+            if (typeof window.sendClientEventHandle === 'function') {
+                window.sendClientEventHandle.apply(window, [evt, name].concat(args));
+                return true;
+            }
+        } catch (e) { log('sendClientEventHandle: ' + e.message); }
+        try {
+            if (typeof window.sendClientEvent === 'function') {
+                window.sendClientEvent.apply(window, [evt, { ignoreChat: true }, name].concat(args));
+                return true;
+            }
+        } catch (e) { log('sendClientEvent: ' + e.message); }
+        return false;
+    }
+
+    // ── доступ к интерфейсу обмена ──────────────────────────────
+    // window.interface(name) вернёт компонент, только если окно открыто (иначе false) — вызываем лишь при открытом.
+    function getComp() {
+        try {
+            if (typeof window.getInterfaceStatus !== 'function' || !window.getInterfaceStatus('TradeItems')) return null;
+            const c = window.interface('TradeItems');
+            return (c && c.items && c.params) ? c : null;
         } catch (e) { return null; }
     }
-    function isTarget(id) { const l = lastGive(); return !!(l && String(l.targetId) === String(id)); }
-    // «Перевыдать» имеет смысл, только пока лицензию не купили (и не ответили «уже есть»): после этого — только «Выдать лицензию»
-    function canReissue(id) { const l = lastGive(); return !!(l && String(l.targetId) === String(id) && !l.done); }
-    function reissueBtn(id, label) {
-        const l = lastGive();
-        return btn(label || ('🔁 Перевыдать: ' + (l ? l.name : 'лицензию')), PFX + 're|' + id + '|' + uniqueId, 'primary');
-    }
+    function cnt(it) { return (it.count === undefined || it.count === null) ? 1 : Number(it.count) || 0; }
 
-    // Ответы сервера на нашу выдачу: пишем в Telegram (в течение EVENT_WINDOW после /givelic), независимо от переключателя.
-    const EVENT_WINDOW = 3 * 60 * 1000;
-    const EVENTS = [
-        // ── запрос на покупку: ушёл / не ушёл (offer.pwn: SendPlayerOffer → OFFER_TYPE_GIVE_LIC) ──
-        // Ловим просто «Вы предложили <ник> купить у Вас» — в Telegram уходит ПОЛНЫЙ текст строки сервера
-        // (на живом сервере: «Вы предложили Ник купить у Вас "Название лицензии" за 85.000 руб»).
-        // silent: предложение приходит БЕЗ звука; когда игрок купит («Вы выдали …»), это же сообщение правится на «Лицензия выдана» (см. _offerMsg / sold)
-        { re: /Вы предложили\s+\S+\s+купить у\s+[Вв]ас/i, icon: '📨', title: 'Предложение отправлено', ok: true, cancelBtn: true, silent: true },
-        { re: /Используйте\s+\/cancel\s+чтобы отозвать предыдущее предложение/i,    icon: '⚠️', title: 'Запрос НЕ отправлен — активно предыдущее предложение', cancelBtn: true, redoCancel: true,
-          hint: 'Сначала отклоните его командой /cancel (кнопка «Отменить»), затем выдайте заново.' },
-        // ── итог /cancel (кнопка «Отменить» или ручной /cancel) ──
-        { re: /^Вы отозвали\s+св[оё]е\s+(?:последнее\s+)?предложение/i,             icon: '🗑', title: 'Предложение отозвано', cancel: true, redo: true, end: true },
-        { re: /^У Вас нет активных предложений/i,                                    icon: 'ℹ️', title: 'Активных предложений нет — отменять нечего', cancel: true },
-        // ── отказы сервера ──
-        { re: /У человека есть неоплаченные штрафы/i,                    icon: '⚠️', title: 'Есть неоплаченные штрафы', redo: true },
-        { re: /У покупателя наложен запрет на покупку лицензии на оружие/i, icon: '🚫', title: 'Запрет на покупку лицензии на оружие', redo: true },
-        { re: /У покупателя недостаточно денег/i,                         icon: '💸', title: 'Недостаточно денег', redo: true },
-        { re: /У покупателя уже есть этот тип лицензии/i,                 icon: 'ℹ️', title: 'Такая лицензия уже есть', redo: false },
-        { re: /Игрок проходит мини-игру/i,                                icon: '🎮', title: 'Игрок проходит мини-игру — запрос не отправлен', redo: true },
-        { re: /покупает оружие, пожалуйста, подождите/i,                  icon: '🔫', title: 'Игрок покупает оружие — запрос не отправлен', redo: true },
-        { re: /Заключ[её]нному нельзя продать/i,                          icon: '⛓', title: 'Заключённому нельзя продать эту лицензию', redo: false },
-        { re: /^Стоимость данной лицензии составляет/i,                   icon: '💰', title: 'Цена не совпала со стоимостью лицензии', redo: false },
-        { re: /^Некорректный тип лицензии/i,                              icon: '❓', title: 'Некорректный тип лицензии', redo: false },
-        { re: /отказался от Вашего предложения/i,                         icon: '❌', title: 'Отказался от предложения', redo: true, end: true },
-        // offer.pwn: ClearPlayerOfferTimer — у покупателя 15 с на решение, потом продавцу приходит эта строка
-        { re: /^Игрок не принял решение по Вашему предложению/i,          icon: '⌛', title: 'Время вышло — игрок не принял предложение', redo: true, end: true },
-        { re: /^\*?\s*Игрок (?:находится )?слишком далеко/i,            icon: '📏', title: 'Игрок слишком далеко', redo: true },
-        { re: /^\*?\s*Такого игрока нет/i,                                icon: '❓', title: 'Такого игрока нет', redo: false },
-        { re: /^Вы выдали\s+(?:лицензию\s+)?[«"“`'].+?[»"”`']\s+игроку\s/i,                                            icon: '✅', title: 'Лицензия выдана', redo: false, silent: false, sold: true }
-    ];
-    // Сообщение «📨 Вы предложили …», отправленное тихо: при покупке («Вы выдали …») правим его на «✅ Лицензия выдана», а не шлём второе.
-    // { at, msgs: [{cid, mid}], targetId, text } — msgs заполняется, когда Telegram вернул id сообщения.
-    // Правится при любом исходе: куплено («Вы выдали»), отказ, время вышло («Игрок не принял решение»), отзыв (/cancel).
-    let _offerMsg = null;
-    const OFFER_EDIT_TTL = 3 * 60 * 1000;   // сколько помним тихое предложение (на решение у покупателя 15 с — offer.pwn: GetOfferDecinisionTime)
-    function offerFresh() { return !!(_offerMsg && Date.now() - _offerMsg.at <= OFFER_EDIT_TTL); }
-    // Превращаем сообщение-предложение в итоговое («Лицензия выдана» / «Отказался» / «Время вышло» / «Отозвано»); id сообщения может ещё не прийти — ждём до ~6 с, потом шлём новым сообщением
-    // Правка сообщения с предложением. Раньше при сбое правки (сеть / 429 / сообщение удалено) Code.js молча писал в лог и итог терялся —
-    // теперь при любой ошибке (кроме «message is not modified») итог уходит НОВЫМ сообщением в тот же чат.
-    function editOrResend(m, body, markup) {
-        if (typeof tgApi !== 'function') { editMessageText(m.cid, m.mid, body, markup); return; }
-        const kb = markup ? JSON.stringify(markup) : undefined;
-        tgApi('editMessageText', { chat_id: m.cid, message_id: m.mid, text: body, parse_mode: 'HTML', reply_markup: kb },
-            function () { c3Dbg('[LIC] итог предложения: сообщение ' + m.mid + ' исправлено'); },
-            function (status, resp) {
-                let d = ''; try { d = JSON.parse(resp).description || ''; } catch (e) {}
-                if (/not modified/i.test(d)) return;
-                c3Dbg('[LIC] итог предложения: правка не удалась (' + status + ' ' + d + ') → шлю новым сообщением');
-                try { tgApi('sendMessage', { chat_id: m.cid, text: body, parse_mode: 'HTML', disable_notification: false, reply_markup: kb }); } catch (e2) { sendToTelegram(body, false, markup); }
-            });
-    }
-    // Сервер сообщает ПРОДАВЦУ только о покупке, отказе, истечении 15 с и отзыве. Если покупатель нажал Y, но покупка не прошла
-    // (нет денег / далеко / лицензия уже есть / слишком быстро), offer.pwn очищает предложение и пишет об этом только покупателю —
-    // сообщение «📨 Вы предложили…» навсегда оставалось «живым» с кнопкой «Отменить». Через OFFER_STALE_MS без итога закрываем его.
-    const OFFER_STALE_MS = 22000;   // 15 с у покупателя (ClearPlayerOfferTimer) + запас
-    function staleOffer(rec) {
+    const FISH = ['Красноперка', 'Щука', 'Сом', 'Карась', 'Тунец', 'Лосось', 'Карп', 'Мальма', 'Осетр', 'Угорь'];
+    const BAIT = ['Кусочки хлеба', 'Лягушка', 'Кузнечик', 'Червь', 'Мотыль', 'Опарыш'];
+    const LINE = ['Леска 0.15мм', 'Леска 0.3мм', 'Леска 0.85мм'];
+
+    // то же, что getItemName() в PressButton.js
+    function itemName(comp, it) {
+        const T = comp.itemTypes || {}, info = comp.itemInfo || [];
+        const id = Number(it.id), inf = info[id] || {};
+        const ex = (it.extraName === undefined || it.extraName === null) ? '' : it.extraName;
+        const eid = Number(it.extraID);
         try {
-            if (_offerMsg !== rec) return;   // итог уже пришёл — сообщение исправлено
-            _offerMsg = null;
-            const l = lastGive();
-            const same = !!(l && rec.targetId !== null && rec.targetId !== undefined && String(l.targetId) === String(rec.targetId));
-            const rows = [];
-            if (same && !l.done) rows.push([reissueBtn(l.targetId)]);
-            if (same) rows.push([btn('🪪 Выдать лицензию (ID ' + l.targetId + ')', PFX + 'to|' + l.targetId + '|' + uniqueId)]);
-            const body = '⌛ <b>Предложение уже не активно</b>\n📨 ' + esc(rec.text) + '\n' +
-                '<i>Итога от сервера нет: продавцу он приходит только при покупке, отказе, истечении времени или отзыве. Скорее всего, игрок нажал Y, но покупка не прошла (нет денег, далеко или такая лицензия уже есть).</i>\n(' + esc(displayName) + ')';
-            c3Dbg('[LIC] предложение без итога ' + OFFER_STALE_MS + ' мс → закрываю сообщение');
-            applyOfferEdit(rec, body, rows.length ? { inline_keyboard: rows } : null, 0);
-        } catch (e) { c3Dbg('[LIC] staleOffer error: ' + e.message); }
-    }
-    // После покупки убираем «🔁 Перевыдать» под уже отправленными сообщениями этого игрока (раньше она оставалась до ближайшей перерисовки)
-    function refreshPlayerKeyboards(id) {
-        try {
-            if (!ready()) return;
-            const ctl = window.__hassleCtl || {};
-            const keys = Object.keys(_playerMsgs).filter(function (k) { return String(_playerMsgs[k].id) === String(id); }).slice(-4);
-            keys.forEach(function (k, i) {
-                if ((ctl.dirty && ctl.dirty[k]) || (ctl.onMenuText && ctl.onMenuText[k])) return;   // на сообщении сейчас меню «Управление»: при «Назад» клавиатура соберётся заново — уже без «Перевыдать»
-                const ent = _playerMsgs[k], p = k.split(':');
-                const cid = /^-?\d+$/.test(p[0]) ? Number(p[0]) : p[0];
-                setTimeout(function () { try { editMessageReplyMarkup(cid, parseInt(p[1], 10), playerMarkup(ent.id, ent.text)); } catch (e) {} }, 350 * i);   // небольшой разнос — не упираемся в лимит Telegram
-            });
-        } catch (e) { c3Dbg('[LIC] refreshPlayerKeyboards error: ' + e.message); }
-    }
-    window.__code3TgDone = function (l) { try { refreshPlayerKeyboards(l.targetId); } catch (e) {} };
-    function applyOfferEdit(rec, body, markup, tries) {
-        if (rec.msgs.length) {
-            rec.msgs.forEach(function (m) { editOrResend(m, body, markup); });
-            return;
-        }
-        if (tries < 8) { setTimeout(function () { applyOfferEdit(rec, body, markup, tries + 1); }, 700); return; }
-        sendToTelegram(body, false, markup);
-    }
-    function handleEvent(text) {
-        if (!ready()) return false;
-        const ev = EVENTS.find(function (e) { return e.re.test(text); });
-        if (!ev) return false;
-        if (/^\s*-\s/.test(text) || PLAYER_MSG_RE.test(text)) return false;       // строки чата игроков — не события
-        const l = lastGive(), now = Date.now();
-        const inWin = !!(l && l.at && now - l.at <= EVENT_WINDOW);                // ответ на недавнюю выдачу
-        let cw = false;                                                           // ответ на наш /cancel (его окно — 15 с, даже если выдача была давно)
-        if (ev.cancel) { try { const ca = api().cancelAt && api().cancelAt(); cw = !!(ca && now - ca < 15000); } catch (e) {} }
-        const offerEdit = !!((ev.sold || ev.end) && offerFresh());   // исход тихого предложения — правим его сообщение
-        if (!inWin && !cw && !ev.ok && !offerEdit) return false;                              // «Вы предложили…» шлём всегда: эту строку сервер пишет только нам, когда запрос реально ушёл
-        if (ev.redoCancel) {   // «Используйте /cancel…» сразу после перевыдачи без /cancel — Code3 сам отзовёт и повторит, сообщение не нужно
-            let rec = false;
-            try { rec = !!(api().reissueRecovering && api().reissueRecovering()); } catch (e) {}
-            if (rec) return true;
-        }
-        if (ev.cancel) {   // ответ сервера на служебный /cancel перевыдачи («Активных предложений нет» / «Вы отозвали…») — в Telegram не пишем
-            let ri = false;
-            try { const ra = api().reissueCancelAt && api().reissueCancelAt(); ri = !!(ra && now - ra < 10000); } catch (e) {}
-            if (ri && !(ev.end && offerFresh())) return true;   // (если висело тихое предложение — оно правится на «отозвано», это не лишнее сообщение)
-        }
-        if (!ev.cancel) _evAt = now;                                              // сервер ответил на выдачу — сторож (watchGive) молчит
-        if (!once('ev|' + ev.title + '|' + text, 3000)) { c3Dbg('[LIC] дубль строки сервера пропущен: «' + ev.title + '»'); return true; }   // ключ — название + текст: две разные покупки подряд не склеиваются
-        const showL = !!(l && inWin);
-        const send = function () {
-            const nick = showL ? nickOf(l.targetId) : null;
-            const rows = [];
-            if (ev.cancelBtn) rows.push([cancelBtn()]);
-            if (showL && ev.redoCancel) rows.push([reissueBtn(l.targetId, '🔁 Отменить и перевыдать: ' + l.name)]);   // перевыдача = /cancel + повтор /givelic
-            if (showL && ev.redo) rows.push([reissueBtn(l.targetId)]);
-            if (showL) rows.push([btn('🪪 Выдать лицензию (ID ' + l.targetId + ')', PFX + 'to|' + l.targetId + '|' + uniqueId)]);
-            if (ev.ok) {
-                // «Предложение отправлено»: только полный текст сервера (лицензия и цена в нём уже есть). Тихо; id сообщения запоминаем для правки при покупке
-                const rec = { at: Date.now(), msgs: [], targetId: showL ? l.targetId : null, text: text };
-                if (_offerMsg && _offerMsg !== rec) { try { if (_offerMsg.timer) clearTimeout(_offerMsg.timer); staleOffer(_offerMsg); } catch (eS) {} }   // новое предложение — прошлое уже закончилось
-                _offerMsg = rec;
-                rec.timer = setTimeout(function () { staleOffer(rec); }, OFFER_STALE_MS);
-                sendToTelegram(ev.icon + ' <b>' + esc(text) + '</b>\n(' + esc(displayName) + ')', !!ev.silent, rows.length ? { inline_keyboard: rows } : null,
-                    function (cid, mid) { rec.msgs.push({ cid: cid, mid: mid }); });
-                return;
+            if (id === T.ITEM_TYPE_SKIN) return 'Одежда (ID: ' + it.extraID + ')';
+            const typeKey = Object.keys(T).find(function (k) { return T[k] === id; }) || '';
+            if (/^ITEM_TYPE_CASES_/.test(typeKey) || id === T.ITEM_TYPE_NY_2026 || id === T.ITEM_TYPE_CIRCUS) return 'Кейс ' + inf.name;
+            if (id === T.ITEM_TYPE_FERTILIZER) return ex + ' удобрение';
+            if (id === T.ITEM_TYPE_SEEDS) return 'Семена ' + ex;
+            if (id === T.ITEM_TYPE_HARVEST) return String(ex);
+            if (id === T.ITEM_TYPE_WATER_CANISTER) return 'Канистра воды (' + ex + 'л)';
+            if (id === T.ITEM_TYPE_DRINKS) return "Напиток '" + ex + "'";
+            if (id === T.ITEM_TYPE_MEDICAMENT) return "Лекарство '" + ex + "'";
+            if (id === T.ITEM_TYPE_CERTIFICATES) return "Сертификат '" + ex + "'";
+            if (id === T.ITEM_TYPE_STOLEN_DEVICE) return 'Украденная техника: ' + ex;
+            if (id === T.ITEM_TYPE_FISH && FISH[eid] !== undefined) return FISH[eid];
+            if (id === T.ITEM_TYPE_FISHING_BAIT && BAIT[eid] !== undefined) return BAIT[eid];
+            if (id === T.ITEM_TYPE_FISHING_LINE && LINE[eid] !== undefined) return LINE[eid];
+            if (typeof inf.name === 'function') return String(inf.name(ex));
+            if (typeof inf.name === 'string') {
+                const parts = inf.name.split('{name}');
+                return parts.length > 1 ? parts.join(String(ex)) : inf.name;
             }
-            const edRec = ((ev.sold || ev.end) && offerFresh()) ? _offerMsg : null;   // сообщение с тихим предложением, если оно ещё «живое»
-            const body = ev.icon + ' <b>' + ev.title + '</b>\n' +
-                (showL ? '🪪 ' + esc(l.name) + ' → ' + esc(nick || 'игрок') + '[' + esc(l.targetId) + ']\n' : '') +
-                (ev.end && edRec && edRec.text ? '📨 ' + esc(edRec.text) + '\n' : '') +   // что именно предлагали (лицензия и цена)
-                (ev.hint ? '👉 ' + esc(ev.hint) + '\n' : '') +
-                '<i>' + esc(text) + '</i>\n(' + esc(displayName) + ')';
-            const markup = rows.length ? { inline_keyboard: rows } : null;
-            if (edRec) {   // исход предложения — правим тихое сообщение с предложением, второе не шлём (кнопка «Отменить» пропадает)
-                _offerMsg = null;
-                if (edRec.timer) clearTimeout(edRec.timer);
-                c3Dbg('[LIC] «' + ev.title + '» → правлю сообщение с предложением (id в Telegram: ' + (edRec.msgs.length ? edRec.msgs.map(function (m) { return m.mid; }).join(',') : 'ещё не пришёл') + ')');
-                applyOfferEdit(edRec, body, markup, 0);
-                return;
-            }
-            if (ev.sold) c3Dbg('[LIC] «' + ev.title + '»: живого сообщения с предложением нет → шлю новым сообщением');
-            sendToTelegram(body, !!ev.silent, markup);
-        };
-        if (showL) { try { const a = api(); if (a && typeof a.whenNick === 'function') a.whenNick(l.targetId, send); else send(); } catch (e) { send(); } }   // ждём, пока ник цели определится (ответ сервера на /id)
-        else send();
-        return true;
+        } catch (e) {}
+        return 'Предмет #' + id;
+    }
+    function isCombinable(comp, it) {
+        const inf = (comp.itemInfo || [])[Number(it.id)] || {};
+        return !!inf.combination;
+    }
+    function itemLine(comp, it) {
+        const n = cnt(it);
+        let s = '<b>' + esc(itemName(comp, it)) + '</b>';
+        if (Number(it.id) === 0) s += ' — ' + fmt(n) + ' руб';
+        else if (n > 1) s += ' ×' + fmt(n);
+        if (it.wear) s += ' 🔧' + it.wear + '%';
+        if (it.tradeBanTime) s += ' 🔒';
+        return s;
     }
 
-    // «Просьба о чае» включена → когда игрок переводит нам деньги (/pay), пишем в Telegram.
-    // Сервер шлёт строку «<Ник> передал Вам деньги <сумма> руб» цветом 3399FF (/pay в new.pwn).
-    const TIP_RE = /^\s*(.+?)\s+передал(?:а)?\s+Вам\s+деньги\s+(\d+)\s*руб/i;
-    function teaOn() {
-        try { const a = api(); return !!(a && a.state && a.state().tea); } catch (e) { return false; }
-    }
-    // ── Чай за PayDay: копим всё, что игроки нам дали, и пишем итог в сообщение «+ PayDay |» ──
-    // Источники: /pay (строка сервера) и обмен (доплата в окне TradeItems: сервер-часть обмена в моде не вынесена в чат,
-    // поэтому после закрытия окна смотрим, вырос ли наличный баланс). Считаем всегда, «Просьба о чае» влияет только на Telegram-уведомления.
-    // Журнал лежит на window — переживает /reload; записи старше TEA_KEEP_MS отбрасываются (если PayDay-сообщение не пришло).
-    const TEA_KEEP_MS = 2 * 3600 * 1000;
-    const _tea = window.__code3Tea = window.__code3Tea || { log: [] };
-    if (!Array.isArray(_tea.log)) _tea.log = [];
-    function teaPrune() { const lim = Date.now() - TEA_KEEP_MS; _tea.log = _tea.log.filter(function (r) { return r && r.t >= lim; }); }
-    function teaAdd(sum, src, nick) { teaPrune(); _tea.log.push({ t: Date.now(), sum: sum, src: src, nick: nick || '' }); }
-    function teaTotals() {
-        teaPrune();
-        const o = { total: 0, pay: 0, trade: 0, n: 0 };
-        _tea.log.forEach(function (r) { o.total += r.sum; o.n++; if (r.src === 'trade') o.trade += r.sum; else o.pay += r.sum; });
-        return o;
-    }
-    // Строка для «+ PayDay |» / «- PayDay |»; журнал после неё обнуляется — следующий час считается с нуля
-    function teaPaydayLine() {
-        const o = teaTotals();
-        _tea.log = [];
-        if (!o.n) return '';
-        const parts = [];
-        if (o.pay) parts.push('/pay: ' + money(o.pay));
-        if (o.trade) parts.push('обмен: ' + money(o.trade));
-        c3Dbg('[TEA] в PayDay: ' + o.total + ' руб (' + parts.join(', ') + '), переводов: ' + o.n);
-        return '\n\n☕ <b>Чай за PayDay: ' + money(o.total) + '</b>' + (parts.length > 1 || o.n > 1 ? '\n' + parts.join(' · ') + ' · переводов: ' + o.n : '');
-    }
-    window.__code3TeaTotals = function () { return teaTotals(); };   // для консоли: window.__code3TeaTotals()
-
-    // ── Время в PayDay-чеке, как в игре ──
-    // Сервер перед чеком шлёт всем строку «Текущее время: 23:00» (SendClientMessageToAll, OnPayDay в new.pwn). Запоминаем её дословно
-    // и вставляем в «+ PayDay |» / «- PayDay |» перед «БАНКОВСКИЙ ЧЕК» — чек в Telegram получается один в один как в чате игры.
-    let _payTime = null;   // { t: 'ЧЧ:ММ' как написал сервер, at: когда пришло }
-    function notePayTime(cm) {
-        if (cm.indexOf('Текущее время:') === -1 || cm.indexOf('Время в игре') !== -1) return;
-        const m = cm.match(/Текущее время:\s*(\d{1,2}:\d{2}(?::\d{2})?)/);
-        if (m) { _payTime = { t: m[1], at: Date.now() }; c3Dbg('[PAYDAY] время сервера: ' + m[1]); }
-    }
-    function payTimeLine() {
-        if (!_payTime || Date.now() - _payTime.at > 180000) return '';   // протухло (не PayDay) — не вставляем
-        return 'Текущее время: ' + _payTime.t + '\n';
-    }
-
-    function handleTip(text, colorArg) {
-        if (/^\s*-\s/.test(text) || PLAYER_MSG_RE.test(text)) return false;   // строки чата игроков — не переводы
-        if (!colorOk(colorArg, '3399FF')) return false;                           // системная строка, а не текст игрока
-        const tm = text.match(TIP_RE);
-        if (!tm) return false;
-        const nick = tm[1].trim(), sum = parseInt(tm[2], 10);
-        if (!sum || !once('tip|' + nick + '|' + sum, 3000)) return true;
-        teaAdd(sum, 'pay', nick);
-        if (teaOn()) sendToTelegram('☕ <b>Вам перевели деньги: ' + money(sum) + '</b>\n👤 ' + esc(nick) + '\n(' + esc(displayName) + ')', true, null);
-        return true;
-    }
-
-    // ── Чай через обмен (окно TradeItems, поле «Введите сумму» — доплата) ──
-    // Открылось окно → запоминаем наличные; закрылось → через 2.5 с сравниваем. Рост = нам доплатили. Убыль (платили мы) и 0 (отмена / обмен без доплаты) не считаем.
-    function tradeOpen() { try { return !!window.getInterfaceStatus('TradeItems'); } catch (e) { return false; } }
-    function tradeCash() {
-        try { const s = window.App && window.App.$store; const v = s && s.getters['player/money']; return (typeof v === 'number' && isFinite(v)) ? v : null; } catch (e) { return null; }
-    }
-    function tradeSettle(base) {
-        if (base === null) return;
-        const now = tradeCash();
-        if (now === null) return;
-        const delta = now - base;
-        if (delta <= 0) { c3Dbg('[TEA] обмен закрыт: наличные ' + base + ' → ' + now + ' — доплаты нам не было'); return; }
-        teaAdd(delta, 'trade', '');
-        c3Dbg('[TEA] обмен: +' + delta + ' руб (наличные ' + base + ' → ' + now + ')');
-        if (teaOn()) sendToTelegram('☕ <b>Чай в обмене: +' + money(delta) + '</b>\n(' + esc(displayName) + ')', true, null);
-    }
-    (function startTradeWatch() {
-        const prev = window.__code3TeaTrade;
-        if (prev && prev.timer) { try { clearInterval(prev.timer); } catch (e) {} }   // после /reload — один опрос, не два
-        const tw = window.__code3TeaTrade = { timer: null, open: false, base: null };
-        tw.timer = setInterval(function () {
-            if (!ready()) return;
-            const op = tradeOpen();
-            if (op && !tw.open) { tw.open = true; tw.base = tradeCash(); c3Dbg('[TEA] окно обмена открыто, наличные: ' + tw.base); }
-            else if (!op && tw.open) {
-                tw.open = false;
-                const base = tw.base; tw.base = null;
-                setTimeout(function () { try { tradeSettle(base); } catch (e) { c3Dbg('[TEA] settle error: ' + e.message); } }, 2500);
-            }
-        }, 400);
-    })();
-
-    // Запасной вход для главного перехвата чата (Hud.chat.add + постоянная перепроверка хука): OnChatAddMessage здесь ставился один раз,
-    // а Code.js его перезаписывает при переинициализации чата. Дубль отсекает once() в handleEvent.
-    window.__code3TgEvent = function (raw) {
-        try { if (!ready()) return false; const m = String(raw); if (PLAYER_MSG_RE.test(m)) return false; return handleEvent(cleanMsg(m)); } catch (e) { c3Dbg('[LIC] event(alt) error: ' + e.message); return false; }
-    };
-    function onChat(raw, colorArg) {
-        if (!ready()) return;   // форма не правительственная или звание не Лицензёр — в Telegram ничего не пересылаем
-        const msg = String(raw);
-        const m = msg.match(PLAYER_MSG_RE);
-        if (!m) {
-            try { const cm = cleanMsg(msg); notePayTime(cm); if (!handleIncoming(cm) && !handleCallTalk(cm, colorArg) && !handleEvent(cm)) handleTip(cm, colorArg); } catch (e) { c3Dbg('[LIC] event error: ' + e.message); }
-            return;
-        }
-        if (!config.licAllMessages) return;
-        const radius = getChatRadius(colorArg);
-        if (radius === CHAT_RADIUS.RADIO) return;                       // рацию обрабатывает свой модуль
-        if (config.licNearOnly && radius !== CHAT_RADIUS.CLOSE) return; // только сообщения «рядом» (средний/дальний радиус не пересылаем)
-        const text = m[1].replace(/\{[0-9A-Fa-f]{6}\}/g, '').trim(), nick = m[2], id = m[3];
-        if (!text) return;
-        const gs = _govSent[id];   // это сообщение сотрудника фракции уже ушло из Code.js (там же и кнопка лицензии) — второй раз не шлём
-        if (gs && Date.now() - gs.at < 3000 && gs.t === govNorm(text)) return;
-        if (config.licFilter && (radius !== CHAT_RADIUS.CLOSE || !isLicText(text))) return;   // «только про лицензии»: рядом (/givelic до 6 м) + ключевые слова
-        if (config.accountInfo.nickname && nick === config.accountInfo.nickname) return;   // свои не пересылаем
-        if (!once(nick + '|' + text, 2000)) return;                     // дубль строки чата
-        const where = radius === CHAT_RADIUS.CLOSE ? '🔈 рядом' : radius === CHAT_RADIUS.MEDIUM ? '🔉 средний' : radius === CHAT_RADIUS.FAR ? '🔊 далеко' : '💬';
-        const markup = playerMarkup(id, text);                              // как у сотрудников фракции + внизу «Выдача лицензии» (там же перевыдача)
-        nearMsgSuffix(id, radius, function (distTxt) {   // расстояние до автора: Near.js (наш клиент) + сверка с цветом строки; не определилось — не пишем
-            sendToTelegram('💬 <b>' + esc(text) + '</b>\n👤 ' + esc(nick) + '[' + esc(id) + ']' + (isTarget(id) ? ' 🪪' : '') + ' · ' + where + distTxt + '\n(' + esc(displayName) + ')', false, markup,
-                function (cid, mid) { _playerMsgs[cid + ':' + mid] = { id: id, text: text }; });   // запоминаем сообщение: кнопки переживут «Пауза» / «Движения»
+    // ── снимок состояния обмена ─────────────────────────────────
+    function listContainer(comp, c) {
+        const o = (comp.items && comp.items[c]) || {};
+        return Object.keys(o).map(Number).sort(function (a, b) { return a - b; }).map(function (s) {
+            const it = o[s];
+            return { slot: s, id: Number(it.id), name: itemName(comp, it), count: cnt(it), line: itemLine(comp, it) };
         });
+    }
+    function snapshot(comp) {
+        const P = comp.params || {}, cur = P.currentPlayer || {}, tg = P.targetPlayer || {};
+        return {
+            who: String(comp.playerName || '').replace(/_/g, ' '),
+            mine: listContainer(comp, C_MY),
+            theirs: listContainer(comp, C_THEM),
+            myCost: Number(cur.cost) || 0, myReady: !!cur.isReady,
+            tCost: Number(tg.cost) || 0, tReady: !!tg.isReady,
+            limit: Number(comp.amountLimit) || 0
+        };
+    }
+
+    // ── карточка обмена ─────────────────────────────────────────
+    let session = null;   // { rec, aux, pending, snap, key, lastEdit, lastLine, lastLineAt, confirmGo, misses, startedByMe }
+
+    function cardHtml(snap, note) {
+        const L = [];
+        L.push('🔄 <b>Обмен предметами (' + esc(displayName) + ')</b>');
+        L.push('👤 Партнёр: <b>' + esc(snap.who || '—') + '</b>');
+        L.push('');
+        L.push('📤 <b>Вы отдаёте</b>');
+        if (snap.mine.length) snap.mine.forEach(function (x, i) { L.push((i + 1) + '. ' + x.line); });
+        else L.push('<i>пока пусто</i>');
+        L.push('💰 Ваша доплата: ' + (snap.myCost ? '<b>' + fmt(snap.myCost) + ' руб</b>' : '<i>нет</i>'));
+        L.push(snap.myReady ? '✅ Вы готовы' : '⏳ Вы не готовы');
+        L.push('');
+        L.push('📥 <b>Вы получаете</b>');
+        if (snap.theirs.length) snap.theirs.forEach(function (x, i) { L.push((i + 1) + '. ' + x.line); });
+        else L.push('<i>пока пусто</i>');
+        L.push('💰 Доплата партнёра: ' + (snap.tCost ? '<b>' + fmt(snap.tCost) + ' руб</b>' : '<i>нет</i>'));
+        L.push(snap.tReady ? '✅ Партнёр готов' : '⏳ Партнёр не готов');
+        if (snap.myReady && snap.tReady) {
+            L.push('');
+            L.push('🟢 <b>Оба готовы — можно совершить обмен</b>');
+        }
+        if (session && session.confirmGo && snap.myReady && snap.tReady) {
+            L.push('');
+            L.push('⚠️ <b>Подтвердите обмен</b> — после этого предметы и деньги перейдут сразу.');
+        }
+        if (session && session.lastLine && Date.now() - session.lastLineAt < 60000) {
+            L.push('');
+            L.push('💬 Сервер: <i>' + esc(session.lastLine) + '</i>');
+        }
+        if (note) { L.push(''); L.push(note); }
+        return L.join('\n');
+    }
+    function cardKeyboard(snap) {
+        const both = snap.myReady && snap.tReady;
+        const rows = [];
+        rows.push([btn('➕ Положить предмет', cb('put')), btn('➖ Забрать предмет', cb('take'))]);
+        rows.push([btn('💰 Доплата', cb('cost')), btn('🧹 Убрать доплату', cb('nocost'))]);
+        rows.push([snap.myReady ? btn('❌ Снять готовность', cb('rdy')) : btn('✅ Готов', cb('rdy'))]);
+        if (both) {
+            if (session && session.confirmGo) rows.push([btn('✅ Да, обменяться', cb('go2')), btn('↩️ Нет', cb('goback'))]);
+            else rows.push([btn('🤝 Совершить обмен', cb('go'))]);
+        }
+        rows.push([btn('🚫 Прекратить обмен', cb('stop')), btn('🔄 Обновить', cb('ref'))]);
+        return { inline_keyboard: rows };
+    }
+
+    function refreshCard(force) {
+        if (!session) return;
+        const comp = getComp();
+        if (!comp) return;
+        const snap = snapshot(comp);
+        if (!(snap.myReady && snap.tReady)) session.confirmGo = false;
+        const html = cardHtml(snap), kb = cardKeyboard(snap);
+        const key = html + JSON.stringify(kb);
+        if (key === session.key) return;
+        if (!force && Date.now() - session.lastEdit < EDIT_MIN_MS) return;   // следующий тик повторит
+        session.key = key; session.lastEdit = Date.now();
+        editRec(session.rec, html, kb);
+    }
+    function refreshSoon() { setTimeout(function () { if (!__c2Stale()) refreshCard(true); }, 450); }
+
+    // уведомление о том, что сделал партнёр
+    function diffNotes(prev, snap) {
+        const out = [];
+        function toMap(a) { const m = {}; a.forEach(function (x) { m[x.slot] = x; }); return m; }
+        const pm = toMap(prev.theirs), nm = toMap(snap.theirs);
+        Object.keys(nm).forEach(function (s) {
+            const n = nm[s], p = pm[s];
+            if (!p || p.id !== n.id) out.push('📥 Партнёр положил: ' + n.line);
+            else if (p.count !== n.count) out.push('📥 Партнёр изменил количество: ' + n.line);
+        });
+        Object.keys(pm).forEach(function (s) {
+            if (!nm[s] || nm[s].id !== pm[s].id) out.push('↩️ Партнёр убрал: <b>' + esc(pm[s].name) + '</b>');
+        });
+        if (snap.tCost !== prev.tCost) out.push(snap.tCost ? '💰 Партнёр указал доплату: <b>' + fmt(snap.tCost) + ' руб</b>' : '💰 Партнёр убрал доплату');
+        if (snap.tReady !== prev.tReady) out.push(snap.tReady ? '✅ Партнёр готов к обмену' : '⏳ Партнёр снял готовность');
+        if (snap.myReady && snap.tReady && !(prev.myReady && prev.tReady)) out.push('🟢 Оба готовы — можно совершить обмен');
+        return out.slice(0, 8);
+    }
+
+    // ── жизненный цикл ──────────────────────────────────────────
+    function openSession(comp) {
+        const snap = snapshot(comp);
+        session = { rec: null, aux: null, pending: null, snap: snap, key: '', lastEdit: Date.now(), lastLine: '', lastLineAt: 0, confirmGo: false, misses: 0, startedByMe: false };
+        const html = cardHtml(snap), kb = cardKeyboard(snap);
+        session.key = html + JSON.stringify(kb);
+        session.rec = sendRaw(html, kb, false);
+        sessionLog('🔄 Обмен предметами с ' + snap.who);
+        log('обмен открыт: ' + snap.who);
+    }
+    function closeSession() {
+        const s = session;
+        if (!s) return;
+        session = null;
+        deleteRec(s.aux);
+        const recent = s.lastLine && Date.now() - s.lastLineAt < 8000;
+        let note = s.startedByMe
+            ? '🏁 <b>Обмен отправлен на завершение</b> — окно закрыто, проверьте инвентарь'
+            : '🔚 <b>Окно обмена закрыто</b>';
+        if (recent) note += '\n💬 <i>' + esc(s.lastLine) + '</i>';
+        editRec(s.rec, cardHtml(s.snap, note), null);
+        sessionLog('🔄 Обмен закрыт');
+        log('обмен закрыт');
+    }
+    function tick() {
+        if (__c2Stale() || !config.tradeControl) return;
+        let comp = null;
+        try { comp = getComp(); } catch (e) {}
+        if (comp) {
+            if (!session) { openSession(comp); return; }
+            session.misses = 0;
+            const snap = snapshot(comp);
+            const notes = diffNotes(session.snap, snap);
+            session.snap = snap;
+            if (notes.length) say('🔄 <b>Обмен (' + esc(displayName) + ')</b>\n' + notes.join('\n'), false);
+            refreshCard(false);
+        } else if (session) {
+            if (++session.misses >= CLOSE_MISSES) closeSession();
+        }
+    }
+    setInterval(tick, POLL_MS);
+
+    // ── действия ────────────────────────────────────────────────
+    function costOf(comp) { return Number((comp.params.currentPlayer || {}).cost) || 0; }
+
+    function setReady(comp, on) {
+        const cur = comp.params.currentPlayer;
+        cur.isReady = !!on;
+        return srv('OnTradeItemsSetReady', on ? 1 : 0, costOf(comp));
+    }
+
+    // перенос предмета — как drop в интерфейсе (onDrop → onItemChanged / окно количества → OnTradeItemsMove)
+    function moveItem(comp, fromC, fromS, toC, wantCount) {
+        const items = comp.items;
+        const src = items[fromC] && items[fromC][fromS];
+        if (!src) return { ok: false, err: 'предмета уже нет в этой ячейке' };
+        if (src.tradeBanTime) return { ok: false, err: 'предмет под запретом передачи 🔒' };
+        const total = cnt(src);
+        const combinable = isCombinable(comp, src);
+        let n = combinable ? Math.max(1, Math.min(Number(wantCount) || 1, total)) : total;
+        if (src.count === undefined || src.count === null) n = 1;
+
+        const tItems = items[toC] || (items[toC] = {});
+        let toS = -1;
+        if (combinable) {
+            Object.keys(tItems).forEach(function (k) {
+                const t = tItems[k];
+                if (toS < 0 && t && t.id === src.id && String(t.extraID) === String(src.extraID) && String(t.extraName) === String(src.extraName)) toS = Number(k);
+            });
+        }
+        if (toS < 0) {
+            const limit = toC === C_MY ? MY_SLOTS : INV_SLOTS + 40;
+            for (let s = 0; s < limit; s++) if (!tItems[s]) { toS = s; break; }
+        }
+        if (toS < 0) return { ok: false, err: toC === C_MY ? 'в «Вы отдаёте» нет свободных ячеек (максимум ' + MY_SLOTS + ')' : 'в инвентаре нет свободных ячеек' };
+
+        const wasReady = !!comp.params.currentPlayer.isReady;
+        const name = itemName(comp, src);
+        if (!srv('OnTradeItemsMove', fromC, fromS, toC, toS, n)) return { ok: false, err: 'не удалось отправить событие серверу' };
+
+        // локальное состояние — ровно как делает интерфейс
+        const dst = tItems[toS];
+        if (n >= total) {
+            delete items[fromC][fromS];
+            if (dst) dst.count = cnt(dst) + n; else tItems[toS] = src;
+        } else {
+            src.count = total - n;
+            if (dst) dst.count = cnt(dst) + n; else tItems[toS] = Object.assign({}, src, { count: n });
+        }
+        comp.items = Object.assign({}, comp.items);
+        comp.params.currentPlayer.isReady = false;
+        if (wasReady) srv('OnTradeItemsSetReady', 0, costOf(comp));
+        return { ok: true, name: name, n: n, toS: toS };
+    }
+
+    function setCost(comp, amount) {
+        const limit = Number(comp.amountLimit) || 0;
+        amount = Math.max(0, Math.floor(Number(amount) || 0));
+        if (limit && amount > limit) amount = limit;
+        const cur = comp.params.currentPlayer;
+        const wasReady = !!cur.isReady;
+        cur.cost = amount ? String(amount) : '';
+        if (wasReady) { cur.isReady = false; srv('OnTradeItemsSetReady', 0, amount); }
+        return { amount: amount, wasReady: wasReady };
+    }
+
+    function parseAmount(text) {
+        const m = String(text).toLowerCase().replace(/[\s_,.']/g, '').match(/^(\d+)(к{1,2}|k{1,2})?$/);
+        if (!m) return null;
+        let v = Number(m[1]);
+        if (m[2]) v *= Math.pow(1000, m[2].length);
+        return Number.isFinite(v) ? v : null;
+    }
+
+    // ── вспомогательное окно: выбор предмета / количества ──────
+    function closeAux() { if (session) { deleteRec(session.aux); session.aux = null; session.pending = null; } }
+    function showAux(html, kb) {
+        if (!session) return;
+        if (session.aux && session.aux.msgs.length) editRec(session.aux, html, kb);
+        else session.aux = sendRaw(html, kb, true);
+    }
+    function showPicker(mode, page) {
+        const comp = getComp();
+        if (!comp || !session) return;
+        const from = mode === 'put' ? C_INV : C_MY;
+        const items = (comp.items && comp.items[from]) || {};
+        const slots = Object.keys(items).map(Number).sort(function (a, b) { return a - b; });
+        if (!slots.length) {
+            closeAux();
+            say(mode === 'put' ? '⚠️ <b>В инвентаре нечего класть</b> (' + esc(displayName) + ')' : '⚠️ <b>В «Вы отдаёте» пусто</b> (' + esc(displayName) + ')');
+            return;
+        }
+        const pages = Math.ceil(slots.length / PAGE_SIZE);
+        page = Math.max(0, Math.min(page || 0, pages - 1));
+        const part = slots.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+        const map = {};
+        const rows = [];
+        part.forEach(function (s) {
+            const it = items[s];
+            map[s] = Number(it.id);
+            const n = cnt(it);
+            const label = (it.tradeBanTime ? '🔒 ' : '') + short(itemName(comp, it), 26) + (Number(it.id) === 0 ? ' — ' + fmt(n) : (n > 1 ? ' ×' + fmt(n) : ''));
+            rows.push([btn(label, cb('s' + s))]);
+        });
+        if (pages > 1) {
+            const nav = [];
+            if (page > 0) nav.push(btn('◀️', cb('pg' + (page - 1))));
+            nav.push(btn((page + 1) + '/' + pages, cb('ref')));
+            if (page < pages - 1) nav.push(btn('▶️', cb('pg' + (page + 1))));
+            rows.push(nav);
+        }
+        rows.push([btn('✖️ Закрыть', cb('x'))]);
+        session.pending = { mode: mode, page: page, map: map, stage: 'pick' };
+        showAux((mode === 'put' ? '➕ <b>Что положить в обмен?</b>' : '➖ <b>Что забрать из обмена?</b>') + ' (' + esc(displayName) + ')\n<i>Выберите предмет из списка</i>', { inline_keyboard: rows });
+    }
+    function showQty(slot) {
+        const comp = getComp();
+        if (!comp || !session || !session.pending) return;
+        const p = session.pending;
+        const from = p.mode === 'put' ? C_INV : C_MY;
+        const it = comp.items[from] && comp.items[from][slot];
+        if (!it || Number(it.id) !== p.map[slot]) { showPicker(p.mode, p.page); return; }
+        if (it.tradeBanTime) { say('⚠️ <b>Предмет под запретом передачи 🔒</b> (' + esc(displayName) + ')'); return; }
+        const total = cnt(it);
+        if (!isCombinable(comp, it) || total <= 1 || (it.count === undefined || it.count === null)) {
+            doMove(p.mode, slot, total);         // нельзя дробить — переносим целиком, как в игре
+            return;
+        }
+        p.stage = 'qty'; p.slot = slot; p.total = total;
+        const quick = [1, 5, 10, 50, 100, 1000, 10000].filter(function (q) { return q < total; });
+        const rows = [];
+        for (let i = 0; i < quick.length; i += 3) rows.push(quick.slice(i, i + 3).map(function (q) { return btn(String(fmt(q)), cb('q' + q)); }));
+        rows.push([btn('Все (' + fmt(total) + ')', cb('qall')), btn('✍️ Своё число', cb('qin'))]);
+        rows.push([btn('⬅️ К списку', cb('pg' + p.page)), btn('✖️ Закрыть', cb('x'))]);
+        showAux('🔢 <b>' + esc(itemName(comp, it)) + '</b>\nВсего: <b>' + fmt(total) + '</b>' + (Number(it.id) === 0 ? ' руб' : '') + '\nСколько ' + (p.mode === 'put' ? 'положить' : 'забрать') + '?', { inline_keyboard: rows });
+    }
+    function doMove(mode, slot, n) {
+        const comp = getComp();
+        if (!comp) { say('⌛ <b>Обмен уже закрыт</b>'); return; }
+        const from = mode === 'put' ? C_INV : C_MY;
+        const to = mode === 'put' ? C_MY : C_INV;
+        const r = moveItem(comp, from, slot, to, n);
+        closeAux();
+        if (!r.ok) { say('⚠️ <b>Не получилось (' + esc(displayName) + '):</b> ' + esc(r.err)); return; }
+        log((mode === 'put' ? 'положил ' : 'забрал ') + r.name + ' ×' + r.n);
+        say((mode === 'put' ? '📤 Положил: ' : '↩️ Забрал: ') + '<b>' + esc(r.name) + '</b> ×' + fmt(r.n) + ' (' + esc(displayName) + ')');
+        refreshSoon();
+    }
+
+    // ── кнопки ──────────────────────────────────────────────────
+    function handleButton(cq) {
+        const data = cq.data, chatId = cq.message.chat.id, messageId = cq.message.message_id;
+        answerCallbackQuery(cq.id);
+        const act = data.slice(4, data.length - uniqueId.length - 1);
+        const comp = getComp();
+        if (!session || !comp) {
+            editMessageText(chatId, messageId, '⌛ <b>Обмен уже закрыт</b> (' + esc(displayName) + ')', null);
+            return;
+        }
+        let m;
+        switch (act) {
+            case 'ref': refreshCard(true); if (session.pending && session.pending.stage === 'pick') showPicker(session.pending.mode, session.pending.page); return;
+            case 'put': case 'take': showPicker(act, 0); return;
+            case 'x': closeAux(); return;
+            case 'cost': {
+                const lim = Number(comp.amountLimit) || 0;
+                sendRaw('💰 <b>Доплата за обмен (' + esc(displayName) + ')</b>\nОтветьте числом' + (lim ? ' (до ' + fmt(lim) + ' руб)' : '') + ': <code>50000</code>, <code>50к</code>, <code>2кк</code>. <code>0</code> — убрать доплату.\n<i>Доплата уходит партнёру вместе с «Готов» (если вы уже были готовы — готовность снимется).</i>\n🔑 TRD_UID: ' + uniqueId + '\n🔑 TRD_MODE: cost',
+                    { force_reply: true }, false);
+                return;
+            }
+            case 'nocost': {
+                const r = setCost(comp, 0);
+                say('🧹 <b>Доплата убрана (' + esc(displayName) + ')</b>' + (r.wasReady ? '\n<i>Готовность снята — нажмите «Готов» снова</i>' : ''));
+                refreshSoon();
+                return;
+            }
+            case 'rdy': {
+                const on = !comp.params.currentPlayer.isReady;
+                setReady(comp, on);
+                log(on ? 'готов' : 'снял готовность');
+                refreshSoon();
+                return;
+            }
+            case 'go': {
+                if (!(comp.params.currentPlayer.isReady && comp.params.targetPlayer.isReady)) { say('⚠️ <b>Обмен невозможен — готовы не оба</b> (' + esc(displayName) + ')'); refreshCard(true); return; }
+                session.confirmGo = true; refreshCard(true); return;
+            }
+            case 'goback': session.confirmGo = false; refreshCard(true); return;
+            case 'go2': {
+                if (!(comp.params.currentPlayer.isReady && comp.params.targetPlayer.isReady)) { session.confirmGo = false; say('⚠️ <b>Обмен невозможен — готовы не оба</b> (' + esc(displayName) + ')'); refreshCard(true); return; }
+                session.confirmGo = false;
+                session.startedByMe = true;
+                srv('OnTradeItemsStart', costOf(comp));
+                say('🤝 <b>Обмен подтверждён (' + esc(displayName) + ')</b> — отправлено на сервер');
+                refreshSoon();
+                return;
+            }
+            case 'stop': {
+                session.startedByMe = false;
+                srv('OnTradeItemsCancel');
+                say('🚫 <b>Обмен прекращён (' + esc(displayName) + ')</b>');
+                return;
+            }
+            case 'qall': {
+                const p = session.pending;
+                if (p && p.stage === 'qty') doMove(p.mode, p.slot, p.total);
+                return;
+            }
+            case 'qin': {
+                const p = session.pending;
+                if (!p || p.stage !== 'qty') return;
+                sendRaw('🔢 <b>Сколько ' + (p.mode === 'put' ? 'положить' : 'забрать') + '? (' + esc(displayName) + ')</b>\nОтветьте числом от 1 до ' + fmt(p.total) + ' (можно <code>50к</code>, <code>2кк</code>).\n🔑 TRD_UID: ' + uniqueId + '\n🔑 TRD_MODE: qty',
+                    { force_reply: true }, false);
+                return;
+            }
+        }
+        if ((m = act.match(/^pg(\d+)$/))) { if (session.pending) showPicker(session.pending.mode, Number(m[1])); return; }
+        if ((m = act.match(/^s(\d+)$/))) { if (session.pending && session.pending.stage === 'pick') showQty(Number(m[1])); return; }
+        if ((m = act.match(/^q(\d+)$/))) {
+            const p = session.pending;
+            if (p && p.stage === 'qty') doMove(p.mode, p.slot, Number(m[1]));
+            return;
+        }
+    }
+
+    // ответ (reply) на запрос доплаты / количества
+    function handleReply(tm) {
+        const rt = tm.reply_to_message.text || '';
+        const text = String(tm.text || '').trim();
+        const comp = getComp();
+        if (!session || !comp) { say('⌛ <b>Обмен уже закрыт (' + esc(displayName) + ')</b> — ответ не принят'); return; }
+        const v = parseAmount(text);
+        if (v === null) { say('⚠️ <b>Не понял число (' + esc(displayName) + '):</b> <code>' + esc(short(text, 30)) + '</code> — нужно например 50000, 50к, 2кк'); return; }
+        if (rt.indexOf('TRD_MODE: cost') !== -1) {
+            const r = setCost(comp, v);
+            say(r.amount ? '💰 <b>Доплата ' + fmt(r.amount) + ' руб (' + esc(displayName) + ')</b>' + (r.wasReady ? '\n<i>Готовность снята — нажмите «Готов» (доплата уйдёт вместе с ней)</i>' : '\n<i>Уйдёт партнёру, когда нажмёте «Готов»</i>') : '🧹 <b>Доплата убрана (' + esc(displayName) + ')</b>');
+            if ((Number(comp.amountLimit) || 0) && v > Number(comp.amountLimit)) say('ℹ️ Ограничено лимитом: ' + fmt(comp.amountLimit) + ' руб');
+            refreshSoon();
+        } else if (rt.indexOf('TRD_MODE: qty') !== -1) {
+            const p = session.pending;
+            if (!p || p.stage !== 'qty') { say('⚠️ <b>Выбор предмета уже закрыт (' + esc(displayName) + ')</b> — откройте список заново'); return; }
+            if (v < 1) { say('⚠️ <b>Количество должно быть ≥ 1</b>'); return; }
+            doMove(p.mode, p.slot, Math.min(v, p.total));
+        }
+    }
+
+    // ── последняя строка сервера про обмен (показывается в карточке) ──
+    function onChat(raw) {
+        if (!session) return;
+        const msg = String(raw).replace(/\{btn:[^}]*\}/g, '').replace(/\{v:([^}]*)\}/g, '$1').replace(/\{[0-9A-Fa-f]{6}\}/g, '').replace(/\s+/g, ' ').trim();
+        if (msg.length > 200 || !/обмен|доплат|перевес|слот|нет места|нельзя/i.test(msg)) return;
+        if (/^\S+\s*\[\d+\]\s*:/.test(msg) || /^\[[^\]]+\]\s/.test(msg)) return;   // обычная речь игроков
+        session.lastLine = msg; session.lastLineAt = Date.now();
+        refreshSoon();
     }
     function installChatHook() {
         const cur = window.OnChatAddMessage;
-        if (typeof cur === 'function' && !cur.__licWrapped) {
+        if (typeof cur === 'function' && !cur.__trdWrapped) {
             const wrapped = function (e, colorArg, t) {
-                let innerErr = null;
-                try { cur.call(this, e, colorArg, t); } catch (x) { innerErr = x; }   // если внутренний обработчик чата упал на строке — наш разбор всё равно выполняется
-                try { onChat(String(e), colorArg); } catch (err) { c3Dbg('[LIC] chat error: ' + err.message); }
-                if (innerErr) throw innerErr;
+                cur.call(this, e, colorArg, t);
+                if (!__c2Stale()) { try { onChat(String(e)); } catch (err) {} }
             };
-            wrapped.__licWrapped = true;
+            Object.keys(cur).forEach(function (k) { if (k.indexOf('__') === 0) wrapped[k] = cur[k]; });   // чтобы другие модули не обернули повторно
+            wrapped.__trdWrapped = true;
             window.OnChatAddMessage = wrapped;
-            c3Dbg('[LIC] ✅ Хук OnChatAddMessage установлен');
         }
     }
     installChatHook();
-    if (typeof initializeChatMonitor === 'function' && !initializeChatMonitor.__licPatched) {
+    if (typeof initializeChatMonitor === 'function' && !initializeChatMonitor.__trdPatched) {
         const origInit = initializeChatMonitor;
-        const patchedInit = function () {
+        const patched = function () {
             const res = origInit.apply(this, arguments);
             installChatHook();
             return res;
         };
-        patchedInit.__licPatched = true;
-        initializeChatMonitor = patchedInit;
+        patched.__trdPatched = true;
+        initializeChatMonitor = patched;
     }
 
-    // ── Сообщения сотрудников фракции (их шлёт Code.js) ─────────
-    // Code.js отправляет «🏛️ текст / 👤 Ник [ID] / Сообщение от сотрудника [фракция]» через sendToTelegram. Перехватываем отправку:
-    // дописываем под сообщением «Выдача лицензии» (как у сообщений игроков) и запоминаем, что оно уже ушло, —
-    // тогда «Все сообщения игроков» не пришлёт то же самое второй раз. Code.js не меняется.
-    const GOV_OUT_RE = /^🏛\uFE0F?\s*<b>([\s\S]*?)<\/b>\n👤[^\n]*?(?:\[ID:\s*|\[)(\d+)\][^\n]*\nСообщение от сотрудника \[/;   // «Ник[ID] — звание» (и старый «Ник [ID: n]»)
-    // Смайлик перед сообщением сотрудника — по фракции из строки «Сообщение от сотрудника [МЗ]» (Code.js всегда ставит 🏛️, и фракцию не отличить с первого взгляда).
-    // Подписи — те же, что в FACTION_NAMES Code.js. Незнакомая подпись остаётся с 🏛️. Эти же смайлики разобраны в PLAYER_TG_RE.
-    const FACTION_EMOJI = { 'Правительство': '🏛️', 'МЗ': '🏥', 'ТРК': '📺', 'МО': '🪖', 'МЧС': '🚒', 'МВД': '🚓', 'ФСБ': '🕶️', 'ФСИН': '⛓️', 'Нацгвардия': '🛡️' };
-    const _govSent = {};   // ID отправителя → { t: нормализованный текст, at: время }
-    function govNorm(x) { return String(x).replace(/\{[0-9A-Fa-f]{6}\}/g, '').replace(/\s+/g, ' ').trim(); }
-    if (typeof sendToTelegram === 'function' && !sendToTelegram.__licGovWrapped) {
-        const origSend = sendToTelegram;
-        const wrappedSend = function (message, silent, replyMarkup, onMessageSent) {
-            // Единый вид ID во всех сообщениях в Telegram: «Ник[12]» (как в игровом чате) вместо «Ник [ID: 12]» — в т.ч. выговор / увольнение / тюрьма из Code.js
-            if (typeof message === 'string' && message.indexOf('[ID:') !== -1) message = message.replace(/\s*\[ID:\s*(\d+)\]/g, '[$1]');
-            try { onMessageSent = trackSent(message, replyMarkup, onMessageSent); } catch (e) { c3Dbg('[LIC] track send error: ' + e.message); }
-            let govId = null;   // ID сотрудника — для расстояния (наш клиент + Near.js)
-            try {
-                const gm = (typeof message === 'string') ? message.match(GOV_OUT_RE) : null;
-                if (gm) {
-                    const fl = message.match(/\nСообщение от сотрудника \[([^\]]+)\]/), fe = fl && FACTION_EMOJI[fl[1]];
-                    if (fe) {   // 🏛️ → смайлик фракции; название фракции — первой строкой в <code>, из последней строки убираем
-                        message = fe + ' <code>' + fl[1] + '</code>\n' + message.replace(/^🏛\uFE0F?\s*/, '').replace('\nСообщение от сотрудника [' + fl[1] + ']', '\nСообщение от сотрудника');
-                    }
-                    const gid = gm[2], gtext = govNorm(gm[1]);
-                    _govSent[gid] = { t: gtext, at: Date.now() };
-                    govId = gid;
-                    if (ready()) {
-                        const rows = ((replyMarkup && replyMarkup.inline_keyboard) || []).map(function (r) { return r.slice(); });
-                        replyMarkup = { inline_keyboard: wrapRows(rows, gid, gtext) };
-                        const prevCb = onMessageSent;
-                        onMessageSent = function (cid, mid) {
-                            _playerMsgs[cid + ':' + mid] = { id: gid, text: gtext };   // кнопки переживут «Пауза» / «Движения»
-                            if (typeof prevCb === 'function') prevCb(cid, mid);
-                        };
-                    }
+    // ── processUpdates: наши кнопки и ответы ────────────────────
+    function isOurCallback(d) { return typeof d === 'string' && d.indexOf('trd_') === 0; }
+    function isMine(d) { return d.endsWith('_' + uniqueId); }
+    function isOurReply(tm) {
+        const rt = (tm.reply_to_message && tm.reply_to_message.text) || '';
+        return rt.split('\n').some(function (l) { return l.indexOf('TRD_UID: ') !== -1 && l.trim().endsWith('TRD_UID: ' + uniqueId); });
+    }
+    const origProcess = processUpdates;
+    processUpdates = function (updates) {
+        const rest = [];
+        for (const u of updates) {
+            const q = u.callback_query;
+            if (q && isOurCallback(q.data) && config.chatIds.includes(String(q.message.chat.id))) {
+                config.lastUpdateId = u.update_id;
+                setSharedLastUpdateId(config.lastUpdateId);
+                if (isMine(q.data) && !__c2Stale()) {
+                    try { handleButton(q); } catch (e) { log('callback error: ' + e.message); say('❌ <b>Ошибка обмена (' + esc(displayName) + '):</b>\n<code>' + esc(e.message) + '</code>'); }
+                } else {
+                    answerCallbackQuery(q.id);
                 }
-            } catch (e) { c3Dbg('[LIC] gov send error: ' + e.message); }
-            // «+ PayDay |» / «- PayDay |» (их шлёт Code.js): дописываем, сколько чая дали за PayDay (/pay + обмен), и обнуляем счётчик
-            try {
-                if (typeof message === 'string' && /^[+-] PayDay \|/.test(message) && ready()) {
-                    const pt = payTimeLine();
-                    if (pt && message.indexOf('Текущее время:') === -1) message = message.replace(/^([+-] PayDay \|[^\n]*\n)/, function (_, head) { return head + pt; });   // как в игре: время идёт перед «БАНКОВСКИЙ ЧЕК»
-                    message += teaPaydayLine();
-                }
-            } catch (e) { c3Dbg('[TEA] payday line error: ' + e.message); }
-            if (govId !== null) {   // расстояние до сотрудника — в строку «👤 Ник[ID] — звание»; Code.js шлёт только сказанное «рядом» (CLOSE: < 7,5 м). Уходит сразу, как только есть данные (не дольше NEAR_MSG_WAIT)
-                const self = this, outMsg = message;
-                nearMsgSuffix(govId, CHAT_RADIUS.CLOSE, function (distTxt) {
-                    const msg = distTxt ? outMsg.replace(/(\n👤[^\n]*)(?=\nСообщение от сотрудника)/, '$1' + distTxt) : outMsg;
-                    origSend.call(self, msg, silent, replyMarkup, onMessageSent);
-                });
-                return;
+                continue;
             }
-            return origSend.call(this, message, silent, replyMarkup, onMessageSent);
-        };
-        wrappedSend.__licGovWrapped = true;
-        sendToTelegram = wrappedSend;
-    }
+            const tm = u.message;
+            if (tm && tm.reply_to_message && tm.text && config.chatIds.includes(String(tm.chat.id)) && isOurReply(tm)) {
+                config.lastUpdateId = u.update_id;
+                setSharedLastUpdateId(config.lastUpdateId);
+                if (!__c2Stale()) {
+                    try { handleReply(tm); } catch (e) { log('reply error: ' + e.message); say('❌ <b>Ошибка обмена (' + esc(displayName) + '):</b>\n<code>' + esc(e.message) + '</code>'); }
+                }
+                continue;
+            }
+            rest.push(u);
+        }
+        if (rest.length) origProcess(rest);
+    };
 
-    c3Dbg('[LIC] Вкладка «Лицензёр» загружена. Все сообщения игроков: ' + (config.licAllMessages ? 'ВКЛ' : 'ВЫКЛ'));
-})(); } catch (e) { try { console.error('[CODE3] ошибка Telegram-вкладки «Лицензёр»:', e); } catch (e2) {} }
-// END LICENSOR TG MODULE //
+    debugLog('[TRADE] Загружен. Управление обменом из Telegram: ' + (config.tradeControl ? 'ВКЛ' : 'ВЫКЛ'));
+})();
+// END ITEMS TRADE MODULE //
