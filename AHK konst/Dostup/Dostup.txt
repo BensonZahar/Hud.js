@@ -17,3 +17,4 @@ Owner_Blesses : *           : 70447DEF9DC38890    # дс: hasbik_04
 Nikita_Scaled      : *              : 7036B35430565D9D    # дс: bysahar
 Denis_Galievskiy   : *              : 05CC73EA98126E26    # дс: galyxuy
 Denis_Xmuriy       : *              : 05CC73EA98126E26    # дс: galyxuy
+Owner_Estructura   : *, int              : 9C868FEE3912C9FC    # Кирилл
