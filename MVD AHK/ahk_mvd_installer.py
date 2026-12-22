@@ -2234,6 +2234,14 @@ class InstallerAPI:
         save_settings({'profiles': profiles})
         return True
 
+    def save_target(self, target: str) -> bool:
+        """Запоминает выбранную цель вставки (pc/phone/hassle2) в settings.json."""
+        if target not in ('pc', 'phone', 'hassle2'):
+            return False
+        self._saved['insert_target'] = target
+        save_settings({'insert_target': target})
+        return True
+
     def save_department(self, department: str) -> bool:
         """Сохраняет выбранную структуру (mvd/fsb/fsin/pravo/gang) в settings.json."""
         if department == 'fsb':    dept = 'fsb'

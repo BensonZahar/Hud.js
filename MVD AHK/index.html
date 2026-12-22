@@ -1491,6 +1491,8 @@ window.addEventListener('pywebviewready',function(){
     buildBindsList();
     if(s.path_valid){applyFolder(s.radmir_path||'');}
     if(s.hassle2_path){applyHassle2Folder(s.hassle2_path,!!s.hassle2_installed);}
+    // цель вставки с прошлого раза (ПК Radmir / Телефон / HASSLE 2)
+    if(s.insert_target==='pc'||s.insert_target==='phone'||s.insert_target==='hassle2'){setInsertTarget(s.insert_target);}
     // Статус кода — восстанавливаем из реальной проверки Index.js
     if(s.code_installed){
       document.getElementById('st-code').textContent='Установлен';
@@ -2584,6 +2586,17 @@ addEventListener('resize',fit);fit();})();
   window.setTab=function(id){var r=oSt.apply(this,arguments); if(id==='settings'||id==='remove')refreshAll(true); return r;};
   // карточки «Телефон/HASSLE 2» на странице удаления уже показываются по removeTarget — ничего не меняем
   window.setInsertTarget(window.insertTarget||'pc');
+
+  // ── запоминаем выбранную цель (ставится после первого вызова выше, чтобы 'pc' по умолчанию не затёр сохранённое) ──
+  function remember(fn){
+    return function(t){
+      fn.call(this,t);
+      var a=window.pywebview&&window.pywebview.api;
+      if(a&&a.save_target)a.save_target(t);
+    };
+  }
+  window.setInsertTarget=remember(window.setInsertTarget);
+  window.setRemoveTarget=remember(window.setRemoveTarget);
 })();
 </script>
 <!-- Видео на фоне: все mp4/webm из «AHK konst/Установщик/Ролики на фоне». Нет роликов или сети — остаётся картинка -->
