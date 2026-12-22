@@ -629,3 +629,9 @@
 .zkm .zkm-brand__title{display:flex;flex-direction:row;align-items:flex-end}
 .zkm .zkm-brand__accent{color:#f9b701;margin-left:0.65vh}
 .zkm .zkm-brand__version{color:#eeeee699;font-size:1.2vh;font-style:normal;font-weight:400;margin-left:0.74vh;text-transform:none}
+
+/* Фильтры документов — один ряд на всю ширину */
+.zkm .laws-helper__search-filters{flex-direction:row;gap:0.37vh}
+.zkm .laws-helper__search-filters-row{flex:8 1 auto}
+.zkm .laws-helper__search-filters-row:last-child{flex:5 1 auto}
+.zkm .laws-helper__search-filters .laws-helper__fine-filter-btn{flex:1 1 auto;text-align:center;justify-content:center;padding:0.56vh 0.46vh}
