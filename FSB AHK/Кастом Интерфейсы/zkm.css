@@ -565,36 +565,36 @@
    ЧИТАЕМОСТЬ + ОФОРМЛЕНИЕ КАК НА ФОРУМЕ
    ══════════════════════════════════════════════════════════════════ */
 
-/* Тёмный слой окна игры рисовался ПОВЕРХ текста и гасил все цвета на 40% */
-.zkm.modal .dialog-surface__decor{display:none}
-.zkm.modal .modal-container-wrapper{background-color:#18181b;border-color:#3f3f46}
+/* Родной фон Window Modal (свечение, граффити, рамка) остаётся.
+   Текст поднят выше тёмного слоя, иначе он снова станет серым. */
+.zkm.modal .modal-container,
+.zkm.modal .modal__content{position:relative;z-index:2}
 
 /* Таб «Законы» — большое окно */
-.zkm.zkm_laws.modal .modal-container-wrapper{width:60vw;height:82vh}
-@media (platform:mobile){.zkm.zkm_laws.modal .modal-container-wrapper{width:92vw;height:88vh}}
+.zkm.zkm_laws.modal .modal-container-wrapper{width:60vw;height:82vh;margin:-41vh 0 0 -30vw!important}
+@media (platform:mobile){.zkm.zkm_laws.modal .modal-container-wrapper{width:92vw;height:88vh;margin:-44vh 0 0 -46vw!important}}
 
-/* Кнопки и подписи — без полупрозрачности */
-.zkm .laws-helper__tab{color:#a1a1aa;font-size:1.57vh}
-.zkm .laws-helper__tab_active{color:#f9b701}
-.zkm .laws-helper__fine-filter-btn{border-color:#52525b;color:#d4d4d8;font-size:1.39vh}
-.zkm .laws-helper__fine-filter-btn_active{border-color:#a1a1aa}
+/* Кнопки и подписи в палитре Window, без серого */
+.zkm .laws-helper__tab{color:#eeeee6;font-size:1.57vh}
+.zkm .laws-helper__tab_active{color:#ffb110}
+.zkm .laws-helper__fine-filter-btn{color:#eeeee6;font-size:1.39vh}
 .zkm .laws-helper__search input{font-size:1.67vh}
-.zkm .laws-helper__search input::placeholder{color:#a1a1aa}
+.zkm .laws-helper__search input::placeholder{color:#eeeee699}
 
 /* Текст законов */
 .zkm .laws-helper__laws-inline-wrap{padding:1.85vh 2.78vh 2.78vh}
-.zkm .laws-helper__inline-doc-header{justify-content:center;border-bottom-color:#3f3f46;padding-bottom:1.3vh;margin-bottom:1.85vh}
+.zkm .laws-helper__inline-doc-header{justify-content:center;border-bottom-color:#eeeee61a;padding-bottom:1.3vh;margin-bottom:1.85vh}
 .zkm .laws-helper__inline-doc-title{color:#fff;font-size:2.04vh;text-transform:uppercase}
 .zkm .laws-helper__article-doc-tag{font-size:1.3vh}
 .zkm .zkm-law-chapter,
 .zkm .laws-helper__inline-article-head,
 .zkm .laws-helper__inline-article-text{font-family:"Trebuchet MS","Hassle Open Sans","Open Sans",var(--fallback-font)}
 .zkm .zkm-law-chapter{color:#fff;flex-shrink:0;font-size:1.94vh;font-weight:700;text-align:center;margin:0.93vh 0 2.22vh}
-.zkm .laws-helper__inline-article{flex-shrink:0;margin-bottom:2.41vh}
+.zkm .laws-helper__inline-article{flex-shrink:0;margin-bottom:1.11vh;padding:1.3vh 1.67vh 0.74vh;background:#eeeee60d;border:0.09vh solid #eeeee61a;border-radius:0.93vh}
 .zkm .laws-helper__inline-article-head{display:flex;flex-direction:row;align-items:flex-start;color:#fff;font-size:1.67vh;font-weight:700;line-height:1.5;margin-bottom:0.56vh}
-.zkm .laws-helper__inline-article-num{color:#4a90d9;flex-shrink:0;margin-right:0.65vh}
+.zkm .laws-helper__inline-article-num{color:#ffb110;flex-shrink:0;margin-right:0.65vh}
 .zkm .laws-helper__inline-article-title{flex:1 1 0;min-width:0}
-.zkm .laws-helper__inline-article-text{display:flex;flex-direction:column;color:#e4e4e7;font-size:1.57vh;line-height:1.55;white-space:normal}
+.zkm .laws-helper__inline-article-text{display:flex;flex-direction:column;color:#eeeee6;font-size:1.57vh;line-height:1.55;white-space:normal}
 .zkm .zkm-law-line{display:flex;flex-direction:row;align-items:flex-start;flex-shrink:0;margin-bottom:0.56vh}
 .zkm .zkm-law-mark{color:#fff;flex-shrink:0;font-weight:700;margin-right:0.74vh}
 .zkm .zkm-law-body{flex:1 1 0;min-width:0}
@@ -605,7 +605,17 @@
 
 /* Поиск справа в шапке (таб «Законы») */
 .zkm .zkm__header-actions .laws-helper__search{
-    background:#27272a;border:0.19vh solid #52525b;border-radius:0.37vh;
+    background:#eeeee60d;border:0.09vh solid #eeeee633;border-radius:0.93vh;
     cursor:text;width:42vh;height:3.7vh;padding:0 1.11vh
 }
 .zkm .zkm__header-actions .laws-helper__search input{flex:1 1 0;min-width:0;width:100%}
+
+/* Шапка таба «Законы»: заголовок и подзаголовок как в Window Modal */
+.zkm.zkm_laws .zkm__subheader{padding-top:0.56vh}
+.zkm .zkm-brand{display:flex;flex-direction:column;flex-shrink:0}
+.zkm .zkm-brand__title{
+    color:#eeeee6;font-family:"Hassle Open Sans Condensed","Open Sans Condensed",var(--fallback-font);
+    font-size:2.41vh;font-style:italic;font-weight:700;line-height:1.2;text-transform:uppercase;
+    text-shadow:0 0.09vh 0.74vh #0c0a0666
+}
+.zkm .zkm-brand__subtitle{color:#eeeee6;font-size:1.48vh;font-weight:600;margin-top:0.37vh}

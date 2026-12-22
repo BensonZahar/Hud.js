@@ -110,18 +110,23 @@ function renderSearch(tabKey,$data){
 
 function render(_ctx,_cache,$props,$setup,$data,$options){
 	const currentTabKey=$options.visibleTabs[$data.currentTab]?.key;
+	// Режим «только законы»: вместо одинокой вкладки — своя шапка окна
+	const lawsOnly=currentTabKey==="laws"&&$options.visibleTabs.length===1;
 	return createVNode(ModalComponent,{
 		class:normalizeClass(["zkm window",{"zkm_laws":currentTabKey==="laws"}]),
 		isOpened:$data.zkmIsOpened,
 		colorType:MODAL_COLOR_TYPES.ORANGE,
 		type:MODAL_TYPES.NO_OVERLAY,
 		titleIsHtml:true,
-		title:$options.titleHtml
+		title:lawsOnly?"":$options.titleHtml
 	},{
 		default:withCtx(()=>[
 			// ─── Подзаголовок: табы + кнопки ─────────────────────────────
 			createBaseVNode("div",{class:"zkm__subheader"},[
-				createBaseVNode("div",{class:"laws-helper__tabs"},[
+				lawsOnly?(openBlock(),createElementBlock("div",{key:"brand",class:"zkm-brand"},[
+					createBaseVNode("div",{class:"zkm-brand__title",innerHTML:$options.titleHtml},null,8,["innerHTML"]),
+					createBaseVNode("div",{class:"zkm-brand__subtitle"},"Законы")
+				])):(openBlock(),createElementBlock("div",{key:"tabs",class:"laws-helper__tabs"},[
 					(openBlock(true),createElementBlock(Fragment,null,renderList($options.visibleTabs,(tab,i)=>(
 						openBlock(),createElementBlock("div",{
 							class:normalizeClass(["laws-helper__tab",{"laws-helper__tab_active":i===$data.currentTab}]),
@@ -129,7 +134,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 							onClick:$event=>$options.selectTab(i)
 						},toDisplayString(tab.title),11,["onClick"])
 					)),128))
-				]),
+				])),
 				createBaseVNode("div",{class:"zkm__header-actions"},[
 					currentTabKey==="laws"?renderSearch(currentTabKey,$data):createCommentVNode("",true),
 					createBaseVNode("div",{class:"laws-helper__icon-btn",innerHTML:SVG_BURGER}),
