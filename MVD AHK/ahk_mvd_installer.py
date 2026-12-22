@@ -705,7 +705,7 @@ def _find_hwnd(user32, title):
     return found[0] if found else None
 
 
-def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0, shape=None):
+def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0):
     """Размер и центр — по формуле Hassle Launcher (getMainWindowBounds):
     монитор под курсором, центр рабочей области, на больших экранах крупнее."""
     try:
@@ -730,17 +730,13 @@ def _place_window(title, base_w, base_h, cursor, launcher_scale=True, radius=0, 
         if launcher_scale:
             size = (mon.right - mon.left + mon.bottom - mon.top) / s
             k = min(max(1.0, size / 3000), (work_w / s - 32) / 944, (work_h / s - 32) / 594)
-        if shape:
-            base_w, base_h = shape['base']
         w, h = int(base_w * k * s), int(base_h * k * s)
         x = work.left + (work_w - w) // 2
         y = work.top + (work_h - h) // 2
         user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
         user32.SetWindowPos(hwnd, None, x, y, w, h, 0x0014)   # NOZORDER | NOACTIVATE
-        if shape:
-            _set_shape(hwnd, shape, w, h)
-        elif radius:                    # скруглённые углы карточки загрузки
+        if radius:                      # скруглённые углы карточки загрузки
             gdi32 = ctypes.WinDLL('gdi32')
             gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
             user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
@@ -859,32 +855,130 @@ def _add_winter(html: str) -> str:
     return html.replace('</body>', '<script>' + _winter_cache + '</script></body>', 1)
 
 
-def _winter_shape(key):
-    # Форма окна под снежные шапки (первая строка winter.js). None — обычное окно.
+def _winter_caps(win, key):
+    import traceback
+    # Снежные шапки выступают за край окна, как у лаунчера. Данные — в первой строке winter.js.
     line = (_winter_cache or '').split('\n', 1)[0]
-    if not line.startswith('//SHAPE=') or time.localtime().tm_mon not in (12, 1, 2):
-        return None
-    return json.loads(line[8:])[key]
+    if line.startswith('//CAPS='):
+        data = json.loads(line[7:])
+        if time.localtime().tm_mon in data['months']:
+            try:
+                from System import Action
+                # в потоке самого окна: слой двигается в тот же момент, что и окно
+                win.native.BeginInvoke(Action(lambda: _caps_attach(win.native, data[key])))
+            except Exception:
+                traceback.print_exc()
 
 
-def _set_shape(hwnd, shape, w, h):
-    # Скруглённое окно плюс силуэты шапок, выступающие за верх (как у лаунчера).
-    user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
-    gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
-    gdi32.CreatePolygonRgn.restype = ctypes.c_void_p
-    gdi32.CombineRgn.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int]
-    gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
-    user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
-    f = w / shape['base'][0]
-    px, top = shape['pad']
-    d = int(2 * shape['r'] * f)
-    rgn = gdi32.CreateRoundRectRgn(int(px * f), int(top * f), w - int(px * f) + 1, h + 1, d, d)
-    for pts in shape['polys']:
-        arr = (wintypes.POINT * len(pts))(*[wintypes.POINT(int(x * f), int(y * f)) for x, y in pts])
-        part = gdi32.CreatePolygonRgn(arr, len(pts), 2)      # WINDING
-        gdi32.CombineRgn(rgn, rgn, part, 2)                  # RGN_OR
-        gdi32.DeleteObject(part)
-    user32.SetWindowRgn(hwnd, rgn, True)
+def _caps_attach(form, cfg):
+    # Прозрачный слой с шапками: принадлежит окну, мышь проходит насквозь.
+    import base64
+    import traceback
+    V, I, U, W = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, wintypes
+    u, g, p, s = (ctypes.WinDLL(n) for n in ('user32', 'gdi32', 'gdiplus', 'shlwapi'))
+
+    def api(dll, name, res, *args):
+        f = getattr(dll, name)
+        f.restype, f.argtypes = res, args
+        return f
+
+    class BLEND(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ubyte) for n in ('op', 'flags', 'alpha', 'fmt')]
+
+    class BMI(ctypes.Structure):
+        _fields_ = [('size', W.DWORD), ('w', W.LONG), ('h', W.LONG), ('planes', W.WORD), ('bits', W.WORD),
+                    ('rest', W.DWORD * 6)]
+
+    class MONITOR(ctypes.Structure):
+        _fields_ = [('size', W.DWORD), ('full', W.RECT), ('work', W.RECT), ('flags', W.DWORD)]
+
+    class STARTUP(ctypes.Structure):
+        _fields_ = [('version', U), ('callback', V), ('a', W.BOOL), ('b', W.BOOL)]
+
+    is_window = api(u, 'IsWindow', W.BOOL, W.HWND)
+    is_visible = api(u, 'IsWindowVisible', W.BOOL, W.HWND)
+    is_iconic = api(u, 'IsIconic', W.BOOL, W.HWND)
+    get_rect = api(u, 'GetWindowRect', W.BOOL, W.HWND, ctypes.POINTER(W.RECT))
+    monitor_of = api(u, 'MonitorFromWindow', V, W.HWND, W.DWORD)
+    monitor_info = api(u, 'GetMonitorInfoW', W.BOOL, V, ctypes.POINTER(MONITOR))
+    create = api(u, 'CreateWindowExW', W.HWND, W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, I, I, I, I, W.HWND, V, V, V)
+    show = api(u, 'ShowWindow', W.BOOL, W.HWND, I)
+    move = api(u, 'SetWindowPos', W.BOOL, W.HWND, W.HWND, I, I, I, I, U)
+    layer = api(u, 'UpdateLayeredWindow', W.BOOL, W.HWND, V, ctypes.POINTER(W.POINT), ctypes.POINTER(W.SIZE), V,
+                ctypes.POINTER(W.POINT), W.DWORD, ctypes.POINTER(BLEND), W.DWORD)
+    new_dc = api(g, 'CreateCompatibleDC', V, V)
+    new_dib = api(g, 'CreateDIBSection', V, V, ctypes.POINTER(BMI), U, ctypes.POINTER(V), V, W.DWORD)
+    select = api(g, 'SelectObject', V, V, V)
+    delete = api(g, 'DeleteObject', W.BOOL, V)
+    stream = api(s, 'SHCreateMemStream', V, ctypes.c_char_p, U)
+    startup = api(p, 'GdiplusStartup', I, ctypes.POINTER(V), ctypes.POINTER(STARTUP), V)
+    load = api(p, 'GdipCreateBitmapFromStream', I, V, ctypes.POINTER(V))
+    canvas = api(p, 'GdipCreateBitmapFromScan0', I, I, I, I, I, V, ctypes.POINTER(V))
+    graphics = api(p, 'GdipGetImageGraphicsContext', I, V, ctypes.POINTER(V))
+    quality = api(p, 'GdipSetInterpolationMode', I, V, I)
+    draw = api(p, 'GdipDrawImageRectI', I, V, V, I, I, I, I)
+    end_graphics = api(p, 'GdipDeleteGraphics', I, V)
+    end_image = api(p, 'GdipDisposeImage', I, V)
+    token = V()
+    startup(ctypes.byref(token), ctypes.byref(STARTUP(1, None, False, False)), None)
+    images = []
+    for box, data, right in cfg['caps']:
+        raw, image = base64.b64decode(data), V()
+        load(stream(raw, len(raw)), ctypes.byref(image))
+        images.append((box, right, image))
+    owner = form.Handle.ToInt64()
+    # WS_EX_LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE, WS_POPUP
+    over = create(0x080800A0, 'STATIC', None, 0x80000000, 0, 0, 0, 0, owner, None, None, None)
+    dc, state = new_dc(None), {'bitmap': None, 'size': None}
+
+    def update(sender=None, args=None):
+        try:
+            if not is_window(over) or is_iconic(owner):     # свёрнутое окно Windows прячет вместе со слоем
+                return
+            if not is_visible(owner):
+                show(over, 0)
+                return
+            rect, mon = W.RECT(), MONITOR(ctypes.sizeof(MONITOR))
+            get_rect(owner, ctypes.byref(rect))
+            monitor_info(monitor_of(owner, 2), ctypes.byref(mon))
+            w, h = rect.right - rect.left, rect.bottom - rect.top
+            if w <= 0 or h <= 0:
+                return
+            full = w >= mon.full.right - mon.full.left and h >= mon.full.bottom - mon.full.top
+            base_w, base_h = cfg['base']
+            f = h / base_h
+            # развёрнутое окно: поле убирается, шапки остаются у края (как у лаунчера)
+            side, top = (0, 0) if full else (round(cfg['inset'][0] * f), round(cfg['inset'][1] * f))
+            pos = W.POINT(rect.left - side, rect.top - top)
+            if state['size'] == (w, h, full):
+                move(over, None, pos.x, pos.y, 0, 0, 0x15)
+            else:
+                ow, oh = w + 2 * side, h + top
+                bits, target, gr = V(), V(), V()
+                info = BMI(40, ow, -oh, 1, 32)
+                bitmap = new_dib(None, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
+                canvas(ow, oh, ow * 4, 0xE200B, bits, ctypes.byref(target))     # 32bpp PARGB
+                graphics(target, ctypes.byref(gr))
+                quality(gr, 7)
+                for (x, y, cw, ch), right, image in images:
+                    left = w + (x - base_w) * f if right else x * f
+                    draw(gr, image, side + round(left), top + round(y * f), round(cw * f), round(ch * f))
+                end_graphics(gr)
+                end_image(target)
+                select(dc, bitmap)
+                if state['bitmap']:
+                    delete(state['bitmap'])
+                state.update(bitmap=bitmap, size=(w, h, full))
+                layer(over, None, ctypes.byref(pos), ctypes.byref(W.SIZE(ow, oh)), dc,
+                      ctypes.byref(W.POINT(0, 0)), 0, ctypes.byref(BLEND(0, 0, 255, 1)), 2)
+            show(over, 8)
+        except Exception:
+            traceback.print_exc()
+
+    form.Move += update
+    form.Resize += update
+    form.VisibleChanged += update
+    update()
 
 
 def _splash_html():
@@ -3405,26 +3499,7 @@ class InstallerAPI:
         if self._window: self._window.minimize()
 
     def toggle_fullscreen_app(self):
-        if not self._window:
-            return
-        shape = getattr(self, '_shape', None)
-        if not shape:
-            self._window.toggle_fullscreen()
-            return
-        self._full = not getattr(self, '_full', False)
-        user32 = ctypes.WinDLL('user32')
-        hwnd = _find_hwnd(user32, 'AHK Installer')
-        if self._full:                       # на весь экран: без поля и без обрезки
-            user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
-            user32.SetWindowRgn(hwnd, None, True)
-        self._window.toggle_fullscreen()
-        self._window.evaluate_js("document.documentElement.classList.toggle('window-maximized', %s)"
-                                 % ('true' if self._full else 'false'))
-        if not self._full:
-            time.sleep(0.2)
-            rect = wintypes.RECT()
-            user32.GetWindowRect(hwnd, ctypes.byref(rect))
-            _set_shape(hwnd, shape, rect.right - rect.left, rect.bottom - rect.top)
+        if self._window: self._window.toggle_fullscreen()
 
     def open_url(self, url):
         import webbrowser
@@ -3451,16 +3526,16 @@ def _open_installer(splash, cursor, state):
     )
     api._window = w
     _splash_status(splash, 100, 'Запуск...')
-    api._shape = _winter_shape('main')
-    _show_centered(w, 'AHK Installer', 944, 594, cursor, shape=api._shape)
+    _show_centered(w, 'AHK Installer', 944, 594, cursor)
+    _winter_caps(w, 'main')
 
 
 def _boot(splash, hwid, state):
     """Выполняется после запуска GUI: карточка загрузки → проверка доступа → нужное окно."""
     try:
         cursor = _cursor_point()
-        _show_centered(splash, _SPLASH_TITLE, _SPLASH_W, _SPLASH_H, cursor, radius=_SPLASH_RADIUS,
-                       shape=_winter_shape('splash'))
+        _show_centered(splash, _SPLASH_TITLE, _SPLASH_W, _SPLASH_H, cursor, radius=_SPLASH_RADIUS)
+        _winter_caps(splash, 'splash')
         splash.evaluate_js('start()')
         authorized = _check_access(splash, hwid)
         if state['closed']:
