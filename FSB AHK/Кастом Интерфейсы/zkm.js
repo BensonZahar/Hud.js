@@ -167,8 +167,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 				single?(noBlock(),plainEl("div",{key:"brand",class:"zkm-brand"},[
 					createBaseVNode("div",{class:"zkm-brand__title"},[
 						createBaseVNode("div",{class:"zkm-brand__name"},"KONST"),
-						createBaseVNode("div",{class:"zkm-brand__accent"},"AHK"),
-						createBaseVNode("div",{class:"zkm-brand__version"},toDisplayString($data.version),1)
+						createBaseVNode("div",{class:"zkm-brand__accent"},"AHK")
 					]),
 					createBaseVNode("div",{class:"zkm-brand__subtitle"},toDisplayString(subtitle),1)
 				])):(noBlock(),plainEl("div",{key:"tabs",class:"laws-helper__tabs"},[
@@ -643,8 +642,7 @@ const _sfc_main={
 	computed:{
 		// ── Заголовок для Modal (titleIsHtml:true) ────────────────────
 		titleHtml(){
-			return `KONST <span style="color:#f9b701">AHK</span>`
-				+`<span class="laws-helper__title-version"> ${this.version}</span>`;
+			return `KONST <span style="color:#f9b701">AHK</span>`;
 		},
 		// ── Список табов с учётом режима ──────────────────────────────
 		visibleTabs(){
