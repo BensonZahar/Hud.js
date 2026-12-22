@@ -1,4 +1,10 @@
-import{r as resolveComponent,o as openBlock,c as createElementBlock,b as createVNode,a as createBaseVNode,F as Fragment,h as renderList,n as normalizeClass,e as createTextVNode,t as toDisplayString,f as createCommentVNode,w as withCtx,T as Transition,_ as _export_sfc}from"./index.js";
+import{r as resolveComponent,b as createVNode,a as createBaseVNode,F as Fragment,h as renderList,n as normalizeClass,e as createTextVNode,t as toDisplayString,f as createCommentVNode,w as withCtx,T as Transition,_ as _export_sfc}from"./index.js";
+// render написан вручную, без patchFlag у большинства узлов, поэтому блочная
+// оптимизация Vue ломала обновление (insertBefore of null при поиске).
+// Отключаем её: каждое обновление сравнивает всё дерево.
+const openBlock=()=>{};
+const createElementBlock=(type,props,children,flag,dyn)=>createVNode(type,props,children,flag,dyn);
+
 import{M as ModalComponent,a as MODAL_TYPES,b as MODAL_COLOR_TYPES}from"./Modal.js";
 
 // SVG иконки — вместо Unicode-символов которые не работают в CEF
