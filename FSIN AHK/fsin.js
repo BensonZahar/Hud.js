@@ -7415,3 +7415,76 @@ window.hideTimerK = () => {
 })();
 // ==================== END ПРИЧИНЫ СПРАВА ====================
 }); // конец callback _nickCheck
+
+// ==================== НИКИ ПОВЕРХ МЕНЮ АХК (Hassle Unreal) ====================
+// На Unreal ники — это HTML (.hud-player-info) внутри слоя HUD, а каждое меню
+// лежит в своём слое выше. z-index на самих никах наружу из HUD не выходит,
+// поэтому пока открыто наше меню, переносим слой ников наверх, потом возвращаем.
+(function () {
+    if (window.__ahkNickTopTimer) clearInterval(window.__ahkNickTopTimer);
+    if (window.__ahkNickTopRestore) window.__ahkNickTopRestore();
+
+    var MENUS   = ['Zkm', 'Dokladi', 'MvdMenu', 'SideMenu', 'LawsHelper'];
+    var DIALOGS = [666, 668, 669, 670, 677, 678, 679, 682, 684]; // id диалогов АХК
+
+    var layer = null, moved = null, mark = null, wasOpen = false;
+
+    function menuOpen() {
+        for (var i = 0; i < MENUS.length; i++) {
+            if (window.getInterfaceStatus(MENUS[i])) return true;
+        }
+        var q = window.App.dialogsQueue;
+        if (!q || !q.length) return false;
+        var c = window.App.components['Window' + q[0][0]];
+        var p = c && c.open && c.open.params;
+        return !!p && DIALOGS.indexOf(Number(p[0])) !== -1;
+    }
+
+    function restore() {
+        if (moved && moved.parentNode === layer) {
+            if (mark.parentNode) mark.parentNode.insertBefore(moved, mark);
+            else layer.removeChild(moved); // HUD успели пересоздать
+        }
+        if (mark && mark.parentNode) mark.parentNode.removeChild(mark);
+        moved = mark = null;
+    }
+
+    function lift() {
+        var el = document.querySelector('.hud-player-info');
+        if (!el || el.parentNode === layer) return;
+        restore();
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.id = 'ahk-nick-layer';
+            layer.style.cssText = 'position:absolute;left:0;top:0;width:100vw;height:100vh;' +
+                                  'pointer-events:none;z-index:9999';
+        }
+        var root = document.querySelector('.app') || document.body;
+        if (layer.parentNode !== root) root.appendChild(layer);
+        mark = document.createComment('ahk-nicks');
+        el.parentNode.insertBefore(mark, el);
+        layer.appendChild(el);
+        moved = el;
+    }
+
+    window.__ahkNickTopRestore = restore;
+    window.__ahkNickTopTimer = setInterval(function () {
+        try {
+            if (!window.App || !window.getInterfaceStatus) return;
+            var hud = window.App.components.Hud;
+            var open = menuOpen() && !(hud && hud.show === false);
+            if (open) {
+                // диалоги сами гасят ники — включаем обратно один раз при открытии
+                if (!wasOpen && window.setDrawLabelStatus) window.setDrawLabelStatus(true);
+                lift();
+            } else if (moved) {
+                restore();
+            }
+            wasOpen = open;
+        } catch (e) {
+            console.warn('[NickTop]', e.message);
+        }
+    }, 100);
+    console.log('[NickTop] готов');
+})();
+// ==================== END НИКИ ПОВЕРХ МЕНЮ ====================
