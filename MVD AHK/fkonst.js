@@ -241,7 +241,7 @@ const FAKE_WB2 = {
             fireStatus: 0,
             inviteDate: 1791216725,   // 2026-10-05 16:12:05 — принят
             fireDate:   1795562047,   // 2026-11-24 23:14:07 — уволился
-            experience: "50 дн.",
+            experience: "1 мес.",
             reason:     "Не указана"
         },
         {
