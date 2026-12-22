@@ -619,3 +619,9 @@
     text-shadow:0 0.09vh 0.74vh #0c0a0666
 }
 .zkm .zkm-brand__subtitle{color:#eeeee6;font-size:1.48vh;font-weight:600;margin-top:0.37vh}
+
+/* Подсветка найденного */
+.zkm .zkm-hl-text{display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start}
+.zkm .zkm-hl-word{display:flex;flex-direction:row;flex-shrink:0;padding-right:0.45vh}
+.zkm .zkm-hl{background:#ffb110;color:#0c0a06;border-radius:0.19vh;text-shadow:none}
+.zkm .zkm-hl-word_join{background:linear-gradient(90deg,#0000 calc(100% - 0.45vh),#ffb110 calc(100% - 0.45vh))}

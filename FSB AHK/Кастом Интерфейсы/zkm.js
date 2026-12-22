@@ -81,11 +81,43 @@ function parseLawLines(text){
 			return{type:"plain",mark:"",text:l};
 		});
 }
-function renderLawText(text){
+// ── Подсветка найденного ──────────────────────────────────────────
+// Строка с совпадением режется на слова-блоки (flex-wrap), без inline-разметки.
+function searchTerms(search){
+	const q=normalizeText(String(search||"").trim());
+	if(q.length<2&&!isNumericQuery(q))return[];
+	return[...new Set([q,fixLayout(q)])].filter(Boolean);
+}
+function hlNode(cls,str,terms){
+	const norm=normalizeText(str),hit=new Array(str.length).fill(false);
+	let any=false;
+	for(const t of terms)for(let i=norm.indexOf(t);i!==-1;i=norm.indexOf(t,i+t.length)){
+		hit.fill(true,i,i+t.length);any=true;
+	}
+	if(!any)return openBlock(),createElementBlock("div",{key:"plain",class:cls},toDisplayString(str),-2);
+	const words=[];
+	for(const m of str.matchAll(/\S+/g)){
+		const parts=[];
+		for(let i=0;i<m[0].length;i++){
+			const on=hit[m.index+i],last=parts[parts.length-1];
+			if(last&&last.on===on)last.s+=m[0][i];else parts.push({on,s:m[0][i]});
+		}
+		// пробел внутри найденной фразы тоже подсвечиваем
+		const end=m.index+m[0].length;
+		words.push({parts,join:!!(hit[end]&&hit[end-1])});
+	}
+	return openBlock(),createElementBlock("div",{key:"hl",class:[cls,"zkm-hl-text"]},words.map((w,i)=>
+		createBaseVNode("div",{key:i,class:["zkm-hl-word",{"zkm-hl-word_join":w.join}]},w.parts.map((p,j)=>
+			createBaseVNode("div",{key:j,class:p.on?"zkm-hl":"zkm-nohl"},toDisplayString(p.s),1)
+		))
+	),-2);
+}
+
+function renderLawText(text,terms){
 	return createElementBlock("div",{key:"text",class:"laws-helper__inline-article-text"},parseLawLines(text).map((ln,i)=>
 		createBaseVNode("div",{key:i,class:"zkm-law-line zkm-law-line_"+ln.type},[
 			ln.mark?createBaseVNode("div",{key:"m",class:"zkm-law-mark"},toDisplayString(ln.mark),1):createCommentVNode("",true),
-			ln.text?createBaseVNode("div",{key:"t",class:"zkm-law-body"},toDisplayString(ln.text),1):createCommentVNode("",true)
+			ln.text?hlNode("zkm-law-body",ln.text,terms):createCommentVNode("",true)
 		])
 	),-2);
 }
@@ -248,10 +280,10 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 														:createCommentVNode("",true),
 													createBaseVNode("div",{class:"laws-helper__inline-article-head"},[
 														createBaseVNode("div",{class:"laws-helper__inline-article-num"},"Статья "+toDisplayString(art.num)+".",1),
-														createBaseVNode("div",{class:"laws-helper__inline-article-title"},toDisplayString(art.title),1)
+														hlNode("laws-helper__inline-article-title",art.title,searchTerms($data.search))
 													]),
 													art.text
-														?(openBlock(),renderLawText(art.text))
+														?(openBlock(),renderLawText(art.text,searchTerms($data.search)))
 														:(openBlock(),createElementBlock("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
 												])
 											)),128))
