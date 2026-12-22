@@ -65,15 +65,53 @@ const _hoisted_search={class:"laws-helper__search"};
 const _hoisted_body={class:"laws-helper__body"};
 
 // ══════════════════════════════════════════════════════════════════
+//  Оформление текста статьи «как на форуме».
+//  Каждый абзац — отдельная строка: [маркер | текст]. Жирный/цветной
+//  кусок вынесен в свой блок, т.к. в игре inline-разметка ненадёжна.
+// ══════════════════════════════════════════════════════════════════
+const LAW_LABEL_RE=/^((?:Мера наказания|Наказание|Штраф|Примечание|Исключение)(?:\s*№?\s*\d+)?\s*[:—–])\s*(.*)$/;
+const LAW_MARK_RE=/^(\d+(?:\.\d+)*[.)](?=\s)|\d+(?:\.\d+)+(?=\s)|[а-яё]\)|[•—–-](?=\s))\s*(.*)$/;
+function parseLawLines(text){
+	return String(text||"").replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").split("\n")
+		.map(l=>l.trim()).filter(Boolean).map(l=>{
+			let m=l.match(LAW_LABEL_RE);
+			if(m)return{type:/^Примеч|^Исключ/.test(m[1])?"note":"penalty",mark:m[1],text:m[2]};
+			m=l.match(LAW_MARK_RE);
+			if(m)return{type:"item",mark:m[1],text:m[2]};
+			return{type:"plain",mark:"",text:l};
+		});
+}
+function renderLawText(text){
+	return createElementBlock("div",{key:"text",class:"laws-helper__inline-article-text"},parseLawLines(text).map((ln,i)=>
+		createBaseVNode("div",{key:i,class:"zkm-law-line zkm-law-line_"+ln.type},[
+			ln.mark?createBaseVNode("div",{key:"m",class:"zkm-law-mark"},toDisplayString(ln.mark),1):createCommentVNode("",true),
+			ln.text?createBaseVNode("div",{key:"t",class:"zkm-law-body"},toDisplayString(ln.text),1):createCommentVNode("",true)
+		])
+	),-2);
+}
+
+// ══════════════════════════════════════════════════════════════════
 //  render — корневой элемент теперь <Modal>, как в Window.js /
 //  SideMenu.js. Фон, рамка, свечение и граффити рисует Modal.
 //  В слоте: строка табов + кнопок, строка поиска, тело
 //  (ЗАКОНЫ / РОЗЫСК / ШТРАФЫ / БИНДЕР).
 // ══════════════════════════════════════════════════════════════════
+function renderSearch(tabKey,$data){
+	return openBlock(),createElementBlock("div",{key:"search",class:"laws-helper__search"},[
+		createBaseVNode("span",{class:"laws-helper__search-icon",innerHTML:SVG_SEARCH}),
+		createBaseVNode("input",{
+			type:"text",
+			placeholder:tabKey==="fines"?"Поиск статьи КоАП...":tabKey==="laws"?"Поиск по статьям и документам...":"Поиск нарушения...",
+			value:$data.search,
+			onInput:$event=>{$data.search=$event.target.value}
+		},null,40,["value","onInput","placeholder"])
+	],-2);
+}
+
 function render(_ctx,_cache,$props,$setup,$data,$options){
 	const currentTabKey=$options.visibleTabs[$data.currentTab]?.key;
 	return createVNode(ModalComponent,{
-		class:"zkm window",
+		class:normalizeClass(["zkm window",{"zkm_laws":currentTabKey==="laws"}]),
 		isOpened:$data.zkmIsOpened,
 		colorType:MODAL_COLOR_TYPES.ORANGE,
 		type:MODAL_TYPES.NO_OVERLAY,
@@ -93,6 +131,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					)),128))
 				]),
 				createBaseVNode("div",{class:"zkm__header-actions"},[
+					currentTabKey==="laws"?renderSearch(currentTabKey,$data):createCommentVNode("",true),
 					createBaseVNode("div",{class:"laws-helper__icon-btn",innerHTML:SVG_BURGER}),
 					createBaseVNode("div",{
 						class:"laws-helper__icon-btn laws-helper__close-btn",
@@ -100,16 +139,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					},"X",8,["onClick"])
 				])
 			]),
-			// ─── Строка поиска ────────────────────────────────────────────
-			createBaseVNode("div",_hoisted_search,[
-				createBaseVNode("span",{class:"laws-helper__search-icon",innerHTML:SVG_SEARCH}),
-				createBaseVNode("input",{
-					type:"text",
-					placeholder:currentTabKey==="fines"?"Поиск статьи КоАП...":currentTabKey==="laws"?"Поиск по статьям и документам...":"Поиск нарушения...",
-					value:$data.search,
-					onInput:$event=>{$data.search=$event.target.value}
-				},null,40,["value","onInput","placeholder"])
-			]),
+			// ─── Строка поиска (на табе ЗАКОНЫ она справа в шапке) ───────
+			currentTabKey!=="laws"?renderSearch(currentTabKey,$data):createCommentVNode("",true),
 			// Фильтр по документу — только для таба ЗАКОНЫ. Отдельным блоком под поиском, две строки без переноса
 			// (flex-wrap и прокрутка вбок в игре работают ненадёжно).
 			currentTabKey==="laws"
@@ -205,15 +236,17 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													doc.title
 												),1)
 											]),
-											(openBlock(true),createElementBlock(Fragment,null,renderList(doc.articles,(art)=>(
+											(openBlock(true),createElementBlock(Fragment,null,renderList(doc.articles,(art,artIndex)=>(
 												openBlock(),createElementBlock("div",{key:art.id,class:"laws-helper__inline-article"},[
+													art.chapter&&art.chapter!==doc.articles[artIndex-1]?.chapter
+														?(openBlock(),createElementBlock("div",{key:"chapter",class:"zkm-law-chapter"},toDisplayString(art.chapter),1))
+														:createCommentVNode("",true),
 													createBaseVNode("div",{class:"laws-helper__inline-article-head"},[
-														createBaseVNode("span",{class:"laws-helper__inline-article-num"},"Ст. "+toDisplayString(art.num)+". "),
-														createTextVNode(toDisplayString(art.title))
+														createBaseVNode("div",{class:"laws-helper__inline-article-num"},"Статья "+toDisplayString(art.num)+".",1),
+														createBaseVNode("div",{class:"laws-helper__inline-article-title"},toDisplayString(art.title),1)
 													]),
-													createBaseVNode("div",{class:"laws-helper__inline-article-divider"}),
 													art.text
-														?(openBlock(),createElementBlock("div",{key:"text",class:"laws-helper__inline-article-text",innerHTML:art.text}))
+														?(openBlock(),renderLawText(art.text))
 														:(openBlock(),createElementBlock("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
 												])
 											)),128))
@@ -812,7 +845,7 @@ const _sfc_main={
 			let offsetX=0,offsetY=0;
 			let _dragRaf=null,_dragPx=0,_dragPy=0;
 			const onDown=(e)=>{
-				if(e.target.closest(".laws-helper__icon-btn,.laws-helper__tab"))return;
+				if(e.target.closest(".laws-helper__icon-btn,.laws-helper__tab,.laws-helper__search"))return;
 				dragging=true;
 				sx=e.clientX;sy=e.clientY;
 				startOffX=offsetX;startOffY=offsetY;
