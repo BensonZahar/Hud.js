@@ -4709,10 +4709,39 @@ if (typeof message === 'string' && _MSG_REPLACE_RULES.length) {
 // Замена стиля одежды перенесена в fkonst.js
 // ────────────────────────────────────────────────────────────────
             message = _pravoAddSmsButton(message);
+            // текст из уведомления: проверки пройдены, в чат не пишем
+            if (window.__ahkNotice) { window.__ahkNotice.passed = true; return; }
             return originalAddFunction.apply(this, [message, ...args]);
         };
         console.log('[PRAVO] Обработчик чата успешно установлен');
         _mainChatHandlerReady = true;
+
+        // ── Unreal: системные сообщения (погоня и т.п.) приходят уведомлением HUD, а не в чат ──
+        // Текст уведомления прогоняем через те же проверки, что и чат; в сам чат он не пишется
+        setInterval(() => {
+            if (window.App.engine !== 'default') return;
+            const hud = window.interface('Hud');
+            const inner = hud && (hud.$refs.radmir || hud.$refs.hassle);
+            const box = inner && inner.$refs.infoNotifications;
+            if (!box || box.push.__ahk) return;
+            const realPush = box.push;
+            const push = function(data) {
+                let item = data;
+                try { if (typeof data === 'string') item = JSON.parse(data); } catch (_e) {}
+                // только обычные уведомления; карточку таймера адвоката пропускаем
+                if (Array.isArray(item) && item[0] === 0 && typeof item[1] === 'string' &&
+                    !String(item.id || '').startsWith('adv_timer')) {
+                    const notice = window.__ahkNotice = { passed: false };
+                    try { window.interface('Hud').$refs.chat.add(item[1], 'FFFFFF'); }
+                    catch (e) { console.warn('[NOTICE]', e); notice.passed = true; }
+                    finally { window.__ahkNotice = null; }
+                    if (!notice.passed) return; // фильтр скрыл сообщение — не показываем и уведомление
+                }
+                return realPush.apply(this, arguments);
+            };
+            push.__ahk = true;
+            box.push = push;
+        }, 1000);
     } else {
         setTimeout(setupChatHandler, 100);
     }
