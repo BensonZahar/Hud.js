@@ -1093,134 +1093,6 @@ function getSkinIdFromStore() {
         return null;
     }
 }
-// ═══════════ ПИСЬМО-СЮРПРИЗ «Люблю» ═══════════════════════════════════════════
-// Как только при входе определилась форма правительства (pravoSkins) и ник из списка
-// LOVE_LETTER_NICKS — один раз за запуск игры открывается родной интерфейс «Invitation»
-// (письмо на бумаге, рукописный шрифт). Закрывается пробелом / кнопкой «Понятно».
-// Серверу ничего не отправляется — всё только на экране у этого игрока.
-// Чтобы выключить — LOVE_LETTER_ENABLED = false.
-const LOVE_LETTER_ENABLED = true;
-const LOVE_LETTER_NICKS = ["Migera_Millionaire", "Deni_Unreal"]; // Deni_Unreal — для теста
-const LOVE_LETTER_GREETING = "Самой лучшей богине";   // заголовок письма
-const LOVE_LETTER_TEXT = "Два дня знакомы, а ощущение, будто знаю тебя всю жизнь. Так не должно работать, но работает. Не пропадай, ладно?";
-const LOVE_LETTER_SIGN = "от Захара :3";   // подпись; сердечко дописывает _addHearts() (см. ниже)
-const LOVE_LETTER_BUTTON = "Ой, как мило"; // надпись на кнопке вместо «Понятно» (кнопка по-прежнему закрывается пробелом)
-var _loveLetterDone = false, _loveLetterWaiting = false;
-
-function _loveLetterNick() {
-    try {
-        var n = window.App && window.App.$store && window.App.$store.getters &&
-                window.App.$store.getters['player/nickName'];
-        if (n && n !== "Name_Surname" && n !== "Имя_Фамилия") return n;
-    } catch (e) {}
-    return null;
-}
-
-function _pravoLoveLetter() {
-    if (!LOVE_LETTER_ENABLED || _loveLetterDone || _loveLetterWaiting) return;
-    var nick = _loveLetterNick();
-    if (!nick || LOVE_LETTER_NICKS.indexOf(nick) === -1) return;
-    _loveLetterWaiting = true;
-    console.log('[LOVE] 💌 Ник ' + nick + ' + форма правительства — жду готовности интерфейса');
-
-    var t0 = Date.now();
-    (function wait() {
-        try {
-            // Ждём, пока закроются экран авторизации/загрузки и появится HUD
-            var busy = window.getInterfaceStatus('Authorization') || window.getInterfaceStatus('Loading');
-            var hud = window.interface && window.interface('Hud');
-            if (!busy && hud && typeof window.openInterface === 'function') {
-                setTimeout(show, 2500); // небольшая пауза после появления HUD
-                return;
-            }
-        } catch (e) {}
-        if (Date.now() - t0 > 120000) { _loveLetterWaiting = false; return; }
-        setTimeout(wait, 500);
-    })();
-
-    // Сердечки — настоящий inline-SVG, дописанный в подпись (так же игра рисует свои иконки).
-    // Шрифтовый ❤ не годится: в рукописном шрифте письма (Caveat) его нет, а CSS-картинки (::after / data:)
-    // этот клиент не показал. Ждём, пока Vue отрисует подпись (компонент грузится лениво).
-    function _addHearts() {
-        var heart = '<svg viewBox="0 0 24 24" style="width:3.2vh;height:3.2vh;flex:none">' +
-            '<path fill="#ff1f3d" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.8 4.5 6.5 4.5c2.1 0 3.8 1.2 5.5 3.1 ' +
-            '1.7-1.9 3.4-3.1 5.5-3.1 3.7 0 5.6 3.9 4.1 7.3C19.5 16.4 12 21 12 21z"></path></svg>';
-        var tries = 0;
-        (function put() {
-            try {
-                var c = document.querySelector('.invitation__conclusion');
-                var bt = document.querySelector('.invitation__button .controls-button__container-text');
-                if (c && !c.querySelector('.pravo-love-hearts')) {
-                    var s = document.createElement('span');
-                    s.className = 'pravo-love-hearts';
-                    s.style.cssText = 'display:inline-flex;align-items:center;margin-left:.8vh';
-                    s.innerHTML = heart;
-                    c.appendChild(s);
-                }
-                // Надпись «Понятно» зашита в компоненте игры — подменяем текст после отрисовки
-                if (bt && bt.textContent !== LOVE_LETTER_BUTTON) bt.textContent = LOVE_LETTER_BUTTON;
-                if (c && bt) return;
-            } catch (e) {}
-            if (++tries < 60) setTimeout(put, 100);
-        })();
-    }
-
-    function show() {
-        try {
-            // Форма за это время могла смениться — тогда ждём следующего входа в форму
-            if (!(window._isPravoSkin && window._isPravoSkin())) { _loveLetterWaiting = false; return; }
-            if (window.getInterfaceStatus('Invitation')) { _loveLetterWaiting = false; return; }
-
-            // CSS только на время показа нашего письма (настоящие «Invitation» игры не трогаем)
-            if (!document.getElementById('pravo-love-style')) {
-                var st = document.createElement('style');
-                st.id = 'pravo-love-style';
-                // На бумаге «Invitation» под заголовком нарисован разделитель с чёрным ромбиком (≈ 20.7vh от верха
-                // бумаги) — текст должен начинаться НИЖЕ него, поэтому отступ над текстом 6.8vh (в оригинале 8vh).
-                // Чтобы письмо не стало выше оригинала, отступы над подписью и кнопкой уменьшены.
-                st.textContent =
-                    'html.pravo-love .invitation__title{font-size:5vh;line-height:1.1;text-align:center}' +
-                    'html.pravo-love .invitation__description{margin-top:6.8vh;width:62vh;font-size:2.9vh;opacity:.85;text-align:center}' +
-                    'html.pravo-love .invitation__conclusion{margin-top:1.2vh;margin-left:auto;font-size:2.8vh;opacity:.9;align-items:center}' +
-                    'html.pravo-love .invitation__button{margin-top:1.2vh}' +
-                    'html.pravo-love .invitation__button .controls-button__container-text{text-transform:none;font-size:1.7vh}';
-                (document.head || document.documentElement).appendChild(st);
-            }
-            if (!window.__pravoLoveCloseHook) {
-                window.__pravoLoveCloseHook = true;
-                var _origClose = window.closeInterface;
-                window.closeInterface = function (name) {
-                    if (name === 'Invitation') document.documentElement.classList.remove('pravo-love');
-                    return _origClose.apply(this, arguments);
-                };
-            }
-            document.documentElement.classList.add('pravo-love');
-
-            // Invitation: openParams = [ник, описание, концовка, приветствие]; заголовок = приветствие + ник
-            window.openInterface('Invitation', ['', LOVE_LETTER_TEXT, LOVE_LETTER_SIGN, LOVE_LETTER_GREETING]);
-
-            // openInterface молча отказывает, если открыт другой блокирующий интерфейс — проверяем и повторяем
-            setTimeout(function () {
-                if (window.getInterfaceStatus('Invitation')) {
-                    _loveLetterDone = true;
-                    _loveLetterWaiting = false;
-                    console.log('[LOVE] 💌 Письмо показано');
-                    _addHearts();
-                } else {
-                    document.documentElement.classList.remove('pravo-love');
-                    _loveLetterWaiting = false;
-                    console.log('[LOVE] Не открылось (занято другим интерфейсом) — повторю при следующей проверке');
-                    setTimeout(_pravoLoveLetter, 3000);
-                }
-            }, 800);
-        } catch (e) {
-            _loveLetterWaiting = false;
-            console.warn('[LOVE] Ошибка показа письма:', e);
-        }
-    }
-}
-// ═══════════ КОНЕЦ ПИСЬМА-СЮРПРИЗА ═══════════════════════════════════════════
-
 // 4. Функция отслеживания скина (ИСПРАВЛЕНА)
 // ── Общий обработчик смены скина (вызывается как watcher-ом, так и при старте) ──
 function _onSkinChange(numericSkin) {
@@ -1229,7 +1101,6 @@ function _onSkinChange(numericSkin) {
 
     if (pravoSkins.includes(skinId)) {
         console.log(`[SKIN] ✅ Скин ${skinId} — правительственный, открываем Interactions`);
-        _pravoLoveLetter(); // письмо-сюрприз (только для ников из LOVE_LETTER_NICKS)
     } else {
         console.log(`[SKIN] ❌ Скин ${skinId} — не правительственный, закрываем Interactions`);
     }
@@ -1258,7 +1129,6 @@ setTimeout(() => {
 
         if (pravoSkins.includes(skinId)) {
             console.log(`[SKIN] ✅ Скин ${skinId} в списке МВД - меню /dahk доступно`);
-            _pravoLoveLetter(); // письмо-сюрприз (только для ников из LOVE_LETTER_NICKS)
         } else {
             console.log(`[SKIN] ⚠️ Скин ${skinId} не является МВД скином`);
         }
