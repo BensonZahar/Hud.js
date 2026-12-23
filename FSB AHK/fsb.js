@@ -2166,9 +2166,9 @@ const setupChatHandler = () => {
                                             _citeText += `Аннулирование ВУ по: ${_revokeStr}\n`;
                                         }
                                         _citeText += `Итого: ${_fineTotal.toLocaleString()} руб.`;
-                                        // 83 символа в строке, 500 мс начальная пауза, 100 мс между строками
+                                        // 83 символа в строке, 500 мс начальная пауза, 1500 мс между строками
                                         const _msgs   = _splitCitation83(_citeText);
-                                        const _delays = _msgs.map((_, i) => i === 0 ? 500 : 100);
+                                        const _delays = _msgs.map((_, i) => i === 0 ? 500 : 1500);
                                         showCiteOffer('Цитировать штраф?', _msgs, _delays);
                                         console.log(`[FINE-LOG] 💬 Предложение цитирования штрафа: ${_fineArts.length} ст.`);
                                     }
@@ -2250,9 +2250,9 @@ const setupChatHandler = () => {
                                             _totalTerm += (art.term || 0);
                                         });
                                         _citeText += `Суммарно ${_yearLabel(_totalTerm)}.`;
-                                        // 83 символа в строке, 500 мс начальная пауза, 100 мс между строками
+                                        // 83 символа в строке, 500 мс начальная пауза, 1500 мс между строками
                                         const _msgs   = _splitCitation83(_citeText);
-                                        const _delays = _msgs.map((_, i) => i === 0 ? 500 : 100);
+                                        const _delays = _msgs.map((_, i) => i === 0 ? 500 : 1500);
                                         showCiteOffer('Цитировать розыск?', _msgs, _delays);
                                         console.log(`[WANTED-LOG] 💬 Предложение цитирования розыска: ${wantedArts.length} ст.`);
                                         // Очищаем — не повторять при радио-дубле
@@ -2263,7 +2263,7 @@ const setupChatHandler = () => {
                                         const artCodes = articlesStr.split(',').map(a => a.trim()).filter(Boolean);
                                         const _fbText  = artCodes.map(code => `Объявлен в розыск по: ${code}.`).join('\n');
                                         const _msgs    = _splitCitation83(_fbText);
-                                        const _delays  = _msgs.map((_, i) => i === 0 ? 500 : 100);
+                                        const _delays  = _msgs.map((_, i) => i === 0 ? 500 : 1500);
                                         showCiteOffer('Цитировать розыск?', _msgs, _delays);
                                         console.log(`[WANTED-LOG] 💬 Предложение цитирования розыска (фолбэк): ${artCodes.length} ст.`);
                                     }
