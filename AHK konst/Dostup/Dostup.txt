@@ -9,7 +9,7 @@ Deni_Unreal        : *, int         : 89A76CCF60348663
 Aekas_Blesses      : *              : A8E1230DD26CB7BA
 Casper_Paradise    : *, int         : CF838CD414D1AD0C
 Andrey_Pulya       : mvd, fsin      : 0ACE031ECCF6D4A5
-Twizzy_Blackmore      : mvd, gang      : 26D56D5BC0EAA652
+Twizzy_Blackmore      : *      : 26D56D5BC0EAA652
 Migera_Millionaire : pravo          : DB0F427943B1FC50
 Kostya_Winstone    : pravo          : BD2F6D3D6AC0D583
 Sergei_Burgers     : pravo, fkonst  : CFCFF15FD684D1DC
