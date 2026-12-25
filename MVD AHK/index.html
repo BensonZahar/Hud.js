@@ -3054,7 +3054,7 @@ function _ahkPI(box, items, o) {
     }
     function remove(at_) {
         var x = at_.list[at_.i], folder = items[open];
-        if (x.items && x.items.length && !confirm('Удалить папку «' + x.name + '» со всеми пунктами?')) return;
+        if (x.items && x.items.length && !confirm('Удалить подменю «' + x.name + '» со всеми пунктами?')) return;
         at_.list[at_.i] = null; trim(at_.list);
         if (folder) open = items.indexOf(folder);
         o.removed(); draw();
@@ -3131,6 +3131,7 @@ function _ahkPI(box, items, o) {
   var CTL='background:#14120d;color:#f4f1e1;border:1px solid #f4f1e199;border-radius:6px;padding:5px 8px;font:12px sans-serif;';
   function mk(p,tag,css,text){var e=document.createElement(tag);e.style.cssText=css||'';if(text!==undefined)e.textContent=text;p.appendChild(e);return e;}
   function btn(t,fn){var b=mk(bar,'button',CTL+'cursor:pointer;',t);b.onclick=fn;return b;}
+  var capDone=null,before='';
   function capture(b){
     b.textContent='Нажмите кнопку… (Esc — отмена)';
     function done(e){
@@ -3138,11 +3139,11 @@ function _ahkPI(box, items, o) {
       var main;
       if(e.type==='mousedown'){main={1:'MouseMiddle',3:'MouseBack',4:'MouseForward'}[e.button];if(!main)return;}
       else{if(['Alt','Control','Shift'].indexOf(e.key)>=0)return;main=e.code.replace(/^(Key|Digit)/,'');}
-      window.removeEventListener('keydown',done,true);window.removeEventListener('mousedown',done,true);
+      window.removeEventListener('keydown',done,true);window.removeEventListener('mousedown',done,true);capDone=null;
       if(main!=='Escape')cfg.key=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+main;
       draw();
     }
-    window.addEventListener('keydown',done,true);window.addEventListener('mousedown',done,true);
+    capDone=done;window.addEventListener('keydown',done,true);window.addEventListener('mousedown',done,true);
   }
   function choose(list,label,value,fn){
     var s=mk(bar,'select',CTL+'max-width:200px;');s.title=label;
@@ -3161,9 +3162,13 @@ function _ahkPI(box, items, o) {
         var opts=ALL_MENU_ITEMS.map(function(m){return [m.action,m.label];});
         var known=ALL_MENU_ITEMS.some(function(m){return m.action===it.action;});
         opts.push(['cmd','Своя команда…']);
-        if(list===cfg.items)opts.push(['folder','Раскрывающаяся папка']);
+        if(list===cfg.items)opts.push(['folder','С подменю']);
         choose(opts,'Действие',known?it.action:'cmd',function(v){
-          if(v==='folder'){it.items=[];delete it.action;pi.openAt(cur.i);}else{it.action=v==='cmd'?'/':v;pi.draw();}
+          if(v==='folder'){it.items=[];delete it.action;pi.openAt(cur.i);}else{
+            var label=function(x){var m=ALL_MENU_ITEMS.filter(function(q){return q.action===x;})[0];return m?m.label:'';};
+            if(it.name==='Новая кнопка'||it.name==='Новый пункт'||it.name===label(it.action))it.name=label(v)||it.name;
+            it.action=v==='cmd'?'/':v;pi.draw();
+          }
           draw();
         });
         if(!known){var c=mk(bar,'input',CTL+'width:100px;');c.value=it.action;c.onchange=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
@@ -3172,17 +3177,18 @@ function _ahkPI(box, items, o) {
     }
     function free(l,max){for(var i=0;i<max;i++)if(!l[i])return i;return -1;}
     var f=pi.opened(),root=free(cfg.items,8);
-    if(root>=0)btn('+ Папка',function(){cfg.items[root]={name:'Новая папка',icon:'Menu',items:[]};cur={list:cfg.items,i:root};pi.openAt(root);draw();});
+    if(root>=0)btn('+ Кнопка',function(){ask(root);});
     if(f)btn('+ Пункт в «'+f.name+'»',function(){var i=free(f.items,1000);if(i<0)i=1000;f.items[i]={name:'Новый пункт',action:'greeting'};cur={list:f.items,i:i};pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));draw();});
-    btn('Сохранить',function(){window.pywebview.api.save_radial(cfg).then(function(){bg.remove();});});
-    btn('Отмена',function(){bg.remove();});
+    btn('Сохранить',finish);
+    btn('Отмена',shut);
   }
   function open(){
     pi=_ahkPI(stage,cfg.items,{
       edit:true,
       img:function(n){return assets[n]||'';},
-      close:function(){},
+      close:finish,
       select:function(list,i,add){
+        if(add&&list===cfg.items){ask(i);return;}
         if(add){while(list.length<i)list.push(null);list[i]={name:'Новая кнопка',action:'greeting',icon:'Menu'};}
         cur={list:list,i:i};draw();if(add)pi.draw();
       },
@@ -3192,6 +3198,57 @@ function _ahkPI(box, items, o) {
   }
   var r=document.getElementById('row-circle-menu');
   r.querySelector('.chk-desc').textContent='Как в игре: своя кнопка открытия и свои пункты';
+  // переключатель вкл/выкл, как у автоснаряжения и биндов: выбор при выключении не стирается
+  var sw=mk(r,'div');sw.className='chk-box';sw.setAttribute('role','switch');mk(sw,'div').className='chk-knob';
+  function filled(c){return !!(c&&c.key&&c.items&&c.items.some(Boolean));}
+  function refresh(c){var on=filled(c)&&!c.off;sw.classList.toggle('on',on);sw.setAttribute('aria-checked',on?'true':'false');}
+  sw.onclick=function(e){
+    e.stopPropagation();var a=window.pywebview.api;
+    a.get_radial().then(function(c){
+      if(!filled(c)){r.onclick();return;}
+      c.off=!c.off;a.save_radial(c).then(function(){refresh(c);});
+    });
+  };
+  function load(){if(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_radial)window.pywebview.api.get_radial().then(refresh);}
+  window.addEventListener('pywebviewready',load);load();
+  function shut(){
+    window.removeEventListener('keydown',esc,true);
+    if(capDone){window.removeEventListener('keydown',capDone,true);window.removeEventListener('mousedown',capDone,true);capDone=null;}
+    bg.remove();
+  }
+  var chooser=null;
+  function unask(){if(chooser){chooser.remove();chooser=null;}}
+  // выбор типа новой кнопки
+  function ask(i){
+    unask();
+    var sh=chooser=mk(bg,'div','position:absolute;inset:0;z-index:100001;background:#000b;display:flex;align-items:center;justify-content:center;gap:14px;');
+    sh.onclick=function(e){if(e.target===sh)unask();};
+    function card(title,desc,sub){
+      var b=mk(sh,'button',CTL+'width:210px;padding:18px 14px;cursor:pointer;');
+      mk(b,'div','font-size:15px;font-weight:700;color:#e0bf3e;margin-bottom:6px;',title);
+      mk(b,'div','font-size:12px;line-height:1.4;',desc);
+      b.onclick=function(){
+        unask();
+        while(cfg.items.length<i)cfg.items.push(null);
+        cfg.items[i]=sub?{name:'Подменю',icon:'Menu',items:[]}:{name:'Новая кнопка',action:'greeting',icon:'Menu'};
+        cur={list:cfg.items,i:i};pi.openAt(sub?i:-1);draw();
+      };
+    }
+    card('Обычная кнопка','Нажали в игре, и действие сразу выполняется',false);
+    card('С подменю','Нажали в игре, и открывается круг с пунктами на выбор',true);
+  }
+  function finish(){
+    if(document.activeElement)document.activeElement.blur();
+    if(JSON.stringify(cfg)===before){shut();return;}
+    cfg.off=false;
+    window.pywebview.api.save_radial(cfg).then(function(){shut();refresh(cfg);});
+  }
+  function esc(e){
+    if(e.key!=='Escape'||capDone)return;   // Esc во время назначения кнопки только отменяет назначение
+    e.preventDefault();e.stopImmediatePropagation();
+    if(chooser){unask();return;}
+    if(pi.opened()){pi.back();cur=null;draw();}else finish();
+  }
   r.onclick=function(){
     var a=window.pywebview.api;
     a.get_radial().then(function(res){
@@ -3202,6 +3259,7 @@ function _ahkPI(box, items, o) {
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
       mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','Перетащите кнопку, чтобы переместить её или удалить. Правая кнопка мыши тоже удаляет.');
+      before=res?JSON.stringify(res):'';window.addEventListener('keydown',esc,true);
       open();draw();
     });
   };
