@@ -1088,6 +1088,10 @@ function _bindsBuildPages(){
     var title=(g.name==='Главное меню')?dept:(dept+' | '+g.name);
     pages.push({group:g.name,title:title,items:g.items,offset:0});
   });
+  if(_bindsPick){
+    if(!pages.length)pages.push({group:'Главное меню',title:dept,items:[],offset:0});
+    pages[0].items=pages[0].items.concat(_bindsPick.extra);
+  }
   return pages;
 }
 // Кнопка как в игре (DialogActions → Button3 → WidgetWrapper): kind 'enter' → жёлтая (confirm), остальное → прозрачная (cancel).
@@ -1122,6 +1126,19 @@ function _bindsSubIndex(action){
   for(var i=0;i<_bindsPages.length;i++){if(_bindsPages[i].group===name)return i;}
   return -1;
 }
+// режим выбора для кругового меню: то же окно и те же страницы, но клик сразу выбирает пункт
+var _bindsPick=null;
+function _bindsOpenPick(hint,current,extra,done){
+  var m=document.getElementById('binds-modal');
+  if(!m||!_bindsInit())return;
+  _bindsPick={hint:hint,extra:extra,done:done};
+  _bindsPage=0;_bindsSel=current;_bindsOpener=null;_bindsModalOpen=true;
+  if(m.parentNode!==document.body)document.body.appendChild(m);
+  m.style.zIndex=100002;m.onmousedown=function(e){e.stopPropagation();};
+  m.classList.add('show');m.setAttribute('aria-hidden','false');
+  var sc=_bq('#bd-scroll');if(sc)sc.scrollTop=0;
+  buildBindsList();
+}
 function _bindsHasRoot(){return _bindsPages.length>1&&_bindsPages[0].group==='Главное меню';}
 function _bindsRenderButtons(){
   var btns=_bq('#bd-btns');
@@ -1130,7 +1147,7 @@ function _bindsRenderButtons(){
   var hasSel=!!_bindsSel&&_bindsPages.length>0;
   var opens=hasSel&&_bindsPage===0&&_bindsSubIndex(_bindsSel)>=0;
   var canBack=_bindsHasRoot()&&_bindsPage>0;
-  btns.appendChild(_gwBtn('enter','Enter',opens?'Выбрать':'Назначить',!hasSel,_bindsEnter));
+  btns.appendChild(_gwBtn('enter','Enter',opens||_bindsPick?'Выбрать':'Назначить',!hasSel,_bindsEnter));
   btns.appendChild(_gwBtn('esc','Esc',canBack?'Назад':'Закрыть',false,_bindsEsc));
 }
 // Enter / двойной клик: пункт-меню → открыть его, обычный пункт → назначить бинд
@@ -1138,6 +1155,7 @@ function _bindsEnter(){
   if(!_bindsSel)return;
   var i=(_bindsPage===0)?_bindsSubIndex(_bindsSel):-1;
   if(i>=0){_bindsOpener=_bindsSel;_bindsPage=i;_bindsSel=null;var sc=_bq('#bd-scroll');if(sc)sc.scrollTop=0;buildBindsList();return;}
+  if(_bindsPick){var done=_bindsPick.done,a=_bindsSel;closeBindsModal();done(a);return;}
   _showOverlay('bind:'+_bindsSel);
 }
 // Esc: из подменю — назад в главное (как ответ 0 у диалога 667 → showMvdSubMenu)
@@ -1179,7 +1197,7 @@ function buildBindsList(){
   var pg=_bindsPages[_bindsPage];
   if(titleEl)titleEl.textContent=pg?pg.title:dept;
   var hint=document.getElementById('binds-hint');
-  if(hint)hint.textContent=pg?pg.group:'Загрузка меню…';
+  if(hint)hint.textContent=_bindsPick?_bindsPick.hint:pg?pg.group:'Загрузка меню…';
   if(pg){
     // по умолчанию выбран первый пункт страницы — как selected:0 в Window.js
     if(!pg.items.some(function(it){return it.action===_bindsSel;}))_bindsSel=pg.items[0].action;
@@ -1188,8 +1206,8 @@ function buildBindsList(){
       var row=document.createElement('div');
       row.className='window-table__item'+(it.action===_bindsSel?' window-table__item_selected':'');
       row.setAttribute(_V,'');row.setAttribute('data-action',it.action);
-      row.onclick=function(){_bindsSelect(it.action);};
-      row.ondblclick=function(){_bindsSelect(it.action);_bindsEnter();};
+      row.onclick=function(e){if(_bindsPick&&e.detail>1)return;_bindsSelect(it.action);if(_bindsPick)_bindsEnter();};
+      if(!_bindsPick)row.ondblclick=function(){_bindsSelect(it.action);_bindsEnter();};
       var col=document.createElement('div');col.className='window-table__col';col.setAttribute(_V,'');
       col.textContent=(pg.offset+idx+1)+'. '+it.label.replace(/^\d+\.\s*/,'');
       row.appendChild(col);
@@ -1212,7 +1230,7 @@ function buildBindsList(){
           '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8 12h8M12 8v8"/></svg>',
           function(e){e.stopPropagation();_bindsSelect(it.action);_showOverlay('bind:'+it.action);}));
       }
-      row.appendChild(right);
+      if(!_bindsPick)row.appendChild(right);
       container.appendChild(row);
     });
   }
@@ -1232,7 +1250,7 @@ document.addEventListener('keydown',function(e){
   else if(c==='ArrowUp')_bindsMove(-1);
   else if(c==='Enter'||c==='NumpadEnter')_bindsEnter();
   else if(c==='Escape')_bindsEsc();
-  else if(c==='Delete'){if(_bindsSel&&menuItemBinds[_bindsSel])clearMenuBind(_bindsSel);}
+  else if(c==='Delete'){if(!_bindsPick&&_bindsSel&&menuItemBinds[_bindsSel])clearMenuBind(_bindsSel);}
   else handled=false;
   if(handled)e.preventDefault();
 });
@@ -1500,6 +1518,7 @@ function closeBindsModal(){
   if(!m)return;
   _bindsModalOpen=false;
   m.classList.remove('show');m.setAttribute('aria-hidden','true');
+  if(_bindsPick){_bindsPick=null;m.style.zIndex='';m.onmousedown=null;return;}
   _persistProfiles();
 }
 // Esc: из подменю — назад, из главного меню — закрыть окно
@@ -3200,6 +3219,7 @@ function _ahkPI(box, items, o) {
   function load(){if(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_radial)window.pywebview.api.get_radial().then(refresh);}
   window.addEventListener('pywebviewready',load);load();
   function shut(){
+    if(_bindsPick)closeBindsModal();
     unpick();
     window.removeEventListener('keydown',esc,true);
     if(capDone){window.removeEventListener('keydown',capDone,true);window.removeEventListener('mousedown',capDone,true);capDone=null;}
@@ -3218,7 +3238,7 @@ function _ahkPI(box, items, o) {
   function pick(title,rows,current,cb){
     if(!pm){
       pm=mk(document.body,'div','z-index:100002;');pm.className='grab-modal';
-      pm.innerHTML='<div class="grab-modal__container"><div class="game-dialog-wrap"><div style="display:flex;justify-content:center"></div></div></div>';
+      pm.innerHTML='<div class="grab-modal__container" id="rm-modal-container"><div class="game-dialog-wrap"><div style="display:flex;justify-content:center"></div></div></div>';
       proot=_gwMount(pm.querySelector('.game-dialog-wrap > div'),'rm','AHK by konstt',65);
       pm.addEventListener('mousedown',function(e){e.stopPropagation();if(e.target===pm)unpick();});
     }
@@ -3228,22 +3248,22 @@ function _ahkPI(box, items, o) {
     rows.forEach(function(x,n){
       var row=document.createElement('div');row.className='window-table__item';row.setAttribute(_V,'');
       var col=document.createElement('div');col.className='window-table__col';col.setAttribute(_V,'');col.textContent=(n+1)+'. '+x[1];
-      row.appendChild(col);row.onclick=function(){mark(n);};row.ondblclick=function(){mark(n);accept();};box.appendChild(row);
+      row.appendChild(col);row.onclick=function(){mark(n);accept();};box.appendChild(row);
     });
     var btns=proot.querySelector('#rm-btns');btns.innerHTML='';
     btns.appendChild(_gwBtn('enter','Enter','Выбрать',false,accept));
     btns.appendChild(_gwBtn('esc','Esc','Закрыть',false,unpick));
     pm.classList.add('show');
+    _gwFit(proot.querySelector('#rm-scroll'),'rm-modal-container');
     var at=0;rows.forEach(function(x,n){if(x[0]===current)at=n;});mark(at);
   }
   function label(a){var m=ALL_MENU_ITEMS.filter(function(q){return q.action===a;})[0];return m?m.label.replace(/^\d+\.\s*/,''):'';}
   function choosePick(list,i){
-    var x=list[i]||null,main=list===cfg.items,rows=[];
-    if(main)rows.push(['folder','С подменю (откроется круг с пунктами)']);
-    ALL_MENU_ITEMS.forEach(function(m){rows.push([m.action,label(m.action)]);});
-    rows.push(['cmd','Своя команда…']);
-    pick(x?'Изменить: '+x.name:(main?'Новая кнопка':'Новый пункт подменю'),rows,
-      x?(x.items?'folder':(label(x.action)?x.action:'cmd')):null,function(v){apply(list,i,v);});
+    var x=list[i]||null,main=list===cfg.items,extra=[];
+    if(main)extra.push({action:'folder',label:'С подменю (откроется круг с пунктами)',timer:false});
+    extra.push({action:'cmd',label:'Своя команда…',timer:false});
+    _bindsOpenPick(x?'Изменить: '+x.name:(main?'Новая кнопка':'Новый пункт подменю'),
+      x?(x.items?'folder':(label(x.action)?x.action:'cmd')):null,extra,function(v){apply(list,i,v);});
   }
   function apply(list,i,v){
     var x=list[i];
@@ -3268,7 +3288,7 @@ function _ahkPI(box, items, o) {
     window.pywebview.api.save_radial(cfg).then(function(){shut();refresh(cfg);});
   }
   function esc(e){
-    if(capDone)return;   // идёт назначение кнопки
+    if(capDone||_bindsPick)return;   // назначение кнопки и окно выбора обрабатывают клавиши сами
     var k=e.key;
     if(picking()){
       var act={Escape:unpick,Enter:accept,ArrowUp:function(){mark(psel-1);},ArrowDown:function(){mark(psel+1);}}[k];

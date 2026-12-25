@@ -1544,7 +1544,7 @@ var RADIAL_MENU = null;
 (function() {
     if (window.__ahkRadialOff) window.__ahkRadialOff();
     var cfg = RADIAL_MENU, NAME = 'PlayerInteraction', FAV = 992000;
-    if (!cfg || !cfg.key || !cfg.items || !cfg.items.length) return;
+    if (!cfg || cfg.off || !cfg.key || !cfg.items || !cfg.items.length) return;
     var items = cfg.items.slice(0, 8), acts = {}, mine = false, prev = null, hooked = null, watch = null;
     function ui() { try { return window.interface(NAME); } catch (e) { return null; } }
     function loadFav() { try { return JSON.parse(localStorage.getItem('ahkRadialFav')) || []; } catch (e) { return []; } }
