@@ -3156,6 +3156,8 @@ function _ahkPI(box, items, o) {
     a.get_radial().then(function(res){
       cfg=res||JSON.parse(JSON.stringify(DEF));assets=_URI;cur=null;
       bg=mk(document.body,'div',"position:fixed;inset:0;z-index:9000;background:#141414;font-family:'Hassle Open Sans','Open Sans',sans-serif;");
+      // не даём pywebview (easy_drag) таскать окно, пока открыт редактор меню
+      bg.addEventListener('mousedown',function(e){e.stopPropagation();});
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
       mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','Зажмите кнопку и перетащите. Пункты открытой папки находятся на внешнем круге.');
