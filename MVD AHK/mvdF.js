@@ -1492,8 +1492,16 @@ function _menuBindsDispatch(e) {
         for (var _action in MENU_BINDS) {
             if (!_matchesCombo(e, MENU_BINDS[_action])) continue;
             e.preventDefault && e.preventDefault();
+            _runMenuAction(_action);
+            break;
+        }
+    }
+}
+// Один запуск пункта меню — общий для биндов и кругового меню
+function _runMenuAction(_action) {
+    if (_action.charAt(0) === '/') { sendChatInput(_action); return; }
             var _opt = povsednevOptions.find(function(o){ return o.action === _action; });
-            if (!_opt) { _menuRunBind(_action); break; }
+            if (!_opt) { _menuRunBind(_action); return; }
             currentAction = _action;
             currentMenu = "povsednev"; // FIX: устанавливаем currentMenu чтобы диалог 668 сработал
             // FIX: СОБР-скин (15340) для greeting не требует ID — как в HandlePovsednevCommand
@@ -1509,9 +1517,6 @@ function _menuBindsDispatch(e) {
             } else {
                 executePovsednevAction(_action, giveLicenseTo || -1);
             }
-            break;
-        }
-    }
 }
 window.addEventListener('keydown', function(e) { _menuBindsDispatch(e); }, true);
 
@@ -1532,6 +1537,89 @@ window.addEventListener('keydown', function(e) { _menuBindsDispatch(e); }, true)
             if (t0 && Date.now() - t0 <= CLICK_MAX_MS) _menuBindsDispatch(e);
         }, true);
     }
+})();
+
+// ==================== СВОЁ КРУГОВОЕ МЕНЮ (настраивается установщиком) ====================
+var RADIAL_MENU = null;
+(function() {
+    if (window.__ahkRadialOff) window.__ahkRadialOff();
+    var cfg = RADIAL_MENU;
+    if (!cfg || !cfg.key || !cfg.items || !cfg.items.length) return;
+    var root = null, open = -1, page = 0;
+    function el(parent, css, text) {
+        var d = document.createElement('div');
+        d.style.cssText = css;
+        if (text !== undefined) d.textContent = text;
+        parent.appendChild(d);
+        return d;
+    }
+    function ring(size, img, color) {
+        return 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:' + size + 'vh;height:' + size + 'vh;border:0.1vh solid #f4f1e199;background:' + color + ' url(assets/' + img + ') 50%/contain no-repeat;';
+    }
+    function button(text, radius, angle, size, font, active, onClick) {
+        var x = Math.sin(angle) * radius, y = -Math.cos(angle) * radius;
+        var b = el(root, 'position:absolute;left:50%;top:50%;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:50%;cursor:pointer;font-weight:600;font-size:' + font + 'vh;width:' + size + 'vh;height:' + size + 'vh;margin:' + (y - size / 2) + 'vh 0 0 ' + (x - size / 2) + 'vh;color:' + (active ? '#e0bf3e' : '#f4f1e1') + ';', text);
+        b.onmouseenter = function() { b.style.background = '#e0bf3e33'; if (window.playSound) window.playSound('player_interaction/wheel.mp3'); };
+        b.onmouseleave = function() { b.style.background = 'none'; };
+        b.onclick = function(e) { e.stopPropagation(); onClick(); };
+    }
+    function draw() {
+        root.textContent = '';
+        var folder = open >= 0 ? cfg.items[open] : null;
+        if (folder) el(root, ring(81, 'wide_radial.svg', '#0000'));
+        el(root, ring(55.8, 'radial.svg', '#14120dcc'));
+        var mid = el(root, ring(31, 'none', '#14120de6') + 'display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f4f1e1;font:italic 600 2.2vh sans-serif;cursor:pointer;');
+        el(mid, '', folder ? folder.name : 'МЕНЮ АХК');
+        el(mid, 'font-size:1.4vh;opacity:.6;margin-top:1vh;', folder ? 'Назад (Esc)' : 'Закрыть (Esc)');
+        mid.onclick = function(e) { e.stopPropagation(); back(); };
+        cfg.items.slice(0, 8).forEach(function(it, i) {
+            button(it.name + (it.items ? ' ▸' : ''), 21.5, i * Math.PI / 4, 11, 1.6, i === open, function() {
+                if (it.items) { open = i; page = 0; draw(); } else pick(it.action);
+            });
+        });
+        if (!folder) return;
+        var list = folder.items || [], start = open * Math.PI / 4 - Math.PI / 16;
+        list.slice(page * 16, page * 16 + 16).forEach(function(it, i) {
+            button(it.name, 34.2, start + i * Math.PI / 8, 11, 1.45, false, function() { pick(it.action); });
+        });
+        if (list.length > 16) button('ДАЛЕЕ ' + (page + 1) + '/' + Math.ceil(list.length / 16), 9, Math.PI, 7, 1.3, true, function() {
+            page = (page + 1) % Math.ceil(list.length / 16); draw();
+        });
+    }
+    function cursor(on) {
+        try { window.setCursorStatus('AhkRadial', on); window.setChatIsInactive(on); } catch (e) {}
+    }
+    function show() {
+        open = -1;
+        root = el(document.body, 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99999;background:#0006;user-select:none;font-family:sans-serif;');
+        root.onclick = close;
+        draw();
+        cursor(true);
+    }
+    function close() {
+        if (!root) return;
+        root.remove(); root = null;
+        cursor(false);
+    }
+    function back() { if (open >= 0) { open = -1; draw(); } else close(); }
+    function pick(action) {
+        close();
+        setTimeout(function() { _runMenuAction(action); }, 100);
+    }
+    function onInput(e) {
+        if (e.type === 'keydown' && root && e.key === 'Escape') {
+            e.preventDefault(); e.stopImmediatePropagation(); back(); return;
+        }
+        if (e.repeat || (e.type === 'keydown' && _hkTyping(e)) || !_hkMatch(e, cfg.key)) return;
+        e.preventDefault();
+        if (root) close(); else show();
+    }
+    var events = ['keydown', 'mouseup', 'wheel'];
+    events.forEach(function(t) { window.addEventListener(t, onInput, true); });
+    window.__ahkRadialOff = function() {
+        close();
+        events.forEach(function(t) { window.removeEventListener(t, onInput, true); });
+    };
 })();
 
 // Обработчик горячих клавиш

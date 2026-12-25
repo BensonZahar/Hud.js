@@ -2942,5 +2942,75 @@ addEventListener('resize',fit);fit();})();
 @keyframes ahk-h{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
 </style>
 <script>document.getElementById('btn-insert').insertAdjacentHTML('beforeend','<i class="ahk-light"></i>');</script>
+<script>
+(function(){
+  var cfg, box;
+  var DEF={key:'',items:[{name:'Повседневная',action:'povsednev'},{name:'Штраф',action:'fine'},
+    {name:'Важное',items:[{name:'Приветствие',action:'greeting'},{name:'Проверка документов',action:'checkDocuments'}]}]};
+  function mk(p,tag,css,text){var e=document.createElement(tag);e.style.cssText=css||'';if(text!==undefined)e.textContent=text;p.appendChild(e);return e;}
+  var CTL='background:#1d1a13;color:#eee;border:1px solid #6b5a2a;border-radius:6px;padding:5px 8px;font:12px sans-serif;';
+  function btn(p,t,fn){var b=mk(p,'button',CTL+'cursor:pointer;',t);b.onclick=fn;return b;}
+  function row(p,list,i,depth){
+    var it=list[i],r=mk(p,'div','display:flex;gap:6px;margin:5px 0 0 '+depth*26+'px;');
+    var name=mk(r,'input',CTL+'flex:1;min-width:0;');name.value=it.name;name.oninput=function(){it.name=name.value;};
+    if(it.items){mk(r,'span','align-self:center;opacity:.7','папка ▸');btn(r,'+ кнопка',function(){it.items.push({name:'Новая кнопка',action:'greeting'});draw();});}
+    else{
+      var sel=mk(r,'select',CTL+'width:190px;');
+      var known=ALL_MENU_ITEMS.some(function(m){return m.action===it.action;});
+      ALL_MENU_ITEMS.forEach(function(m){mk(sel,'option','',m.label).value=m.action;});
+      mk(sel,'option','',known?'Своя команда…':'Команда: '+it.action).value='cmd';
+      sel.value=known?it.action:'cmd';
+      sel.onchange=function(){
+        var m=ALL_MENU_ITEMS.find(function(x){return x.action===sel.value;});
+        if(m){it.action=m.action;it.name=m.label;}
+        else{it.action='/';it.cmd=true;}
+        draw();
+      };
+      if(!known){var c=mk(r,'input',CTL+'width:90px;');c.value=it.action;c.placeholder='/команда';c.oninput=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
+    }
+    btn(r,'↑',function(){if(i){list.splice(i-1,0,list.splice(i,1)[0]);draw();}});
+    btn(r,'✕',function(){list.splice(i,1);draw();});
+    if(it.items)it.items.forEach(function(_,j){row(p,it.items,j,depth+1);});
+  }
+  function capture(b){
+    b.textContent='Нажмите кнопку… (Esc — отмена)';
+    function done(e){
+      e.preventDefault();e.stopImmediatePropagation();
+      var main;
+      if(e.type==='mousedown'){main={1:'MouseMiddle',3:'MouseBack',4:'MouseForward'}[e.button];if(!main)return;}
+      else{if(['Alt','Control','Shift'].indexOf(e.key)>=0)return;main=e.code.replace(/^(Key|Digit)/,'');}
+      window.removeEventListener('keydown',done,true);window.removeEventListener('mousedown',done,true);
+      if(main!=='Escape')cfg.key=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+main;
+      draw();
+    }
+    window.addEventListener('keydown',done,true);window.addEventListener('mousedown',done,true);
+  }
+  function draw(){
+    box.textContent='';
+    mk(box,'div','font:700 16px sans-serif;margin-bottom:8px','Круговое меню (МВД)');
+    var k=btn(box,'Кнопка открытия: '+(cfg.key?_keyDisplayRu(cfg.key):'не назначена'),function(){capture(k);});
+    cfg.items.forEach(function(_,i){row(box,cfg.items,i,0);});
+    var bar=mk(box,'div','display:flex;gap:8px;margin-top:12px;flex-wrap:wrap');
+    function add(o){if(cfg.items.length<8){cfg.items.push(o);draw();}}
+    btn(bar,'+ Кнопка',function(){add({name:'Новая кнопка',action:'povsednev'});});
+    btn(bar,'+ Папка',function(){add({name:'Важное',items:[]});});
+    btn(bar,'Сохранить',function(){
+      window.pywebview.api.save_radial(cfg).then(function(){box.parentNode.remove();});
+    });
+    btn(bar,'Отмена',function(){box.parentNode.remove();});
+    mk(box,'div','font-size:11px;opacity:.6;margin-top:8px','Максимум 8 секторов. После «Сохранить» вставьте AHK заново.');
+  }
+  var r=document.getElementById('row-circle-menu');
+  r.querySelector('.chk-desc').textContent='Своя кнопка открытия и свои кнопки';
+  r.onclick=function(){
+    window.pywebview.api.get_radial().then(function(s){
+      cfg=s||JSON.parse(JSON.stringify(DEF));
+      var bg=mk(document.body,'div','position:fixed;inset:0;z-index:9000;background:#000c;display:flex;align-items:center;justify-content:center;');
+      box=mk(bg,'div','background:#14120d;color:#eee;border:1px solid #6b5a2a;border-radius:12px;padding:16px;width:520px;max-width:94vw;max-height:88vh;overflow:auto;');
+      draw();
+    });
+  };
+})();
+</script>
 </body>
 </html>

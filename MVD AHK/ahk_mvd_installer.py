@@ -1794,6 +1794,13 @@ class InstallerAPI:
         return result
 
 
+    def get_radial(self):
+        return load_settings().get('radial')
+
+    def save_radial(self, cfg):
+        save_settings({'radial': cfg})
+        return True
+
     def get_menu_items(self, department: str = 'pravo') -> dict:
         """
         Пункты меню «Повседневная» для выбранной структуры — читаются прямо из
@@ -2348,6 +2355,7 @@ class InstallerAPI:
             code = code.replace('const MENU_HIDDEN_ITEMS = [];', f'const MENU_HIDDEN_ITEMS = {hidden_json};')
             binds_dict = {k: v for k, v in (menu_binds or {}).items() if v}
             binds_json = json.dumps(binds_dict, ensure_ascii=False)
+            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(load_settings().get('radial'), ensure_ascii=False))
             code = code.replace('const MENU_BINDS = {};', f'const MENU_BINDS = {binds_json};')
             order_list = menu_order if isinstance(menu_order, list) and menu_order else []
             order_json = json.dumps(order_list)
@@ -2731,6 +2739,7 @@ class InstallerAPI:
             # Привязки меню
             binds_dict = saved.get("menu_binds", {})
             if not isinstance(binds_dict, dict): binds_dict = {}
+            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(load_settings().get('radial'), ensure_ascii=False))
             code = code.replace('const MENU_BINDS = {};', f'const MENU_BINDS = {json.dumps(binds_dict, ensure_ascii=False)};')
             # Порядок меню
             order_list = saved.get("menu_order", [])

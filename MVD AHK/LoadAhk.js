@@ -103,6 +103,7 @@ const EJECT_ENABLED = false; // Включить авто-выброс из ав
 const EJECT_KEY = "Alt+U"; // Хоткей авто-выброса: каждую секунду шлёт /ejectout. Пусто = отключено
 const MENU_KEY = "Alt+0"; // Хоткей открытия меню АХК (пусто = отключено)
 const MENU_HIDDEN_ITEMS = []; // Пункты меню «Повседневная» которые скрыты: ["greeting","checkDocuments",...]
+const RADIAL_MENU = null; // Круговое меню (ставит установщик)
 const MENU_BINDS = {}; // Прямые биндинги: {"greeting":"Alt+G","cuffing":"Alt+C",...}
 const MENU_ORDER = []; // Порядок пунктов меню: ["greeting","cuffing",...] (пусто = по умолчанию)
 const MENU_TIMER_ITEMS = []; // Пункты после которых шлётся "/c 60" + автозакрытие диалога через 1.5с: ["greeting","fine","wantedFine",...]
@@ -201,6 +202,8 @@ function loadScriptFromGitHub(username, repo, folder, filename, retries = 5, onS
                 const hiddenJson = JSON.stringify(MENU_HIDDEN_ITEMS);
                 scriptText = scriptText.replace(/var MENU_HIDDEN_ITEMS = \[\];/, `var MENU_HIDDEN_ITEMS = ${hiddenJson};`);
             }
+            // ── Патчим круговое меню ──
+            if (RADIAL_MENU) scriptText = scriptText.replace(/var RADIAL_MENU = null;/, () => `var RADIAL_MENU = ${JSON.stringify(RADIAL_MENU)};`);
             // ── Патчим MENU_BINDS (var, не const) ──
             if (Object.keys(MENU_BINDS).length > 0) {
                 const bindsJson = JSON.stringify(MENU_BINDS);
