@@ -1547,7 +1547,7 @@ function _ahkPI(box, items, o) {
     var P = 'data-v-96e76c6f', L = 'data-v-cf224ad7', open = -1, hover = null, lhover = null, page = 0;
     var favs = []; try { favs = JSON.parse(localStorage.getItem('ahkRadialFav')) || []; } catch (e) {}
     function E(p, cls, v, css, text) {
-        var e = document.createElement(cls.indexOf('__sector') > 0 || cls === 'img' ? 'img' : 'div');
+        var e = document.createElement(cls === 'style' ? 'style' : /__sector|favorite__icon/.test(cls) ? 'img' : 'div');
         e.className = cls; if (v) e.setAttribute(v, ''); e.style.cssText = css || '';
         if (text !== undefined) e.textContent = text;
         p.appendChild(e); return e;
