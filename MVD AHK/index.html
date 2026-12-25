@@ -195,8 +195,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .grab-modal .game-dialog-wrap{margin-bottom:0}
 /* Каждая настройка — отдельная карточка с цветами лаунчера Hassle (.settings-general__path / .server):
    заливка rgba(238,238,230,.05), рамка rgba(238,238,230,.02), скругление 2vh, при наведении заливка .1 */
-#page-insert .chk-row{box-sizing:border-box;min-height:48px;margin:0 0 8px;padding:10px 14px;border:1px solid #eeeee605;border-radius:12px;background:#eeeee60d;transition:background .25s ease}
-#page-insert .chk-row:hover{background:#eeeee61a}
+#page-insert .chk-row,#page-binds .chk-row{box-sizing:border-box;min-height:48px;margin:0 0 8px;padding:10px 14px;border:1px solid #eeeee605;border-radius:12px;background:#eeeee60d;transition:background .25s ease}
+#page-insert .chk-row:hover,#page-binds .chk-row:hover{background:#eeeee61a}
 #page-insert .hk-box{margin-bottom:8px}
 /* Фокус-кольцо — только если человек сам пользуется клавишей Tab (как в лаунчере Hassle):
    при запуске окно ставит фокус на первую кнопку («Свернуть»), и она обводилась белой рамкой */
@@ -726,15 +726,14 @@ html.kbd .win-controls .win-close:focus-visible{background:#e25544}
         <span class="page-title">Бинды</span>
       </div>
       <div class="content" style="padding:16px 20px 18px">
-        <div class="game-dialog-header" style="margin-bottom:10px">
-          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8 12h8M12 8v8"/></svg>
-          <span id="binds-hint">Выберите пункт и нажмите Enter — назначить кнопку</span>
+        <div class="chk-row" id="row-binds-menu" onclick="openBindsModal()">
+          <div class="chk-text"><span class="chk-lbl">Бинд меню</span><span class="chk-desc">Нажмите, чтобы назначить кнопки</span></div>
         </div>
-        <div class="game-dialog-wrap" style="margin-bottom:14px">
-          <div id="binds-host" class="binds-host" style="display:flex;justify-content:center"></div>
+        <div class="chk-row" id="row-circle-menu">
+          <div class="chk-text"><span class="chk-lbl">Круговое меню</span><span class="chk-desc">Скоро</span></div>
         </div>
         <div class="info-box" style="margin-bottom:10px">
-          Назначьте кнопки для пунктов меню АХК: <b>главное меню</b>, <b>«Повседневная»</b> и <b>выдача лицензий</b>. Выберите пункт в окне (мышью или <b>↑ ↓</b>). Как в игре: <b>Enter</b> или двойной клик на «Повседневная» / «Выдача лицензии» открывает это меню, <b>Esc</b> возвращает назад. Чтобы назначить бинд самому пункту — <b>⌨</b> справа от него; на обычных пунктах это делает и <b>Enter</b>. <b>Delete</b> или <b>✕</b> сбрасывает бинд.<br>
+          Назначьте кнопки для пунктов меню АХК: <b>главное меню</b>, <b>«Повседневная»</b> и <b>выдача лицензий</b>. В окне <b>«Бинд меню»</b> выберите пункт (мышью или <b>↑ ↓</b>). Как в игре: <b>Enter</b> или двойной клик на «Повседневная» / «Выдача лицензии» открывает это меню, <b>Esc</b> возвращает назад. Чтобы назначить бинд самому пункту — <b>⌨</b> справа от него; на обычных пунктах это делает и <b>Enter</b>. <b>Delete</b> или <b>✕</b> сбрасывает бинд.<br>
           Значок <b>⏱</b> (есть только у пунктов «Повседневной») включает отправку команды <b>/c 60</b> после отыгровки этого пункта — диалог «Точное время» закроется сам через 1.5 сек, чтобы не мешал.
         </div>
         <div id="binds-status" style="display:none;font-size:11px;line-height:1.5;margin-bottom:10px"></div>
@@ -834,6 +833,19 @@ html.kbd .win-controls .win-close:focus-visible{background:#e25544}
         <span>Нажмите на предмет — вкл/выкл снаряжение</span>
       </div>
       <div id="grab-host" style="display:flex;justify-content:center"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Окно «Бинд меню»: такая же модалка, как у выбора снаряжения -->
+<div class="grab-modal" id="binds-modal" aria-hidden="true">
+  <div class="grab-modal__container" id="binds-modal-container">
+    <div class="game-dialog-wrap">
+      <div class="game-dialog-header">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8 12h8M12 8v8"/></svg>
+        <span id="binds-hint">Выберите пункт и нажмите Enter — назначить кнопку</span>
+      </div>
+      <div id="binds-host" class="binds-host" style="display:flex;justify-content:center"></div>
     </div>
   </div>
 </div>
@@ -1116,7 +1128,7 @@ function _bindsRenderButtons(){
   var opens=hasSel&&_bindsPage===0&&_bindsSubIndex(_bindsSel)>=0;
   var canBack=_bindsHasRoot()&&_bindsPage>0;
   btns.appendChild(_gwBtn('enter','Enter',opens?'Выбрать':'Назначить',!hasSel,_bindsEnter));
-  btns.appendChild(_gwBtn('esc','Esc',canBack?'Назад':'Отмена',!canBack,_bindsBack));
+  btns.appendChild(_gwBtn('esc','Esc',canBack?'Назад':'Закрыть',false,_bindsEsc));
 }
 // Enter / двойной клик: пункт-меню → открыть его, обычный пункт → назначить бинд
 function _bindsEnter(){
@@ -1201,21 +1213,21 @@ function buildBindsList(){
     });
   }
   _bindsRenderButtons();
+  if(_bindsModalOpen)_gwFit(scroll,'binds-modal-container');
   if(scroll)scroll.scrollTop=keepTop;
 }
 // Клавиши как в игровом диалоге: ↑/↓ — выбор, Enter — выбрать/назначить, Esc — назад; Delete — сбросить бинд выбранного пункта.
-// Работает только на вкладке «Бинды» и когда не открыт захват клавиши (его обработчик ставит defaultPrevented).
+// Работает только при открытом окне «Бинд меню» и когда не открыт захват клавиши (его обработчик ставит defaultPrevented).
 document.addEventListener('keydown',function(e){
   if(e.defaultPrevented||_captureTarget)return;
-  var pg=document.getElementById('page-binds');
-  if(!pg||pg.style.display==='none')return;
+  if(!_bindsModalOpen)return;
   var t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
   if(e.ctrlKey||e.altKey||e.metaKey)return;
   var c=e.code,handled=true;
   if(c==='ArrowDown')_bindsMove(1);
   else if(c==='ArrowUp')_bindsMove(-1);
   else if(c==='Enter'||c==='NumpadEnter')_bindsEnter();
-  else if(c==='Escape')_bindsBack();
+  else if(c==='Escape')_bindsEsc();
   else if(c==='Delete'){if(_bindsSel&&menuItemBinds[_bindsSel])clearMenuBind(_bindsSel);}
   else handled=false;
   if(handled)e.preventDefault();
@@ -1414,8 +1426,9 @@ function toggleAutoGrab(){
 }
 var _grabModalOpen=false;
 // Подгоняем высоту списка под окно (диалог рассчитан на экран 1080p и без этого не влезает в установщик)
-function _grabFit(){
-  var sc=_gq('#gr-scroll'),box=document.getElementById('grab-modal-container');
+function _grabFit(){_gwFit(_gq('#gr-scroll'),'grab-modal-container');}
+function _gwFit(sc,boxId){
+  var box=document.getElementById(boxId);
   if(!sc||!box)return;
   var target=(window.innerHeight||600)-40,vh=65,i=0;
   sc.style.maxHeight=vh+'vh';
@@ -1447,6 +1460,32 @@ function closeGrabModal(){
     if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();e.stopPropagation();closeGrabModal();}
   },true);
   window.addEventListener('resize',function(){if(_grabModalOpen)_grabFit();});
+})();
+// ── «Бинд меню»: открытие / закрытие окна ──
+var _bindsModalOpen=false;
+function openBindsModal(){
+  var m=document.getElementById('binds-modal');
+  if(!m||currentDepartment==='gang'||!_bindsInit())return;   // у «Банды» пунктов для биндов нет
+  _bindsPage=0;_bindsSel=null;_bindsOpener=null;              // всегда открываем с главного меню
+  _bindsModalOpen=true;
+  m.classList.add('show');m.setAttribute('aria-hidden','false');
+  var sc=_bq('#bd-scroll');if(sc)sc.scrollTop=0;
+  buildBindsList();
+}
+function closeBindsModal(){
+  var m=document.getElementById('binds-modal');
+  if(!m)return;
+  _bindsModalOpen=false;
+  m.classList.remove('show');m.setAttribute('aria-hidden','true');
+}
+// Esc: из подменю — назад, из главного меню — закрыть окно
+function _bindsEsc(){
+  if(_bindsHasRoot()&&_bindsPage>0)_bindsBack();else closeBindsModal();
+}
+(function(){
+  var m=document.getElementById('binds-modal');
+  if(m)m.addEventListener('mousedown',function(e){if(e.target===m)closeBindsModal();});
+  window.addEventListener('resize',function(){if(_bindsModalOpen)_gwFit(_bq('#bd-scroll'),'binds-modal-container');});
 })();
 function toggleLicensorHelper(){licensorHelperOn=!licensorHelperOn;document.getElementById('chk-box-licensor').classList.toggle('on',licensorHelperOn);document.getElementById('licensor-wrap').classList.toggle('show',licensorHelperOn);}
 function toggleAutoReissue(){autoReissueOn=!autoReissueOn;document.getElementById('chk-box-reissue').classList.toggle('on',autoReissueOn);document.getElementById('reissue-wrap').classList.toggle('show',autoReissueOn);}
