@@ -3313,7 +3313,7 @@ function _ahkPI(box, items, o) {
       bg.addEventListener('mousedown',function(e){e.stopPropagation();});
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
-      mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','«+» добавляет кнопку, клик по кнопке меняет её. Перетащите, чтобы переместить. Правая кнопка мыши удаляет.');
+      mk(bg,'div','').className='rm-help';bg.lastChild.innerHTML='<div class="rm-help-title">Управление</div><div class="rm-help-row"><b>+</b><span>Добавить кнопку или пункт</span></div><div class="rm-help-row"><b>ЛКМ</b><span>Изменить действие</span></div><div class="rm-help-row"><b>ПКМ</b><span>Удалить</span></div><div class="rm-help-row"><b>Зажать</b><span>Перетащить на другое место или в красную зону, чтобы удалить</span></div><div class="rm-help-row"><b>Подменю</b><span>Клик открывает, повторный клик меняет тип</span></div><div class="rm-help-row"><b>Esc</b><span>Назад, а с главного круга сохранить и закрыть</span></div>';
       before=res?JSON.stringify(res):'';window.addEventListener('keydown',esc,true);
       open();draw();
     });
@@ -3323,5 +3323,15 @@ function _ahkPI(box, items, o) {
 <!-- кнопки окна (свернуть / развернуть / закрыть) всегда поверх затемнений -->
 <style>body>.win-controls{position:fixed;z-index:100010}</style>
 <script>(function(){var w=document.querySelector('.win-controls');if(w)document.body.appendChild(w);})();</script>
+<style>
+.rm-help{position:absolute;left:1.5vh;top:9vh;width:calc(50% - 43vh);min-width:170px;max-width:250px;box-sizing:border-box;padding:1.4vh;border-radius:1.2vh;background:#eeeee60d;border:1px solid #eeeee61a;color:#eeeee6;pointer-events:none}
+.rm-help-title{font-family:var(--font-head);font-style:italic;font-weight:700;text-transform:uppercase;font-size:max(13px,1.9vh);margin-bottom:1vh}
+.rm-help-title::before{content:'';display:inline-block;width:.8vh;height:.8vh;border-radius:50%;background:#ffb110;margin-right:.8vh;vertical-align:middle}
+.rm-help-row{display:flex;gap:1vh;align-items:flex-start;margin-top:.9vh;font-size:max(11px,1.4vh);line-height:1.35}
+.rm-help-row b{flex:0 0 7.5vh;min-width:52px;text-align:center;padding:.2vh 0;border-radius:.6vh;background:#54412080;border:1px solid #ffb11080;color:#ffc95e}
+.rm-help-row span{color:#eeeee6b3}
+/* снежинка «Вставить AHK»: index.css ставил fill:none, и на неактивной вкладке значок пропадал */
+.sidebar .nav-item .nav-ico svg.ny-flake{fill:currentColor}
+</style>
 </body>
 </html>
