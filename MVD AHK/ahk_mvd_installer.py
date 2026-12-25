@@ -1794,6 +1794,19 @@ class InstallerAPI:
         return result
 
 
+    def get_radial_assets(self):
+        out = {}
+        try:
+            import base64
+            folder = self._ahk_js_path().parent
+            for n in ('radial', 'wide_radial', 'option_active', 'option_hover', 'layer_option_hover', 'favorite_disable'):
+                found = list(folder.glob(n + '.svg')) or list(folder.glob(n + '-*.svg'))
+                if found:
+                    out[n + '.svg'] = 'data:image/svg+xml;base64,' + base64.b64encode(found[0].read_bytes()).decode()
+        except Exception:
+            pass
+        return out
+
     def get_radial(self):
         return load_settings().get('radial')
 
