@@ -21,3 +21,4 @@ Owner_Estructura   : *, int              : 9C868FEE3912C9FC    # Кирилл
 Artem_Shapobov     : *              : 1DCF0F485C85390B    # тг: @Artem_Artem4iikk
 Kian_Gosnik        : *, int         : 6CB7E82AF9CFE2BA    # дс: gleb_kian
 Kian_Gancino       : *, int         : 6CB7E82AF9CFE2BA    # дс: gleb_kian
+Kevin_Gosnik       : *              : 50771357BA773E1D    # дс: viktor_paragraph
