@@ -1576,10 +1576,22 @@ var RADIAL_MENU = null;
         else if (name === 'MenuInt_OnDeleteFavItem') syncFav(id - FAV);
         else if (isCategory) {
             var it = items[id - 990000];
-            if (it.items) ui().onSelectOption(id);
+            if (!it) return true;
+            if (it.items) openFolder(it, id);
             else { ui().close(); run(it.action); }
         } else if (acts[id]) run(acts[id]);
         return true;
+    }
+    // пункты папки отдаём так же, как сервер: тогда игра сама ставит их под свою кнопку
+    function openFolder(it, catId) {
+        if (!it.items.length) return;
+        var list = [];
+        for (var j = 0; j < it.items.length; j++) {
+            var s = it.items[j], id = 991000 + (catId - 990000) * 100 + j;
+            if (s) acts[id] = s.action;
+            list.push([0, s ? s.name : '', catId, id]);
+        }
+        ui().onServerResponse(JSON.stringify(['', list]));
     }
     function show() {
         if (window.getInterfaceStatus(NAME)) return;   // открыто меню самой игры
@@ -1590,7 +1602,8 @@ var RADIAL_MENU = null;
             acts[FAV + i] = f.action;
             favs.push([0, f.name, 0, FAV + i, i]);
         });
-        items.forEach(function(it, i) { cats.push([1, it.name, it.icon || 'Menu', 990000 + i]); });
+        // пустые слоты отдаём без названия и значка, чтобы кнопки стояли там же, где в установщике
+        for (var k = 0; k < items.length; k++) { var m = items[k]; cats.push([1, m ? m.name : '', m ? m.icon || 'Menu' : '', 990000 + k]); }
         prev = window.sendClientEvent;
         hooked = function(ev, name, id, flag) {
             if (mine && handle(name, id, flag)) return;
@@ -1598,22 +1611,6 @@ var RADIAL_MENU = null;
         };
         window.sendClientEvent = hooked; sendClientEvent = hooked; mine = true;
         window.openInterface(NAME, JSON.stringify(['', favs.concat(cats)]));
-        var tries = 0;
-        (function fill() {
-            var c = ui();
-            if (!c || !c.menu || !c.$refs || !c.$refs.container || !c.menu[0] || c.menu[0].id !== 990000) {
-                if (++tries < 40) setTimeout(fill, 25);
-                return;
-            }
-            items.forEach(function(it, i) {
-                if (!it.items) return;
-                c.menu[i].options = c.setOptionsPositions(i, it.items.map(function(s, j) {
-                    var id = 991000 + i * 100 + j;
-                    acts[id] = s.action;
-                    return { title: s.name, id: id };
-                }));
-            });
-        })();
         clearInterval(watch);
         watch = setInterval(function() { if (!window.getInterfaceStatus(NAME)) release(); }, 500);
     }

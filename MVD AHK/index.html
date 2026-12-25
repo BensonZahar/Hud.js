@@ -2985,9 +2985,9 @@ function _ahkPI(box, items, o) {
         });
         if (folder) {
             var layer = E(c, 'player-interaction-layer', L), list = folder.items.slice(page * 16, page * 16 + 16);
-            if (o.edit && list.length < 16) list.push({ name: '+', add: true });
+            if (o.edit) for (var k = 0; k < 16; k++) if (!list[k]) list[k] = { name: '+', add: true };
             list.forEach(function(it, i) {
-                var deg = open * 45 - 11.25 + i * 22.5, pos = at(33.23, deg), sec = 22.5 * (i + 2 * open) - 180 / 7;
+                var deg = open * 45 - 11.25 + i * 22.5, pos = at(33.23, deg), sec = 22.5 * (i + 2 * open) - 90 / 7;
                 var b = E(layer, 'player-interaction-layer__item', L, tr({ x: pos.x * 1.02, y: pos.y * 1.02 }), it.name);
                 var s = null;
                 b.onmouseenter = function() { lhover = it; sound('wheel'); s = E(layer, 'player-interaction-layer__sector', L, tr(pos, sec)); s.src = o.img('layer_option_hover.svg'); };
@@ -3001,7 +3001,7 @@ function _ahkPI(box, items, o) {
             var it = items[n], pos = at(21.5, n * 45);
             if (!it) {
                 E(c, 'player-interaction__sector', P, 'height:16vh;' + tr(at(20.76, n * 45), -45 * n)).src = _PI_FREE;
-                if (o.edit) { var plus = E(c, 'player-interaction__item', P, tr(pos)); E(plus, 'player-interaction__title', P, '', '+'); plus.onclick = function() { o.select(items, items.length, true); }; }
+                if (o.edit) { var plus = E(c, 'player-interaction__item', P, tr(pos)); E(plus, 'player-interaction__title', P, '', '+'); plus.onclick = function() { o.select(items, n, true); }; }
                 return;
             }
             var on = n === open, b = E(c, 'player-interaction__item' + (open >= 0 && !on ? ' player-interaction__item_disable' : ''), P, tr(pos));
@@ -3011,10 +3011,11 @@ function _ahkPI(box, items, o) {
             b.onmouseenter = function() { sound('wheel'); if (!on) { s = E(c, 'player-interaction__sector', P, tr(at(20.5, n * 45), n * 45)); s.src = o.img('option_hover.svg'); } };
             b.onmouseleave = function() { if (s) s.remove(); };
             b.onclick = function() {
-                sound('click'); if (o.edit) o.select(items, n);
-                if (it.items) { open = n; page = 0; lhover = null; draw(); } else if (!o.edit) o.pick(it.action);
+                sound('click'); if (it.items) { open = n; page = 0; lhover = null; draw(); }
+                if (o.edit) o.select(items, n); else if (!it.items) o.pick(it.action);
             };
         })(n);
+        if (o.edit) c.onmousedown = drag;
         var mid = E(c, 'player-interaction__inner', P), pages = folder ? Math.max(1, Math.ceil(folder.items.length / 16)) : 1;
         if (folder) { E(mid, 'player-interaction__subtitle', P, '', 'Страница ' + (page + 1) + '/' + pages); E(mid, 'player-interaction__option', P, '', folder.name); }
         var bar = E(mid, 'player-interaction__buttons', P);
@@ -3034,8 +3035,47 @@ function _ahkPI(box, items, o) {
         if (pages > 1) key('E', 'ДАЛЕЕ', api.next, bar, 'margin-left:1.48vh;');
         if (folder && !o.edit) key('H', 'В ИЗБРАННОЕ', api.fav, mid, 'margin-top:1.48vh;');
     }
+    // перетаскивание в редакторе: слот определяется по углу и расстоянию от центра
+    function put(l, i, v) { while (l.length < i) l.push(null); l[i] = v; }
+    function trim(l) { while (l.length && !l[l.length - 1]) l.pop(); }
+    function slot(e, c) {
+        var b = c.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+        var r = Math.sqrt(x * x + y * y) / (window.innerHeight / 100), a = Math.atan2(x, -y) * 180 / Math.PI;
+        if (r > 15.5 && r <= 27.9) return { list: items, i: (Math.round(a / 45) + 8) % 8 };
+        if (open >= 0 && r > 27.9 && r <= 40.5) return { list: items[open].items, i: page * 16 + (Math.round((a - open * 45 + 11.25) / 22.5) + 32) % 16 };
+        return null;
+    }
+    function move(from, to) {
+        var a = from.list[from.i], b = to.list[to.i] || null, folder = items[open];
+        if ((to.list !== items && a.items) || (from.list !== items && b && b.items)) return;   // папку в папку нельзя
+        put(to.list, to.i, a); put(from.list, from.i, b); trim(to.list); trim(from.list);
+        if (folder) open = items.indexOf(folder);
+        o.moved(to.list, to.i);
+    }
+    function drag(e) {
+        var c = e.currentTarget, from = slot(e, c), x = e.clientX, y = e.clientY, ghost = null;
+        if (e.button || !from || !from.list[from.i]) return;
+        e.preventDefault();
+        function mv(ev) {
+            if (!ghost) {
+                if (Math.abs(ev.clientX - x) + Math.abs(ev.clientY - y) < 6) return;
+                ghost = E(box, '', null, 'position:fixed;z-index:99999;pointer-events:none;transform:translate(-50%,-50%);padding:6px 10px;border-radius:8px;background:#e0bf3e;color:#141414;font:600 13px sans-serif;', from.list[from.i].name);
+            }
+            ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+        }
+        function up(ev) {
+            document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+            if (!ghost) return;
+            var to = slot(ev, c);
+            if (to) move(from, to);
+            draw();
+        }
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    }
     var api = {
-        draw: draw,
+        draw: function() { draw(); },
+        opened: function() { return items[open] || null; },
+        openAt: function(n, p) { open = n; page = p || 0; draw(); },
         back: function() { if (page > 0) page--; else if (open >= 0) open = -1; else return o.close(); draw(); },
         next: function() { if (open >= 0 && (page + 1) * 16 < items[open].items.length) { page++; draw(); } },
         fav: function() {
@@ -3083,13 +3123,17 @@ function _ahkPI(box, items, o) {
         opts.push(['cmd','Своя команда…']);
         if(list===cfg.items)opts.push(['folder','Раскрывающаяся папка']);
         choose(opts,'Действие',known?it.action:'cmd',function(v){
-          if(v==='folder'){it.items=[];delete it.action;}else it.action=v==='cmd'?'/':v;
-          draw();pi.draw();
+          if(v==='folder'){it.items=[];delete it.action;pi.openAt(cur.i);}else{it.action=v==='cmd'?'/':v;pi.draw();}
+          draw();
         });
         if(!known){var c=mk(bar,'input',CTL+'width:100px;');c.value=it.action;c.onchange=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
       }
-      btn('Удалить',function(){list.splice(cur.i,1);cur=null;draw();if(list===cfg.items){open();}else pi.draw();});
+      btn('Удалить',function(){list[cur.i]=null;while(list.length&&!list[list.length-1])list.pop();cur=null;draw();if(list===cfg.items){open();}else pi.draw();});
     }
+    function free(l,max){for(var i=0;i<max;i++)if(!l[i])return i;return -1;}
+    var f=pi.opened(),root=free(cfg.items,8);
+    if(root>=0)btn('+ Папка',function(){cfg.items[root]={name:'Новая папка',icon:'Menu',items:[]};cur={list:cfg.items,i:root};pi.openAt(root);draw();});
+    if(f)btn('+ Пункт в «'+f.name+'»',function(){var i=free(f.items,1000);if(i<0)i=1000;f.items[i]={name:'Новый пункт',action:'greeting'};cur={list:f.items,i:i};pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));draw();});
     btn('Сохранить',function(){window.pywebview.api.save_radial(cfg).then(function(){bg.remove();});});
     btn('Отмена',function(){bg.remove();});
   }
@@ -3099,9 +3143,10 @@ function _ahkPI(box, items, o) {
       img:function(n){return assets[n]||'';},
       close:function(){},
       select:function(list,i,add){
-        if(add){list[i]={name:'Новая кнопка',action:'greeting',icon:'Menu'};}
+        if(add){while(list.length<i)list.push(null);list[i]={name:'Новая кнопка',action:'greeting',icon:'Menu'};}
         cur={list:list,i:i};draw();if(add)pi.draw();
-      }
+      },
+      moved:function(list,i){cur={list:list,i:i};draw();}
     });
   }
   var r=document.getElementById('row-circle-menu');
@@ -3113,6 +3158,7 @@ function _ahkPI(box, items, o) {
       bg=mk(document.body,'div',"position:fixed;inset:0;z-index:9000;background:#141414;font-family:'Hassle Open Sans','Open Sans',sans-serif;");
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
+      mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','Зажмите кнопку и перетащите. Пункты открытой папки находятся на внешнем круге.');
       open();draw();
     });
   };
