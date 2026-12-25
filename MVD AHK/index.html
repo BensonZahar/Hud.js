@@ -3178,14 +3178,11 @@ function _ahkPI(box, items, o) {
         var icons=[['Menu','Меню'],['Organization','Организация'],['Family','Семья'],['Character','Персонаж'],['Vehicle','Транспорт'],['Buildings','Недвижимость'],['Other','Другое'],['Favorite','Важное']];
         btn('Значок',function(){pick('Значок кнопки',icons,it.icon||'Menu',function(v){it.icon=v;pi.draw();});});
       }
-      btn(it.items?'Тип кнопки':'Изменить действие',function(){choosePick(list,cur.i);});
-      if(list===cfg.items&&!it.items)btn('Тип кнопки',function(){chooseType(list,cur.i);});
-      btn('Удалить',function(){list[cur.i]=null;while(list.length&&!list[list.length-1])list.pop();cur=null;draw();if(list===cfg.items){open();}else pi.draw();});
     }
-    function free(l,max){for(var i=0;i<max;i++)if(!l[i])return i;return -1;}
-    var f=pi.opened(),root=free(cfg.items,8);
-    if(root>=0)btn('+ Кнопка',function(){choosePick(cfg.items,root);});
-    if(f)btn('+ Пункт в «'+f.name+'»',function(){var i=free(f.items,1000);if(i<0)i=f.items.length;pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));choosePick(f.items,i);});
+    // остальное делается мышью; кнопка нужна только когда на круге подменю не осталось свободных «+»
+    var f=pi.opened();
+    function free(l){var i=0;while(l[i])i++;return i;}
+    if(f&&free(f.items)>=16)btn('+ Пункт',function(){var i=free(f.items);pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));choosePick(f.items,i);});
     btn('Сохранить',finish);
     btn('Отмена',shut);
   }
@@ -3316,12 +3313,15 @@ function _ahkPI(box, items, o) {
       bg.addEventListener('mousedown',function(e){e.stopPropagation();});
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
-      mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','Перетащите кнопку, чтобы переместить её или удалить. Правая кнопка мыши тоже удаляет.');
+      mk(bg,'div','position:absolute;left:10px;top:8px;max-width:190px;color:#f4f1e1;font-size:12px;line-height:1.4;','«+» добавляет кнопку, клик по кнопке меняет её. Перетащите, чтобы переместить. Правая кнопка мыши удаляет.');
       before=res?JSON.stringify(res):'';window.addEventListener('keydown',esc,true);
       open();draw();
     });
   };
 })();
 </script>
+<!-- кнопки окна (свернуть / развернуть / закрыть) всегда поверх затемнений -->
+<style>body>.win-controls{position:fixed;z-index:100010}</style>
+<script>(function(){var w=document.querySelector('.win-controls');if(w)document.body.appendChild(w);})();</script>
 </body>
 </html>
