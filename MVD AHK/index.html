@@ -3011,8 +3011,8 @@ function _ahkPI(box, items, o) {
             b.onmouseenter = function() { sound('wheel'); if (!on) { s = E(c, 'player-interaction__sector', P, tr(at(20.5, n * 45), n * 45)); s.src = o.img('option_hover.svg'); } };
             b.onmouseleave = function() { if (s) s.remove(); };
             b.onclick = function() {
-                sound('click'); if (it.items) { open = n; page = 0; lhover = null; draw(); }
-                if (o.edit) o.select(items, n); else if (!it.items) o.pick(it.action);
+                sound('click'); var was = open === n; if (it.items && !was) { open = n; page = 0; lhover = null; draw(); }
+                if (o.edit) o.select(items, n, false, was); else if (!it.items) o.pick(it.action);
             };
         })(n);
         if (o.edit) { c.onmousedown = drag; c.oncontextmenu = menu; }
@@ -3156,29 +3156,17 @@ function _ahkPI(box, items, o) {
       var list=cur.list,it=list[cur.i];
       var n=mk(bar,'input',CTL+'width:150px;');n.value=it.name;n.onchange=function(){it.name=n.value;pi.draw();};
       if(list===cfg.items){
-        choose([['Menu','Значок: меню'],['Organization','Организация'],['Family','Семья'],['Character','Персонаж'],['Vehicle','Транспорт'],['Buildings','Недвижимость'],['Other','Другое'],['Favorite','Важное']],'Значок',it.icon||'Menu',function(v){it.icon=v;pi.draw();});
+        var icons=[['Menu','Меню'],['Organization','Организация'],['Family','Семья'],['Character','Персонаж'],['Vehicle','Транспорт'],['Buildings','Недвижимость'],['Other','Другое'],['Favorite','Важное']];
+        btn('Значок',function(){pick('Значок кнопки',icons,it.icon||'Menu',function(v){it.icon=v;pi.draw();});});
       }
-      if(!it.items){
-        var opts=ALL_MENU_ITEMS.map(function(m){return [m.action,m.label];});
-        var known=ALL_MENU_ITEMS.some(function(m){return m.action===it.action;});
-        opts.push(['cmd','Своя команда…']);
-        if(list===cfg.items)opts.push(['folder','С подменю']);
-        choose(opts,'Действие',known?it.action:'cmd',function(v){
-          if(v==='folder'){it.items=[];delete it.action;pi.openAt(cur.i);}else{
-            var label=function(x){var m=ALL_MENU_ITEMS.filter(function(q){return q.action===x;})[0];return m?m.label:'';};
-            if(it.name==='Новая кнопка'||it.name==='Новый пункт'||it.name===label(it.action))it.name=label(v)||it.name;
-            it.action=v==='cmd'?'/':v;pi.draw();
-          }
-          draw();
-        });
-        if(!known){var c=mk(bar,'input',CTL+'width:100px;');c.value=it.action;c.onchange=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
-      }
+      btn('Изменить действие',function(){choosePick(list,cur.i);});
+      if(!it.items&&!label(it.action)){var c=mk(bar,'input',CTL+'width:110px;');c.value=it.action;c.placeholder='/команда';c.onchange=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
       btn('Удалить',function(){list[cur.i]=null;while(list.length&&!list[list.length-1])list.pop();cur=null;draw();if(list===cfg.items){open();}else pi.draw();});
     }
     function free(l,max){for(var i=0;i<max;i++)if(!l[i])return i;return -1;}
     var f=pi.opened(),root=free(cfg.items,8);
-    if(root>=0)btn('+ Кнопка',function(){ask(root);});
-    if(f)btn('+ Пункт в «'+f.name+'»',function(){var i=free(f.items,1000);if(i<0)i=1000;f.items[i]={name:'Новый пункт',action:'greeting'};cur={list:f.items,i:i};pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));draw();});
+    if(root>=0)btn('+ Кнопка',function(){choosePick(cfg.items,root);});
+    if(f)btn('+ Пункт в «'+f.name+'»',function(){var i=free(f.items,1000);if(i<0)i=f.items.length;pi.openAt(cfg.items.indexOf(f),Math.floor(i/16));choosePick(f.items,i);});
     btn('Сохранить',finish);
     btn('Отмена',shut);
   }
@@ -3187,10 +3175,10 @@ function _ahkPI(box, items, o) {
       edit:true,
       img:function(n){return assets[n]||'';},
       close:finish,
-      select:function(list,i,add){
-        if(add&&list===cfg.items){ask(i);return;}
-        if(add){while(list.length<i)list.push(null);list[i]={name:'Новая кнопка',action:'greeting',icon:'Menu'};}
-        cur={list:list,i:i};draw();if(add)pi.draw();
+      select:function(list,i,add,was){
+        var x=add?null:list[i];
+        cur=x?{list:list,i:i}:null;draw();
+        if(add||!x.items||was)choosePick(list,i);   // подменю: первый клик открывает, повторный меняет
       },
       removed:function(){cur=null;draw();},
       moved:function(list,i){cur={list:list,i:i};draw();}
@@ -3212,30 +3200,66 @@ function _ahkPI(box, items, o) {
   function load(){if(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_radial)window.pywebview.api.get_radial().then(refresh);}
   window.addEventListener('pywebviewready',load);load();
   function shut(){
+    unpick();
     window.removeEventListener('keydown',esc,true);
     if(capDone){window.removeEventListener('keydown',capDone,true);window.removeEventListener('mousedown',capDone,true);capDone=null;}
     bg.remove();
   }
-  var chooser=null;
-  function unask(){if(chooser){chooser.remove();chooser=null;}}
-  // выбор типа новой кнопки
-  function ask(i){
-    unask();
-    var sh=chooser=mk(bg,'div','position:absolute;inset:0;z-index:100001;background:#000b;display:flex;align-items:center;justify-content:center;gap:14px;');
-    sh.onclick=function(e){if(e.target===sh)unask();};
-    function card(title,desc,sub){
-      var b=mk(sh,'button',CTL+'width:210px;padding:18px 14px;cursor:pointer;');
-      mk(b,'div','font-size:15px;font-weight:700;color:#e0bf3e;margin-bottom:6px;',title);
-      mk(b,'div','font-size:12px;line-height:1.4;',desc);
-      b.onclick=function(){
-        unask();
-        while(cfg.items.length<i)cfg.items.push(null);
-        cfg.items[i]=sub?{name:'Подменю',icon:'Menu',items:[]}:{name:'Новая кнопка',action:'greeting',icon:'Menu'};
-        cur={list:cfg.items,i:i};pi.openAt(sub?i:-1);draw();
-      };
+  var pm=null,proot=null,prows=[],psel=0,pcb=null;
+  function picking(){return !!pm&&pm.classList.contains('show');}
+  function unpick(){if(pm)pm.classList.remove('show');}
+  function mark(n){
+    psel=(n+prows.length)%prows.length;
+    [].forEach.call(proot.querySelector('#rm-items').children,function(row,k){
+      row.classList.toggle('window-table__item_selected',k===psel);if(k===psel)row.scrollIntoView({block:'nearest'});
+    });
+  }
+  function accept(){var v=prows[psel][0],f=pcb;unpick();f(v);}
+  function pick(title,rows,current,cb){
+    if(!pm){
+      pm=mk(document.body,'div','z-index:100002;');pm.className='grab-modal';
+      pm.innerHTML='<div class="grab-modal__container"><div class="game-dialog-wrap"><div style="display:flex;justify-content:center"></div></div></div>';
+      proot=_gwMount(pm.querySelector('.game-dialog-wrap > div'),'rm','AHK by konstt',65);
+      pm.addEventListener('mousedown',function(e){e.stopPropagation();if(e.target===pm)unpick();});
     }
-    card('Обычная кнопка','Нажали в игре, и действие сразу выполняется',false);
-    card('С подменю','Нажали в игре, и открывается круг с пунктами на выбор',true);
+    prows=rows;pcb=cb;
+    proot.querySelector('#rm-title').textContent=title;
+    var box=proot.querySelector('#rm-items');box.innerHTML='';
+    rows.forEach(function(x,n){
+      var row=document.createElement('div');row.className='window-table__item';row.setAttribute(_V,'');
+      var col=document.createElement('div');col.className='window-table__col';col.setAttribute(_V,'');col.textContent=(n+1)+'. '+x[1];
+      row.appendChild(col);row.onclick=function(){mark(n);};row.ondblclick=function(){mark(n);accept();};box.appendChild(row);
+    });
+    var btns=proot.querySelector('#rm-btns');btns.innerHTML='';
+    btns.appendChild(_gwBtn('enter','Enter','Выбрать',false,accept));
+    btns.appendChild(_gwBtn('esc','Esc','Закрыть',false,unpick));
+    pm.classList.add('show');
+    var at=0;rows.forEach(function(x,n){if(x[0]===current)at=n;});mark(at);
+  }
+  function label(a){var m=ALL_MENU_ITEMS.filter(function(q){return q.action===a;})[0];return m?m.label.replace(/^\d+\.\s*/,''):'';}
+  function choosePick(list,i){
+    var x=list[i]||null,main=list===cfg.items,rows=[];
+    if(main)rows.push(['folder','С подменю (откроется круг с пунктами)']);
+    ALL_MENU_ITEMS.forEach(function(m){rows.push([m.action,label(m.action)]);});
+    rows.push(['cmd','Своя команда…']);
+    pick(x?'Изменить: '+x.name:(main?'Новая кнопка':'Новый пункт подменю'),rows,
+      x?(x.items?'folder':(label(x.action)?x.action:'cmd')):null,function(v){apply(list,i,v);});
+  }
+  function apply(list,i,v){
+    var x=list[i];
+    if(x&&x.items){
+      if(v==='folder')return;
+      if(x.items.some(Boolean)&&!confirm('Пункты подменю «'+x.name+'» будут удалены. Продолжить?'))return;
+    }
+    if(!x){while(list.length<i)list.push(null);x=list[i]={name:'',icon:'Menu'};}
+    var auto=!x.name||x.name==='Подменю'||x.name==='Команда'||x.name===label(x.action);
+    if(v==='folder'){x.items=[];delete x.action;if(auto)x.name='Подменю';}
+    else{delete x.items;x.action=v==='cmd'?'/':v;if(auto)x.name=v==='cmd'?'Команда':label(v);}
+    cur={list:list,i:i};
+    if(x.items)pi.openAt(i);
+    else if(pi.opened()&&!pi.opened().items)pi.openAt(-1);
+    else pi.draw();
+    draw();
   }
   function finish(){
     if(document.activeElement)document.activeElement.blur();
@@ -3244,9 +3268,15 @@ function _ahkPI(box, items, o) {
     window.pywebview.api.save_radial(cfg).then(function(){shut();refresh(cfg);});
   }
   function esc(e){
-    if(e.key!=='Escape'||capDone)return;   // Esc во время назначения кнопки только отменяет назначение
+    if(capDone)return;   // идёт назначение кнопки
+    var k=e.key;
+    if(picking()){
+      var act={Escape:unpick,Enter:accept,ArrowUp:function(){mark(psel-1);},ArrowDown:function(){mark(psel+1);}}[k];
+      if(act){e.preventDefault();e.stopImmediatePropagation();act();}
+      return;
+    }
+    if(k!=='Escape')return;
     e.preventDefault();e.stopImmediatePropagation();
-    if(chooser){unask();return;}
     if(pi.opened()){pi.back();cur=null;draw();}else finish();
   }
   r.onclick=function(){
