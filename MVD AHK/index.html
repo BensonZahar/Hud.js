@@ -203,8 +203,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 html:not(.kbd) :focus-visible{outline:none!important}
 html.kbd .win-controls .win-btn:focus-visible{background:#ffffff1a}
 html.kbd .win-controls .win-close:focus-visible{background:#e25544}
-#chk-box-grab{cursor:pointer}
-#chk-box-grab::after{content:'';position:absolute;inset:-7px -9px}
+#chk-box-grab,#chk-box-binds{cursor:pointer}
+#chk-box-grab::after,#chk-box-binds::after{content:'';position:absolute;inset:-7px -9px}
 </style>
 <style id="ahk-side-css">
 /* ── Страница «Вставить АХК»: слева панель (как список серверов лаунчера), справа лента цели + настройки ── */
@@ -728,6 +728,7 @@ html.kbd .win-controls .win-close:focus-visible{background:#e25544}
       <div class="content" style="padding:16px 20px 18px">
         <div class="chk-row" id="row-binds-menu" onclick="openBindsModal()">
           <div class="chk-text"><span class="chk-lbl">Бинд меню</span><span class="chk-desc">Нажмите, чтобы назначить кнопки</span></div>
+          <div class="chk-box" id="chk-box-binds" role="switch" aria-checked="false" onclick="event.stopPropagation();toggleMenuBinds()"><div class="chk-knob"></div></div>
         </div>
         <div class="chk-row" id="row-circle-menu">
           <div class="chk-text"><span class="chk-lbl">Круговое меню</span><span class="chk-desc">Скоро</span></div>
@@ -895,7 +896,7 @@ function _readProfile(){
   Object.keys(menuItemBinds).forEach(function(a){if(menuItemBinds[a])binds[a]=menuItemBinds[a];});
   Object.keys(menuItemTimers).forEach(function(a){if(menuItemTimers[a])timers.push(a);});
   return _copy({use_callsign:callsignOn,callsign:document.getElementById('f-callsign').value.trim(),auto_grab:getGrabSettings(),
-    swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_key:menuKey,menu_binds:binds,menu_timer_items:timers});
+    swap_enabled:swapEnabled,swap_key:swapKey,eject_enabled:ejectEnabled,eject_key:ejectKey,menu_key:menuKey,menu_binds:menuBindsOff?{}:binds,menu_binds_off:menuBindsOff,menu_binds_saved:menuBindsOff?binds:{},menu_timer_items:menuBindsOff?[]:timers,menu_timer_saved:menuBindsOff?timers:[]});
 }
 function _applyProfile(p,dept){
   p=_copy(p||{});
@@ -908,8 +909,10 @@ function _applyProfile(p,dept){
   menuKey=p.menu_key===undefined?'Alt+0':p.menu_key;
   document.getElementById('f-swap-key').value=_keyDisplayRu(swapKey);
   document.getElementById('f-eject-key').value=_keyDisplayRu(ejectKey);
-  menuItemBinds=_copy(p.menu_binds||{});
-  menuItemTimers={};(p.menu_timer_items||[]).forEach(function(a){menuItemTimers[a]=true;});
+  menuBindsOff=!!p.menu_binds_off;
+  menuItemBinds=_copy((menuBindsOff?p.menu_binds_saved:p.menu_binds)||{});
+  menuItemTimers={};((menuBindsOff&&p.menu_timer_saved)||p.menu_timer_items||[]).forEach(function(a){menuItemTimers[a]=true;});
+  _bindsRefresh();
 }
 function _storeProfile(){if(PROFILE_DEPTS.indexOf(currentDepartment)!==-1)deptProfiles[currentDepartment]=_readProfile();}
 function _persistProfiles(){
@@ -1163,6 +1166,7 @@ function _bindsIcon(cls,title,svg,onclick){
   return b;
 }
 function buildBindsList(){
+  _bindsRefresh();
   if(!_bindsInit())return;
   var container=_bq('#bd-items');
   var scroll=_bq('#bd-scroll');
@@ -1234,19 +1238,23 @@ document.addEventListener('keydown',function(e){
 });
 function clearMenuBind(action){
   menuItemBinds[action]='';
+  menuBindsOff=false;
   buildBindsList();
 }
 function getMenuBinds(){
   var result={};
+  if(menuBindsOff)return result;
   ALL_MENU_ITEMS.forEach(function(it){if(menuItemBinds[it.action])result[it.action]=menuItemBinds[it.action];});
   return result;
 }
 function toggleMenuTimer(action){
   menuItemTimers[action]=!menuItemTimers[action];
+  menuBindsOff=false;
   buildBindsList();
 }
 function getMenuTimerItems(){
   var result=[];
+  if(menuBindsOff)return result;
   ALL_MENU_ITEMS.forEach(function(it){if(menuItemTimers[it.action])result.push(it.action);});
   return result;
 }
@@ -1461,6 +1469,21 @@ function closeGrabModal(){
   },true);
   window.addEventListener('resize',function(){if(_grabModalOpen)_grabFit();});
 })();
+// ── «Бинд меню»: переключатель (как у авто-снаряжения) ──
+// Есть хоть один бинд или ⏱ — включено. Выключение НЕ стирает выбор: в игру он не вставляется, но остаётся в настройках.
+var menuBindsOff=false;
+function _bindsCount(){var n=0;[menuItemBinds,menuItemTimers].forEach(function(o){Object.keys(o).forEach(function(a){if(o[a])n++;});});return n;}
+function _bindsIsOn(){return currentDepartment!=='gang'&&!menuBindsOff&&_bindsCount()>0;}
+function _bindsRefresh(){
+  var box=document.getElementById('chk-box-binds');
+  if(box){var on=_bindsIsOn();box.classList.toggle('on',on);box.setAttribute('aria-checked',on?'true':'false');}
+}
+function toggleMenuBinds(){
+  if(currentDepartment==='gang')return;
+  if(!_bindsIsOn()&&_bindsCount()===0){openBindsModal();return;}   // включать нечего — сначала назначить
+  menuBindsOff=_bindsIsOn();
+  _bindsRefresh();_persistProfiles();
+}
 // ── «Бинд меню»: открытие / закрытие окна ──
 var _bindsModalOpen=false;
 function openBindsModal(){
@@ -1477,6 +1500,7 @@ function closeBindsModal(){
   if(!m)return;
   _bindsModalOpen=false;
   m.classList.remove('show');m.setAttribute('aria-hidden','true');
+  _persistProfiles();
 }
 // Esc: из подменю — назад, из главного меню — закрыть окно
 function _bindsEsc(){
@@ -1762,6 +1786,7 @@ function _applyCapture(combo){
   } else if(_captureTarget&&_captureTarget.indexOf('bind:')===0){
     var action=_captureTarget.slice(5);
     menuItemBinds[action]=combo;
+    menuBindsOff=false;
     buildBindsList();
   }
   _hideOverlay();
