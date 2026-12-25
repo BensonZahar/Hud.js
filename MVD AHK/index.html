@@ -3178,8 +3178,8 @@ function _ahkPI(box, items, o) {
         var icons=[['Menu','Меню'],['Organization','Организация'],['Family','Семья'],['Character','Персонаж'],['Vehicle','Транспорт'],['Buildings','Недвижимость'],['Other','Другое'],['Favorite','Важное']];
         btn('Значок',function(){pick('Значок кнопки',icons,it.icon||'Menu',function(v){it.icon=v;pi.draw();});});
       }
-      btn('Изменить действие',function(){choosePick(list,cur.i);});
-      if(!it.items&&!label(it.action)){var c=mk(bar,'input',CTL+'width:110px;');c.value=it.action;c.placeholder='/команда';c.onchange=function(){it.action='/'+c.value.replace(/^\/+/,'');};}
+      btn(it.items?'Тип кнопки':'Изменить действие',function(){choosePick(list,cur.i);});
+      if(list===cfg.items&&!it.items)btn('Тип кнопки',function(){chooseType(list,cur.i);});
       btn('Удалить',function(){list[cur.i]=null;while(list.length&&!list[list.length-1])list.pop();cur=null;draw();if(list===cfg.items){open();}else pi.draw();});
     }
     function free(l,max){for(var i=0;i<max;i++)if(!l[i])return i;return -1;}
@@ -3258,12 +3258,20 @@ function _ahkPI(box, items, o) {
     var at=0;rows.forEach(function(x,n){if(x[0]===current)at=n;});mark(at);
   }
   function label(a){var m=ALL_MENU_ITEMS.filter(function(q){return q.action===a;})[0];return m?m.label.replace(/^\d+\.\s*/,''):'';}
+  // новая кнопка на внутреннем круге: сначала отдельное окно с типом, потом список «Бинд меню»
   function choosePick(list,i){
-    var x=list[i]||null,main=list===cfg.items,extra=[];
-    if(main)extra.push({action:'folder',label:'С подменю (откроется круг с пунктами)',timer:false});
-    extra.push({action:'cmd',label:'Своя команда…',timer:false});
-    _bindsOpenPick(x?'Изменить: '+x.name:(main?'Новая кнопка':'Новый пункт подменю'),
-      x?(x.items?'folder':(label(x.action)?x.action:'cmd')):null,extra,function(v){apply(list,i,v);});
+    var x=list[i];
+    if(list===cfg.items&&(!x||x.items))chooseType(list,i);else chooseAction(list,i);
+  }
+  function chooseType(list,i){
+    var x=list[i];
+    pick(x?'Тип: '+x.name:'Новая кнопка',[['action','Обычная кнопка (действие сразу)'],['folder','С подменю (круг с пунктами)']],
+      x?(x.items?'folder':'action'):null,function(v){if(v==='folder')apply(list,i,v);else chooseAction(list,i);});
+  }
+  function chooseAction(list,i){
+    var x=list[i];
+    _bindsOpenPick(x?'Изменить: '+x.name:(list===cfg.items?'Новая кнопка':'Новый пункт подменю'),
+      x&&!x.items?x.action:null,[],function(v){apply(list,i,v);});
   }
   function apply(list,i,v){
     var x=list[i];
@@ -3274,7 +3282,7 @@ function _ahkPI(box, items, o) {
     if(!x){while(list.length<i)list.push(null);x=list[i]={name:'',icon:'Menu'};}
     var auto=!x.name||x.name==='Подменю'||x.name==='Команда'||x.name===label(x.action);
     if(v==='folder'){x.items=[];delete x.action;if(auto)x.name='Подменю';}
-    else{delete x.items;x.action=v==='cmd'?'/':v;if(auto)x.name=v==='cmd'?'Команда':label(v);}
+    else{delete x.items;x.action=v;if(auto)x.name=label(v);}
     cur={list:list,i:i};
     if(x.items)pi.openAt(i);
     else if(pi.opened()&&!pi.opened().items)pi.openAt(-1);
