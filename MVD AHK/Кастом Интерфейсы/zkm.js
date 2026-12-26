@@ -66,6 +66,44 @@ function parseSubArticles(text){
 	return result;
 }
 
+// ══════════════════════════════════════════════════════════════════
+//  Производительность: задержка поиска, порционный вывод, кэши
+// ══════════════════════════════════════════════════════════════════
+const SEARCH_DELAY_MS=250; // поиск запускается после паузы в наборе
+const LAW_PAGE_LINES=120;  // сколько строк законов рисуем за один раз
+const HL_MIN_LEN=3;        // подсветка с 3 букв: на 1–2 буквах совпадает почти всё
+
+const _linesCache=new Map();
+function lawLines(text){
+	const key=text||"";
+	let lines=_linesCache.get(key);
+	if(!lines){lines=parseLawLines(key);_linesCache.set(key,lines);}
+	return lines;
+}
+// HTML статьи разбирается один раз, а не на каждую букву в поиске
+const _indexCache=new WeakMap();
+const _stripHtml=html=>normalizeText(String(html||"").replace(/<[^>]+>/g," ").replace(/\s+/g," "));
+function articleIndex(a){
+	let idx=_indexCache.get(a);
+	if(!idx){
+		idx={
+			title:normalizeText(a.title),
+			plain:_stripHtml(a.text),
+			subs:parseSubArticles(a.text).map(s=>({num:s.num,html:s.html,title:s.title,titleNorm:normalizeText(s.title),plain:_stripHtml(s.html)}))
+		};
+		_indexCache.set(a,idx);
+	}
+	return idx;
+}
+// Замороженные данные Vue не оборачивает в реактивные прокси
+function deepFreeze(obj){
+	if(obj&&typeof obj==="object"&&!Object.isFrozen(obj)){
+		Object.freeze(obj);
+		for(const k in obj)deepFreeze(obj[k]);
+	}
+	return obj;
+}
+
 // ── Статические узлы ──────────────────────────────────────────────
 const _hoisted_search={class:"laws-helper__search"};
 const _hoisted_body={class:"laws-helper__body"};
@@ -91,7 +129,7 @@ function parseLawLines(text){
 // Строка с совпадением режется на слова-блоки (flex-wrap), без inline-разметки.
 function searchTerms(search){
 	const q=normalizeText(String(search||"").trim());
-	if(q.length<2&&!isNumericQuery(q))return[];
+	if(q.length<HL_MIN_LEN&&!isNumericQuery(q))return[];
 	return[...new Set([q,fixLayout(q)])].filter(Boolean);
 }
 function hlNode(cls,str,terms){
@@ -100,7 +138,7 @@ function hlNode(cls,str,terms){
 	for(const t of terms)for(let i=norm.indexOf(t);i!==-1;i=norm.indexOf(t,i+t.length)){
 		hit.fill(true,i,i+t.length);any=true;
 	}
-	if(!any)return noBlock(),plainEl("div",{key:"plain",class:cls},toDisplayString(str),-2);
+	if(!any)return noBlock(),plainEl("div",{key:cls+"-plain",class:cls},toDisplayString(str),-2);
 	const words=[];
 	for(const m of str.matchAll(/\S+/g)){
 		const parts=[];
@@ -112,7 +150,7 @@ function hlNode(cls,str,terms){
 		const end=m.index+m[0].length;
 		words.push({parts,join:!!(hit[end]&&hit[end-1])});
 	}
-	return noBlock(),plainEl("div",{key:"hl",class:normalizeClass([cls,"zkm-hl-text"])},words.map((w,i)=>
+	return noBlock(),plainEl("div",{key:cls+"-hl",class:normalizeClass([cls,"zkm-hl-text"])},words.map((w,i)=>
 		createBaseVNode("div",{key:i,class:normalizeClass(["zkm-hl-word",{"zkm-hl-word_join":w.join}])},[
 			...w.parts.map((p,j)=>createBaseVNode("div",{key:j,class:p.on?"zkm-hl":"zkm-nohl"},toDisplayString(p.s),1)),
 			w.join?createBaseVNode("div",{key:"sp",class:"zkm-hl zkm-hl-space"}):createCommentVNode("",true)
@@ -121,7 +159,7 @@ function hlNode(cls,str,terms){
 }
 
 function renderLawText(text,terms){
-	return plainEl("div",{key:"text",class:"laws-helper__inline-article-text"},parseLawLines(text).map((ln,i)=>
+	return plainEl("div",{key:"text",class:"laws-helper__inline-article-text"},lawLines(text).map((ln,i)=>
 		createBaseVNode("div",{key:i,class:"zkm-law-line zkm-law-line_"+ln.type},[
 			ln.mark?createBaseVNode("div",{key:"m",class:"zkm-law-mark"},toDisplayString(ln.mark),1):createCommentVNode("",true),
 			ln.text?hlNode("zkm-law-body",ln.text,terms):createCommentVNode("",true)
@@ -135,15 +173,14 @@ function renderLawText(text,terms){
 //  В слоте: строка табов + кнопок, строка поиска, тело
 //  (ЗАКОНЫ / РОЗЫСК / ШТРАФЫ / БИНДЕР).
 // ══════════════════════════════════════════════════════════════════
-function renderSearch(tabKey,$data){
+function renderSearch(tabKey,$options){
 	return noBlock(),plainEl("div",{key:"search",class:"laws-helper__search"},[
 		createBaseVNode("span",{class:"laws-helper__search-icon",innerHTML:SVG_SEARCH}),
 		createBaseVNode("input",{
 			type:"text",
 			placeholder:tabKey==="fines"?"Поиск статьи КоАП...":tabKey==="laws"?"Поиск по статьям и документам...":"Поиск нарушения...",
-			value:$data.search,
-			onInput:$event=>{$data.search=$event.target.value}
-		},null,40,["value","onInput","placeholder"])
+			onInput:$event=>$options.onSearchInput($event.target.value)
+		},null,40,["onInput","placeholder"])
 	],-2);
 }
 
@@ -180,7 +217,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 					)),128))
 				])),
 				createBaseVNode("div",{class:"zkm__header-actions"},[
-					headSearch?renderSearch(currentTabKey,$data):createCommentVNode("",true),
+					headSearch?renderSearch(currentTabKey,$options):createCommentVNode("",true),
 					createBaseVNode("div",{
 						class:"laws-helper__icon-btn laws-helper__close-btn",
 						onClick:$options.close
@@ -188,7 +225,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 				])
 			]),
 			// ─── Строка поиска (на табе ЗАКОНЫ она справа в шапке) ───────
-			!headSearch?renderSearch(currentTabKey,$data):createCommentVNode("",true),
+			!headSearch?renderSearch(currentTabKey,$options):createCommentVNode("",true),
 			// Фильтр по документу — только для таба ЗАКОНЫ. Отдельным блоком под поиском, две строки без переноса
 			// (flex-wrap и прокрутка вбок в игре работают ненадёжно).
 			currentTabKey==="laws"
@@ -196,57 +233,57 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 						createBaseVNode("div",{class:"laws-helper__search-filters-row"},[
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="all"}]),
-								onClick:$event=>{$data.lawDocType="all";}
+								onClick:$event=>$options.selectLawDoc("all")
 							},"Все",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_koap",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="koap"}]),
-								onClick:$event=>{$data.lawDocType="koap";}
+								onClick:$event=>$options.selectLawDoc("koap")
 							},"КоАП",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_uk",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="uk"}]),
-								onClick:$event=>{$data.lawDocType="uk";}
+								onClick:$event=>$options.selectLawDoc("uk")
 							},"УК",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_proc",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="proc"}]),
-								onClick:$event=>{$data.lawDocType="proc";}
+								onClick:$event=>$options.selectLawDoc("proc")
 							},"Проц.",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_kto",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="kto"}]),
-								onClick:$event=>{$data.lawDocType="kto";}
+								onClick:$event=>$options.selectLawDoc("kto")
 							},"КТО",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_euss",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="euss"}]),
-								onClick:$event=>{$data.lawDocType="euss";}
+								onClick:$event=>$options.selectLawDoc("euss")
 							},"ЕУСС",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_zot",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="zot"}]),
-								onClick:$event=>{$data.lawDocType="zot";}
+								onClick:$event=>$options.selectLawDoc("zot")
 							},"ЗОТ",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_euvs",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="euvs"}]),
-								onClick:$event=>{$data.lawDocType="euvs";}
+								onClick:$event=>$options.selectLawDoc("euvs")
 							},"ЕУВС",10,["onClick"])
 						]),
 						createBaseVNode("div",{class:"laws-helper__search-filters-row"},[
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_gostayna",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="gostayna"}]),
-								onClick:$event=>{$data.lawDocType="gostayna";}
+								onClick:$event=>$options.selectLawDoc("gostayna")
 							},"Гостайна",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_terror",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="terror"}]),
-								onClick:$event=>{$data.lawDocType="terror";}
+								onClick:$event=>$options.selectLawDoc("terror")
 							},"Терроризм",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_kontrol",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="kontrol"}]),
-								onClick:$event=>{$data.lawDocType="kontrol";}
+								onClick:$event=>$options.selectLawDoc("kontrol")
 							},"Проверки",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_neprik",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="neprik"}]),
-								onClick:$event=>{$data.lawDocType="neprik";}
+								onClick:$event=>$options.selectLawDoc("neprik")
 							},"Неприк.",10,["onClick"]),
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_ierarhiya",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="ierarhiya"}]),
-								onClick:$event=>{$data.lawDocType="ierarhiya";}
+								onClick:$event=>$options.selectLawDoc("ierarhiya")
 							},"Иерархия",10,["onClick"])
 						])
 				]))
@@ -255,14 +292,14 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 			createBaseVNode("div",_hoisted_body,[
 				// ─── ТАБ: ЗАКОНЫ ──────────────────────────────────────────
 				currentTabKey==="laws"
-					?(noBlock(),plainEl("div",{key:"laws",class:"laws-helper__laws-inline-wrap"},[
+					?(noBlock(),plainEl("div",{key:"laws",class:"laws-helper__laws-inline-wrap",onScroll:$options.onLawScroll},[
 						$data.lawsLoading
 							?(noBlock(),plainEl("div",{key:"loading",class:"laws-helper__inline-empty"},"Загрузка законов..."))
 							:$data.lawsLoadError
 								?(noBlock(),plainEl("div",{key:"error",class:"laws-helper__inline-empty"},"Не удалось загрузить законы. Проверьте соединение."))
 								:$options.filteredLawDocuments.length===0
 									?(noBlock(),plainEl("div",{key:"empty",class:"laws-helper__inline-empty"},"Ничего не найдено."))
-									:(noBlock(true),plainEl(Fragment,null,renderList($options.filteredLawDocuments,(doc)=>(
+									:(noBlock(true),plainEl(Fragment,null,renderList($options.lawPage.docs,(doc)=>(
 										noBlock(),plainEl("div",{key:doc.id,class:"laws-helper__inline-doc"},[
 											createBaseVNode("div",{class:"laws-helper__inline-doc-header"},[
 												createBaseVNode("div",{
@@ -291,15 +328,19 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 														:createCommentVNode("",true),
 													createBaseVNode("div",{class:"laws-helper__inline-article-head"},[
 														createBaseVNode("div",{class:"laws-helper__inline-article-num"},"Статья "+toDisplayString(art.num)+".",1),
-														hlNode("laws-helper__inline-article-title",art.title,searchTerms($data.search))
+														hlNode("laws-helper__inline-article-title",art.title,$options.terms)
 													]),
 													art.text
-														?(noBlock(),renderLawText(art.text,searchTerms($data.search)))
+														?(noBlock(),renderLawText(art.text,$options.terms))
 														:(noBlock(),plainEl("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
 												])
 											)),128))
 										])
-									)),128))
+									)),128)),
+						$options.lawPage.hasMore
+							?(noBlock(),plainEl("div",{key:"more",class:"laws-helper__inline-empty",style:{cursor:"pointer",padding:"1.5vh"},onClick:$options.showMoreLaws},
+								"Показать ещё (показано "+$options.lawPage.shown+" из "+$options.lawPage.total+")"))
+							:createCommentVNode("",true)
 					]))
 				// ─── ТАБ: РОЗЫСК ──────────────────────────────────────────
 				:currentTabKey==="wanted"
@@ -329,8 +370,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 												class:normalizeClass(["laws-helper__article-type","laws-helper__article-type_"+art.type.toLowerCase()])
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
-												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
-												art.note?(noBlock(),hlNode("laws-helper__article-note",/^примечание/i.test(art.note)?art.note:"Примечание: "+art.note,searchTerms($data.search))):createCommentVNode("",true)
+												hlNode("laws-helper__article-title",art.title,$options.terms),
+												art.note?(noBlock(),hlNode("laws-helper__article-note",/^примечание/i.test(art.note)?art.note:"Примечание: "+art.note,$options.terms)):createCommentVNode("",true)
 											]),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.term),1)
 										],10,["onClick"])
@@ -426,8 +467,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 												class:normalizeClass(["laws-helper__article-type","laws-helper__article-type_"+art.type.toLowerCase()])
 											},toDisplayString(art.type),2),
 											createBaseVNode("div",{class:"laws-helper__article-info"},[
-												hlNode("laws-helper__article-title",art.title,searchTerms($data.search)),
-												art.note?(noBlock(),hlNode("laws-helper__article-note",art.note,searchTerms($data.search))):createCommentVNode("",true)
+												hlNode("laws-helper__article-title",art.title,$options.terms),
+												art.note?(noBlock(),hlNode("laws-helper__article-note",art.note,$options.terms)):createCommentVNode("",true)
 											]),
 											art.revoke?(noBlock(),plainEl("div",{key:"revoke-badge",class:"laws-helper__article-revoke-badge"},"ВУ")):createCommentVNode("",true),
 											createBaseVNode("div",{class:"laws-helper__article-term"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1)
@@ -561,11 +602,11 @@ function loadAllLawData(){
 		}));
 		const koapDoc=parsedDocs.find(d=>d.id==="koap");
 		const ukDoc=parsedDocs.find(d=>d.id==="uk");
-		return{
+		return deepFreeze({
 			lawDocuments,
 			koapArticles:(koapDoc&&koapDoc.fineArticles)||[],
 			ukArticles:(ukDoc&&ukDoc.wantedArticles)||[]
-		};
+		});
 	})();
 	return _lawDataLoadPromise;
 }
@@ -602,6 +643,7 @@ const _sfc_main={
 		return{
 			version:"V4.1.0",
 			search:"",
+			lawLimit:LAW_PAGE_LINES,
 			// ── режим открытия: 'wanted' | 'fine' | 'laws' | null ──
 			mode:null,
 			// currentTab = индекс в visibleTabs (не в полном tabs)
@@ -640,6 +682,25 @@ const _sfc_main={
 		}
 	},
 	computed:{
+		terms(){return searchTerms(this.search);},
+		// Законы: в DOM попадает только первая порция найденного
+		lawPage(){
+			const docs=[];
+			let left=this.lawLimit,shown=0,total=0;
+			for(const doc of this.filteredLawDocuments){
+				total+=doc.articles.length;
+				if(left<=0)continue;
+				const articles=[];
+				for(const a of doc.articles){
+					if(left<=0)break;
+					articles.push(a);
+					left-=lawLines(a.text).length+1;
+				}
+				shown+=articles.length;
+				docs.push({...doc,articles});
+			}
+			return{docs,shown,total,hasMore:shown<total};
+		},
 		// ── Заголовок для Modal (titleIsHtml:true) ────────────────────
 		titleHtml(){
 			return `KONST <span style="color:#f9b701">AHK</span>`;
@@ -711,15 +772,14 @@ const _sfc_main={
 			if(this.lawDocType!=="all")docs=docs.filter(d=>d.id===this.lawDocType);
 			if(!q)return docs;
 			const qAlt=fixLayout(q);
-			const matchQ=(text)=>{
-				const norm=normalizeText(text);
-				return norm.includes(q)||(qAlt!==q&&norm.includes(qAlt));
-			};
+			const matchN=(norm)=>norm.includes(q)||(qAlt!==q&&norm.includes(qAlt));
+			const matchQ=(text)=>matchN(normalizeText(text));
 			const isNum=isNumericQuery(q);
 			return docs.map(doc=>{
 				const resultArticles=[];
 				for(const a of doc.articles){
-					const subArts=parseSubArticles(a.text);
+					const idx=articleIndex(a);
+					const subArts=idx.subs;
 					if(isNum){
 						const exact=subArts.filter(s=>s.num===q);
 						if(exact.length){
@@ -727,18 +787,14 @@ const _sfc_main={
 							continue;
 						}
 					}else if(subArts.length){
-						const found=subArts.filter(s=>{
-							const subPlain=normalizeText(s.html.replace(/<[^>]+>/g," ").replace(/\s+/g," "));
-							return matchQ(s.title)||matchQ(subPlain);
-						});
+						const found=subArts.filter(s=>matchN(s.titleNorm)||matchN(s.plain));
 						if(found.length){
 							for(const s of found)resultArticles.push({id:a.id+"__"+s.num,num:s.num,title:s.title,text:s.html});
 							continue;
 						}
 					}
-					const plainText=a.text?normalizeText(a.text.replace(/<[^>]+>/g," ").replace(/\s+/g," ")):"";
 					const numMatched=isNum?numMatch(a.num.toLowerCase(),q):a.num.toLowerCase().includes(q);
-					if(numMatched||matchQ(a.title)||matchQ(plainText))resultArticles.push(a);
+					if(numMatched||matchN(idx.title)||matchN(idx.plain))resultArticles.push(a);
 				}
 				if(resultArticles.length===0&&matchQ(doc.title))return doc;
 				if(resultArticles.length===0)return null;
@@ -832,12 +888,25 @@ const _sfc_main={
 		const _ZKM_ALT_HOLD_MS=500;
 		this._prevOnKeyUp=window.onKeyUp;
 		this._prevOnKeyDown=window.onKeyDown;
+		// Alt вместе с другой клавишей (Alt+Shift — смена раскладки, Alt+Q и т.п.)
+		// не должен прятать/показывать курсор
+		this._altCombo=false;
+		this._altGuard=(ev)=>{
+			if(ev.keyCode===window.KEY_CODE_ALT){
+				if(!ev.repeat)this._altCombo=!!(ev.shiftKey||ev.ctrlKey);
+			}else if(ev.altKey){
+				this._altCombo=true;
+			}
+		};
+		window.addEventListener("keydown",this._altGuard,true);
+		this.bindInputGuard();
 		window.onKeyDown=(e)=>{
 			if(e===window.KEY_CODE_ALT){
 				if(!this._altHoldTimer&&!this._altHoldFired){
 					this._altHoldTimer=setTimeout(()=>{
 						this._altHoldTimer=null;
 						this._altHoldFired=true;
+						if(this._altCombo)return;
 						this._menuHidden=!this._menuHidden;
 						if(this._menuHidden){
 							// this.$el — это корневой .modal.zkm
@@ -859,7 +928,7 @@ const _sfc_main={
 				if(this._altHoldTimer){
 					clearTimeout(this._altHoldTimer);
 					this._altHoldTimer=null;
-					if(!this._menuHidden){
+					if(!this._menuHidden&&!this._altCombo){
 						const _curActive=window.isCursorActive("Zkm");
 						if(_curActive){this.hideCursor();}
 						else{this.showCursor();}
@@ -947,8 +1016,64 @@ const _sfc_main={
 		window.onKeyDown=this._prevOnKeyDown;
 		if(typeof this._dragCleanup==="function")this._dragCleanup();
 		if(this._altHoldTimer)clearTimeout(this._altHoldTimer);
+		if(this._searchTimer)clearTimeout(this._searchTimer);
+		window.removeEventListener("keydown",this._altGuard,true);
+		if(typeof this._inputCleanup==="function")this._inputCleanup();
 	},
 	methods:{
+		// Пока курсор в поле ввода: игра знает, что идёт набор текста, а буквы
+		// не доходят до игровых биндов (иначе «у» = клавиша E уходит на сервер)
+		bindInputGuard(){
+			const root=this.$el;
+			if(!root||!root.addEventListener)return;
+			const isField=t=>!!t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA");
+			let focused=false;
+			const setFocused=(v)=>{
+				focused=v;
+				window.isBluredInput=!v;
+				if(typeof window.setInputFocus==="function")window.setInputFocus(v);
+			};
+			const onIn=(e)=>{if(isField(e.target))setFocused(true);};
+			const onOut=(e)=>{if(isField(e.target))setFocused(false);};
+			const onKey=(e)=>{
+				// Esc (закрыть) и Alt (курсор) пропускаем дальше
+				if(!isField(e.target)||e.keyCode===window.KEY_CODE_ESC||e.keyCode===window.KEY_CODE_ALT)return;
+				e.stopPropagation();
+			};
+			root.addEventListener("focusin",onIn);
+			root.addEventListener("focusout",onOut);
+			root.addEventListener("keydown",onKey);
+			root.addEventListener("keyup",onKey);
+			this._inputCleanup=()=>{
+				root.removeEventListener("focusin",onIn);
+				root.removeEventListener("focusout",onOut);
+				root.removeEventListener("keydown",onKey);
+				root.removeEventListener("keyup",onKey);
+				if(focused)setFocused(false);
+			};
+		},
+		onSearchInput(value){
+			clearTimeout(this._searchTimer);
+			this._searchTimer=setTimeout(()=>{
+				this.search=value;
+				this.resetLawPage();
+			},SEARCH_DELAY_MS);
+		},
+		resetLawPage(){
+			this.lawLimit=LAW_PAGE_LINES;
+			const wrap=this.$el?.querySelector?.(".laws-helper__laws-inline-wrap");
+			if(wrap)wrap.scrollTop=0;
+		},
+		selectLawDoc(id){
+			this.lawDocType=id;
+			this.resetLawPage();
+		},
+		showMoreLaws(){this.lawLimit+=LAW_PAGE_LINES;},
+		onLawScroll(e){
+			const el=e.target;
+			// после добавления порции высота растёт, поэтому лишних догрузок не будет
+			if(this.lawPage.hasMore&&el.clientHeight>0&&el.scrollTop+el.clientHeight>=el.scrollHeight-200)this.showMoreLaws();
+		},
 		hideCursor(){
 			const ae=document.activeElement;
 			if(ae&&this.$el&&this.$el.contains(ae)&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA")){
@@ -968,8 +1093,14 @@ const _sfc_main={
 		},
 		selectTab(i){
 			this.currentTab=i;
+			clearTimeout(this._searchTimer);
 			this.search="";
-			this.$nextTick(()=>this.focusSearchInput());
+			this.resetLawPage();
+			this.$nextTick(()=>{
+				const inp=this.$el?.querySelector?.(".laws-helper__search input");
+				if(inp)inp.value="";
+				this.focusSearchInput();
+			});
 		},
 		focusSearchInput(){
 			const inp=this.$el?.querySelector?.(".laws-helper__search input");
