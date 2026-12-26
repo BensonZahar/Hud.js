@@ -6,7 +6,7 @@
 # Только ники с HWID; всё остальное (ники без HWID, ПК без ника) лежит в Dostup_old.txt и не действует
 
 Deni_Unreal        : *, int         : 89A76CCF60348663
-Aekas_Blesses      : *              : A8E1230DD26CB7BA
+Aekas_Blesses      : *, int              : A8E1230DD26CB7BA
 Casper_Paradise    : *, int         : CF838CD414D1AD0C
 Andrey_Pulya       : mvd, fsin      : 0ACE031ECCF6D4A5
 Twizzy_Blackmore      : *      : 26D56D5BC0EAA652
