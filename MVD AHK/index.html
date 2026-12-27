@@ -162,7 +162,8 @@ body,.window{background-color:var(--bg);color:var(--text);font-family:var(--font
 .folder-chip,.set-act,.set-tab{transition:background .25s ease,border-color .25s ease,color .25s ease}
 .ahk-hint{transition:background .25s ease,border-color .25s ease,color .25s ease}.ahk-hint .od{transition:opacity .25s ease}
 .ahk-hint span{display:inline-block}
-.cs-wrap,.grab-wrap,#swap-wrap,#eject-wrap,#reissue-wrap,#givelic-wrap,#licensor-wrap,#menu-key-wrap{transition:max-height .4s cubic-bezier(.16,1,.3,1),opacity .4s cubic-bezier(.16,1,.3,1)}
+.cs-wrap,.grab-wrap,#swap-wrap,#eject-wrap,#reissue-wrap,#givelic-wrap,#radial-wrap{overflow:hidden;max-height:0;opacity:0}#radial-wrap.show{max-height:140px;opacity:1}
+#radial-wrap,#licensor-wrap,#menu-key-wrap{transition:max-height .4s cubic-bezier(.16,1,.3,1),opacity .4s cubic-bezier(.16,1,.3,1)}
 .key-overlay{transition:opacity .4s cubic-bezier(.16,1,.3,1)}
 .key-overlay-box{transform:scale(.95);transition:transform .4s cubic-bezier(.16,1,.3,1)}.key-overlay.show .key-overlay-box{transform:scale(1)}
 .toast,.toast-bg{transition:opacity .4s cubic-bezier(.16,1,.3,1),transform .4s cubic-bezier(.16,1,.3,1)}
@@ -732,6 +733,18 @@ html.kbd .win-controls .win-close:focus-visible{background:#e25544}
         </div>
         <div class="chk-row" id="row-circle-menu">
           <div class="chk-text"><span class="chk-lbl">Круговое меню</span><span class="chk-desc">Скоро</span></div>
+        </div>
+        <div id="radial-wrap">
+          <div class="hk-box">
+            <div class="hk-head"><svg viewBox="0 0 24 24" style="width:12px;height:12px;stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"/></svg><span>Кнопка кругового меню</span></div>
+            <div class="inp-grp hk-row">
+              <div style="flex:1">
+                <label class="inp-lbl">Открытие кругового меню</label>
+                <input class="inp inp-hotkey" id="f-radial-key" placeholder="Нажмите кнопку..." readonly onfocus="_showOverlay('radial')">
+              </div>
+              <button class="hk-clear" type="button" title="Очистить" onclick="_radialSetKey('')"></button>
+            </div>
+          </div>
         </div>
         <div class="info-box" style="margin-bottom:10px">
           Назначьте кнопки для пунктов меню АХК: <b>главное меню</b>, <b>«Повседневная»</b> и <b>выдача лицензий</b>. В окне <b>«Бинд меню»</b> выберите пункт (мышью или <b>↑ ↓</b>). Как в игре: <b>Enter</b> или двойной клик на «Повседневная» / «Выдача лицензии» открывает это меню, <b>Esc</b> возвращает назад. Чтобы назначить бинд самому пункту — <b>⌨</b> справа от него; на обычных пунктах это делает и <b>Enter</b>. <b>Delete</b> или <b>✕</b> сбрасывает бинд.<br>
@@ -1732,6 +1745,7 @@ function _targetName(t){
   if(t==='reissue')return 'Авто-перевыдача лицензии';
   if(t==='givelic')return 'Быстрая выдача лицензии';
   if(t==='menu')return 'Открытие меню АХК';
+  if(t==='radial')return 'Открытие кругового меню';
   if(t&&t.indexOf('bind:')===0){var a=t.slice(5),it=ALL_MENU_ITEMS.find(function(x){return x.action===a;});return 'Бинд: '+(it?it.label:a);}
   return t;
 }
@@ -1740,6 +1754,7 @@ function _activeTargets(){
   var list=[['menu',menuKey]],isPravo=currentDepartment==='pravo'; // считаем только то, что есть у этой структуры
   if(swapEnabled&&!isPravo)list.push(['swap',swapKey]);
   if(ejectEnabled&&_hasEject(currentDepartment))list.push(['eject',ejectKey]);
+  if(radialKey)list.push(['radial',radialKey]);
   if(isPravo&&licensorHelperOn&&autoReissueOn)list.push(['reissue',reissueKey]);
   if(isPravo&&licensorHelperOn&&givelicOn)list.push(['givelic',giveLicKey]);
   ALL_MENU_ITEMS.forEach(function(it){if(menuItemBinds[it.action])list.push(['bind:'+it.action,menuItemBinds[it.action]]);});
@@ -1762,6 +1777,7 @@ function _checkCombo(combo,target){
 function _showOverlayErr(msg){var el=document.getElementById('key-overlay-err');if(el){el.textContent=msg;el.classList.add('show');}}
 
 // ── Key-capture overlay logic ──────────────────────────────────
+var radialKey='';   // кнопка кругового меню текущей фракции
 var _captureTarget=null; // 'swap' | 'menu' | 'bind:action'
 
 function _showOverlay(target){
@@ -1773,6 +1789,7 @@ function _showOverlay(target){
   else if(target==='eject') title.textContent='Кнопка авто-выброса из авто';
   else if(target==='reissue') title.textContent='Кнопка авто-перевыдачи лицензии';
   else if(target==='givelic') title.textContent='Кнопка быстрой выдачи лицензии (/givelic)';
+  else if(target==='radial') title.textContent='Кнопка открытия кругового меню';
   else if(target==='menu') title.textContent='Кнопка открытия меню АХК';
   else if(target.indexOf('bind:')=== 0){
     var action=target.slice(5);
@@ -1800,6 +1817,8 @@ function _applyCapture(combo){
   } else if(_captureTarget==='givelic'){
     giveLicKey=combo;
     document.getElementById('f-givelic-key').value=_keyDisplayRu(combo);
+  } else if(_captureTarget==='radial'){
+    _radialSetKey(combo);
   } else if(_captureTarget==='menu'){
     if(currentDepartment==='gang'){gangMenuKey=combo;}else{menuKey=combo;}
     document.getElementById('f-menu-key').value=_keyDisplayRu(combo);
@@ -3157,32 +3176,16 @@ function _ahkPI(box, items, o) {
     draw(); return api;
 }
   var cfg, assets, bg, stage, bar, pi, cur, dept, opening=false;
-  var DEF={key:'',items:[{name:'Персонаж',icon:'Character',items:[{name:'Повседневная',action:'povsednev'},{name:'Штраф',action:'fine'}]},
-    {name:'Важное',icon:'Favorite',items:[{name:'Приветствие',action:'greeting'},{name:'Проверка документов',action:'checkDocuments'}]}]};
   var CTL='background:#14120d;color:#f4f1e1;border:1px solid #f4f1e199;border-radius:6px;padding:5px 8px;font:12px sans-serif;';
   function mk(p,tag,css,text){var e=document.createElement(tag);e.style.cssText=css||'';if(text!==undefined)e.textContent=text;p.appendChild(e);return e;}
   function btn(t,fn){var b=mk(bar,'button',CTL+'cursor:pointer;',t);b.onclick=fn;return b;}
-  var capDone=null,before='';
-  function capture(b){
-    b.textContent='Нажмите кнопку… (Esc — отмена)';
-    function done(e){
-      e.preventDefault();e.stopImmediatePropagation();
-      var main;
-      if(e.type==='mousedown'){main={1:'MouseMiddle',3:'MouseBack',4:'MouseForward'}[e.button];if(!main)return;}
-      else{if(['Alt','Control','Shift'].indexOf(e.key)>=0)return;main=e.code.replace(/^(Key|Digit)/,'');}
-      window.removeEventListener('keydown',done,true);window.removeEventListener('mousedown',done,true);capDone=null;
-      if(main!=='Escape')cfg.key=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+main;
-      draw();
-    }
-    capDone=done;window.addEventListener('keydown',done,true);window.addEventListener('mousedown',done,true);
-  }
+  var before='';
   function choose(list,label,value,fn){
     var s=mk(bar,'select',CTL+'max-width:200px;');s.title=label;
     list.forEach(function(x){mk(s,'option','',x[1]).value=x[0];});s.value=value;s.onchange=function(){fn(s.value);};
   }
   function draw(){
     bar.textContent='';
-    var k=btn('Открытие: '+(cfg.key?_keyDisplayRu(cfg.key):'назначить кнопку'),function(){capture(k);});
     if(cur){
       var list=cur.list,it=list[cur.i];
       var n=mk(bar,'input',CTL+'width:150px;');n.value=it.name;n.onchange=function(){it.name=n.value;pi.draw();};
@@ -3217,8 +3220,21 @@ function _ahkPI(box, items, o) {
   r.querySelector('.chk-desc').textContent='Как в игре: своя кнопка открытия и свои пункты';
   // переключатель вкл/выкл, как у автоснаряжения и биндов: выбор при выключении не стирается
   var sw=mk(r,'div');sw.className='chk-box';sw.setAttribute('role','switch');mk(sw,'div').className='chk-knob';
-  function filled(c){return !!(c&&c.key&&((c.items&&c.items.some(Boolean))||(c.favs&&c.favs.some(Boolean))));}
-  function refresh(c){var on=filled(c)&&!c.off;sw.classList.toggle('on',on);sw.setAttribute('aria-checked',on?'true':'false');}
+  function filled(c){return !!(c&&((c.items&&c.items.some(Boolean))||(c.favs&&c.favs.some(Boolean))));}
+  function refresh(c){
+    var on=filled(c)&&!c.off,key=(c&&c.key)||'';
+    sw.classList.toggle('on',on);sw.setAttribute('aria-checked',on?'true':'false');
+    radialKey=on?key:'';
+    document.getElementById('f-radial-key').value=key?_keyDisplayRu(key):'';
+    document.getElementById('radial-wrap').classList.toggle('show',on);
+  }
+  window._radialSetKey=function(combo){
+    var a=window.pywebview.api,d=currentDepartment;
+    a.get_radial(d).then(function(c){
+      if(!c)return;
+      c.key=combo;a.save_radial(c,d).then(function(){if(d===currentDepartment)refresh(c);});
+    });
+  };
   sw.onclick=function(e){
     e.stopPropagation();var a=window.pywebview.api,d=currentDepartment;
     if(d==='gang')return;
@@ -3231,25 +3247,17 @@ function _ahkPI(box, items, o) {
   // у каждой фракции своё круговое меню; у «Банды» пунктов меню нет
   function load(){
     var d=currentDepartment;
-    r.querySelector('.chk-desc').textContent=d==='gang'?'У «Банды» пока нет пунктов меню':'Как в игре: своя кнопка открытия и свои пункты';
+    r.querySelector('.chk-desc').textContent=d==='gang'?'У «Банды» пока нет пунктов меню':'Как в игре: свои пункты и своя кнопка открытия';
     refresh(null);
     if(d!=='gang'&&window.pywebview&&window.pywebview.api&&window.pywebview.api.get_radial)
       window.pywebview.api.get_radial(d).then(function(c){if(d===currentDepartment)refresh(c);});
   }
   window._radialRefresh=load;
-  // стартовый набор: только те пункты образца, что есть в меню этой фракции
-  function defaults(){
-    var c=JSON.parse(JSON.stringify(DEF));
-    c.items.forEach(function(f){f.items=f.items.filter(function(x){return !!label(x.action);});});
-    c.items=c.items.filter(function(f){return f.items.length;});
-    return c;
-  }
   window.addEventListener('pywebviewready',load);load();
   function shut(){
     if(_bindsPick)closeBindsModal();
     unpick();
     window.removeEventListener('keydown',esc,true);
-    if(capDone){window.removeEventListener('keydown',capDone,true);window.removeEventListener('mousedown',capDone,true);capDone=null;}
     bg.remove();
   }
   var pm=null,proot=null,prows=[],psel=0,pcb=null;
@@ -3323,7 +3331,7 @@ function _ahkPI(box, items, o) {
     window.pywebview.api.save_radial(cfg,dept).then(function(){shut();refresh(cfg);});
   }
   function esc(e){
-    if(capDone||_bindsPick)return;   // назначение кнопки и окно выбора обрабатывают клавиши сами
+    if(_bindsPick)return;   // назначение кнопки и окно выбора обрабатывают клавиши сами
     var k=e.key;
     if(picking()){
       var act={Escape:unpick,Enter:accept,ArrowUp:function(){mark(psel-1);},ArrowDown:function(){mark(psel+1);}}[k];
@@ -3342,7 +3350,7 @@ function _ahkPI(box, items, o) {
     Promise.resolve(_menuItemsByDept[d]?null:loadMenuItems(d)).then(function(){return a.get_radial(d);}).then(function(res){
       opening=false;
       if(d!==currentDepartment)return;
-      dept=d;cfg=res||defaults();assets=_URI;cur=null;
+      dept=d;cfg=res||{key:'',items:[]};assets=_URI;cur=null;
       if(!cfg.favs)cfg.favs=[];
       bg=mk(document.body,'div',"position:fixed;inset:0;z-index:9000;background:#141414;font-family:'Hassle Open Sans','Open Sans',sans-serif;");
       // не даём pywebview (easy_drag) таскать окно, пока открыт редактор меню
