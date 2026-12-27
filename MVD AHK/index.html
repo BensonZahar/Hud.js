@@ -2969,7 +2969,8 @@ var _PI_CSS=".player-interaction-layer[data-v-cf224ad7]{align-items:center;backg
 // Общий отрисовщик: разметка, классы и геометрия оригинального PlayerInteraction
 function _ahkPI(box, items, o) {
     var P = 'data-v-96e76c6f', L = 'data-v-cf224ad7', open = -1, hover = null, lhover = null, page = 0;
-    var favs = []; try { favs = JSON.parse(localStorage.getItem('ahkRadialFav')) || []; } catch (e) {}
+    // в редакторе сердечки — такие же слоты под кнопки, как и круг (cfg.favs)
+    var favs = o.favs || []; if (!o.favs) try { favs = JSON.parse(localStorage.getItem('ahkRadialFav')) || []; } catch (e) {}
     function E(p, cls, v, css, text) {
         var e = document.createElement(cls === 'style' ? 'style' : /__sector|favorite__icon/.test(cls) ? 'img' : 'div');
         e.className = cls; if (v) e.setAttribute(v, ''); e.style.cssText = css || '';
@@ -2996,12 +2997,16 @@ function _ahkPI(box, items, o) {
         var folder = open >= 0 ? items[open] : null;
         [[-32.5,-7.5],[-43.5,15],[-47.5,37.5],[-45.5,60],[-37,82.5],[116.75,-7.5],[128,15],[132,37.5],[130,60],[121.25,82.5]].forEach(function(q, i) {
             var f = E(c, 'player-interaction-favorite', P, 'left:' + (window.innerWidth > 1200 ? q[0] : q[0] + (q[0] > 0 ? -5 : 5)) + '%;top:' + q[1] + '%');
-            if (!favs[i]) return img(f, 'player-interaction-favorite__icon', P, 'favorite_disable.svg');
+            if (o.edit) { f.setAttribute('data-fav', i); f.style.zIndex = 99999; }
+            if (!favs[i]) {
+                if (o.edit) { f.title = 'Добавить кнопку'; f.onclick = function() { sound('click-fast'); o.select(favs, i, true); }; }
+                return img(f, 'player-interaction-favorite__icon', P, 'favorite_disable.svg');
+            }
             E(f, 'player-interaction-favorite__title', P, '', favs[i].name);
             var h = E(f, 'player-interaction-favorite__container', P);
             icon(h, 'Favorite', 'player-interaction-favorite__like');
-            h.onclick = function(e) { e.stopPropagation(); favs[i] = null; sound('favourite'); saveFav(); };
-            f.onclick = function() { o.pick(favs[i].action); };
+            h.onclick = function(e) { e.stopPropagation(); sound('favourite'); if (o.edit) return remove({ list: favs, i: i }); favs[i] = null; saveFav(); };
+            f.onclick = function() { if (o.edit) o.select(favs, i, false); else o.pick(favs[i].action); };
         });
         if (folder) {
             var layer = E(c, 'player-interaction-layer', L), list = folder.items.slice(page * 16, page * 16 + 16);
@@ -3060,6 +3065,11 @@ function _ahkPI(box, items, o) {
     function trim(l) { while (l.length && !l[l.length - 1]) l.pop(); }
     function slot(e, c) {
         var b = c.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+        var hearts = c.querySelectorAll('[data-fav]');
+        for (var h = 0; h < hearts.length; h++) {
+            var q = hearts[h].getBoundingClientRect();
+            if (Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) <= q.width / 2) return { list: favs, i: +hearts[h].getAttribute('data-fav') };
+        }
         var r = Math.sqrt(x * x + y * y) / (window.innerHeight / 100), a = Math.atan2(x, -y) * 180 / Math.PI;
         if (r > 15.5 && r <= 27.9) return { list: items, i: (Math.round(a / 45) + 8) % 8 };
         if (open >= 0 && r > 27.9 && r <= 40.5) return { list: items[open].items, i: page * 16 + (Math.round((a - open * 45 + 11.25) / 22.5) + 32) % 16 };
@@ -3068,14 +3078,14 @@ function _ahkPI(box, items, o) {
     function move(from, to) {
         var a = from.list[from.i], b = to.list[to.i] || null, folder = items[open];
         if ((to.list !== items && a.items) || (from.list !== items && b && b.items)) return;   // папку в папку нельзя
-        put(to.list, to.i, a); put(from.list, from.i, b); trim(to.list); trim(from.list);
+        put(to.list, to.i, a); put(from.list, from.i, b); if (to.list !== favs) trim(to.list); if (from.list !== favs) trim(from.list);
         if (folder) open = items.indexOf(folder);
         o.moved(to.list, to.i);
     }
     function remove(at_) {
         var x = at_.list[at_.i], folder = items[open];
         if (x.items && x.items.length && !confirm('Удалить подменю «' + x.name + '» со всеми пунктами?')) return;
-        at_.list[at_.i] = null; trim(at_.list);
+        at_.list[at_.i] = null; if (at_.list !== favs) trim(at_.list);
         if (folder) open = items.indexOf(folder);
         o.removed(); draw();
     }
@@ -3088,7 +3098,7 @@ function _ahkPI(box, items, o) {
     function drag(e) {
         var c = e.currentTarget, from = slot(e, c), x = e.clientX, y = e.clientY, ghost = null, zone, mark = null, last = '';
         if (e.button || !from || !from.list[from.i]) return;
-        var src = e.target.closest('.player-interaction__item,.player-interaction-layer__item');
+        var src = e.target.closest('.player-interaction__item,.player-interaction-layer__item,.player-interaction-favorite');
         e.preventDefault();
         function highlight(to) {
             var key = to ? (to.list === items ? 'm' : 'l') + to.i : '';
@@ -3096,7 +3106,8 @@ function _ahkPI(box, items, o) {
             last = key;
             if (mark) mark.remove();
             mark = null;
-            if (!to) return;
+            [].forEach.call(c.querySelectorAll('[data-fav]'), function(f) { f.style.borderColor = to && to.list === favs && +f.getAttribute('data-fav') === to.i ? '#ffb110' : ''; });
+            if (!to || to.list === favs) return;
             if (to.list === items) {
                 mark = E(c, 'player-interaction__sector', P, tr(at(20.5, to.i * 45), to.i * 45));
                 mark.src = o.img('option_hover.svg');
@@ -3110,7 +3121,7 @@ function _ahkPI(box, items, o) {
             if (!ghost) {
                 if (Math.abs(ev.clientX - x) + Math.abs(ev.clientY - y) < 6) return;
                 if (src) src.style.opacity = '0.35';
-                zone = E(box, 'player-interaction-delete', P, 'position:fixed;width:calc(50% - 40.5vh);min-width:90px;z-index:99998;pointer-events:none;');
+                zone = E(box, 'player-interaction-delete', P, 'position:fixed;width:calc(50% - 57vh);min-width:90px;z-index:99998;pointer-events:none;');
                 E(zone, 'player-interaction-delete__background', P, "background:url('" + o.img('delete-bg.png') + "') 50%/cover no-repeat;");
                 E(zone, 'player-interaction-delete__attention', P, 'text-align:center;', 'Переместите сюда, чтобы удалить');
                 ghost = E(box, 'player-interaction-favorite player-interaction-favorite_active', P, 'position:fixed;z-index:100000;pointer-events:none;transition:none;');
@@ -3190,6 +3201,7 @@ function _ahkPI(box, items, o) {
   function open(){
     pi=_ahkPI(stage,cfg.items,{
       edit:true,
+      favs:cfg.favs,
       img:function(n){return assets[n]||'';},
       close:finish,
       select:function(list,i,add,was){
@@ -3205,7 +3217,7 @@ function _ahkPI(box, items, o) {
   r.querySelector('.chk-desc').textContent='Как в игре: своя кнопка открытия и свои пункты';
   // переключатель вкл/выкл, как у автоснаряжения и биндов: выбор при выключении не стирается
   var sw=mk(r,'div');sw.className='chk-box';sw.setAttribute('role','switch');mk(sw,'div').className='chk-knob';
-  function filled(c){return !!(c&&c.key&&c.items&&c.items.some(Boolean));}
+  function filled(c){return !!(c&&c.key&&((c.items&&c.items.some(Boolean))||(c.favs&&c.favs.some(Boolean))));}
   function refresh(c){var on=filled(c)&&!c.off;sw.classList.toggle('on',on);sw.setAttribute('aria-checked',on?'true':'false');}
   sw.onclick=function(e){
     e.stopPropagation();var a=window.pywebview.api,d=currentDepartment;
@@ -3285,7 +3297,7 @@ function _ahkPI(box, items, o) {
   }
   function chooseAction(list,i){
     var x=list[i];
-    _bindsOpenPick(x?'Изменить: '+x.name:(list===cfg.items?'Новая кнопка':'Новый пункт подменю'),
+    _bindsOpenPick(x?'Изменить: '+x.name:(list===cfg.items?'Новая кнопка':list===cfg.favs?'Кнопка на сердечке':'Новый пункт подменю'),
       x&&!x.items?x.action:null,[],function(v){apply(list,i,v);});
   }
   function apply(list,i,v){
@@ -3331,12 +3343,13 @@ function _ahkPI(box, items, o) {
       opening=false;
       if(d!==currentDepartment)return;
       dept=d;cfg=res||defaults();assets=_URI;cur=null;
+      if(!cfg.favs)cfg.favs=[];
       bg=mk(document.body,'div',"position:fixed;inset:0;z-index:9000;background:#141414;font-family:'Hassle Open Sans','Open Sans',sans-serif;");
       // не даём pywebview (easy_drag) таскать окно, пока открыт редактор меню
       bg.addEventListener('mousedown',function(e){e.stopPropagation();});
       stage=mk(bg,'div','position:absolute;inset:0;display:flex;align-items:center;justify-content:center;');
       bar=mk(bg,'div','position:absolute;left:0;right:0;bottom:6px;z-index:99999;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
-      mk(bg,'div','').className='rm-help';bg.lastChild.innerHTML='<div class="rm-help-title">Управление</div><div class="rm-help-row"><b>+</b><span>Добавить кнопку или пункт</span></div><div class="rm-help-row"><b>ЛКМ</b><span>Изменить действие</span></div><div class="rm-help-row"><b>ПКМ</b><span>Удалить</span></div><div class="rm-help-row"><b>Зажать</b><span>Перетащить на другое место или в красную зону, чтобы удалить</span></div><div class="rm-help-row"><b>Подменю</b><span>Клик открывает, повторный клик меняет тип</span></div><div class="rm-help-row"><b>Esc</b><span>Назад, а с главного круга сохранить и закрыть</span></div>';
+      mk(bg,'div','').className='rm-help';bg.lastChild.innerHTML='<div class="rm-help-title">Управление</div><div class="rm-help-row"><b>+ ♥</b><span>Добавить кнопку, пункт или кнопку на сердечко</span></div><div class="rm-help-row"><b>ЛКМ</b><span>Изменить действие</span></div><div class="rm-help-row"><b>ПКМ</b><span>Удалить</span></div><div class="rm-help-row"><b>Зажать</b><span>Перетащить на другое место или в красную зону, чтобы удалить</span></div><div class="rm-help-row"><b>Подменю</b><span>Клик открывает, повторный клик меняет тип</span></div><div class="rm-help-row"><b>Esc</b><span>Назад, а с главного круга сохранить и закрыть</span></div>';
       before=res?JSON.stringify(res):'';window.addEventListener('keydown',esc,true);
       open();draw();
     }).catch(function(){opening=false;});
@@ -3347,11 +3360,11 @@ function _ahkPI(box, items, o) {
 <style>body>.win-controls{position:fixed;z-index:100010}</style>
 <script>(function(){var w=document.querySelector('.win-controls');if(w)document.body.appendChild(w);})();</script>
 <style>
-.rm-help{position:absolute;left:1.5vh;top:9vh;width:calc(50% - 43vh);min-width:170px;max-width:250px;box-sizing:border-box;padding:1.4vh;border-radius:1.2vh;background:#eeeee60d;border:1px solid #eeeee61a;color:#eeeee6;pointer-events:none}
+.rm-help{position:absolute;left:1.5vh;top:9vh;width:calc(50% - 56vh);min-width:130px;max-width:250px;box-sizing:border-box;padding:1.4vh;border-radius:1.2vh;background:#eeeee60d;border:1px solid #eeeee61a;color:#eeeee6;pointer-events:none}
 .rm-help-title{font-family:var(--font-head);font-style:italic;font-weight:700;text-transform:uppercase;font-size:max(13px,1.9vh);margin-bottom:1vh}
 .rm-help-title::before{content:'';display:inline-block;width:.8vh;height:.8vh;border-radius:50%;background:#ffb110;margin-right:.8vh;vertical-align:middle}
-.rm-help-row{display:flex;gap:1vh;align-items:flex-start;margin-top:.9vh;font-size:max(11px,1.4vh);line-height:1.35}
-.rm-help-row b{flex:0 0 7.5vh;min-width:52px;text-align:center;padding:.2vh 0;border-radius:.6vh;background:#54412080;border:1px solid #ffb11080;color:#ffc95e}
+.rm-help-row{display:flex;flex-direction:column;gap:.4vh;align-items:flex-start;margin-top:.9vh;font-size:max(11px,1.4vh);line-height:1.35}
+.rm-help-row b{flex:none;min-width:52px;text-align:center;padding:.2vh 0;border-radius:.6vh;background:#54412080;border:1px solid #ffb11080;color:#ffc95e}
 .rm-help-row span{color:#eeeee6b3}
 /* снежинка «Вставить AHK»: index.css ставил fill:none, и на неактивной вкладке значок пропадал */
 .sidebar .nav-item .nav-ico svg.ny-flake{fill:currentColor}

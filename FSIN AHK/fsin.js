@@ -1457,16 +1457,32 @@ var RADIAL_MENU = null;
 (function() {
     if (window.__ahkRadialOff) window.__ahkRadialOff();
     var cfg = RADIAL_MENU, NAME = 'PlayerInteraction', FAV = 992000, FAV_KEY = 'ahkRadialFav_fsin';
-    if (!cfg || cfg.off || !cfg.key || !cfg.items || !cfg.items.length) return;
-    var items = cfg.items.slice(0, 8), acts = {}, mine = false, prev = null, hooked = null, watch = null;
+    if (!cfg || cfg.off || !cfg.key) return;
+    // fixed — кнопки, поставленные в установщике на места сердечек
+    var items = (cfg.items || []).slice(0, 8), fixed = (cfg.favs || []).slice(0, 10);
+    if (!items.some(Boolean) && !fixed.some(Boolean)) return;
+    if (!items.length) items = [null];   // игре нужна хотя бы одна кнопка на самом круге
+    var acts = {}, mine = false, prev = null, hooked = null, watch = null;
     function ui() { try { return window.interface(NAME); } catch (e) { return null; } }
-    function loadFav() { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (e) { return []; } }
+    // savedFav — добавленное из игры клавишей H; на занятых установщиком слотах главнее установщик
+    function savedFav() { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (e) { return []; } }
+    function loadFav() {
+        var saved = savedFav(), out = [];
+        for (var i = 0; i < 10; i++) out.push(fixed[i] || saved[i] || null);
+        return out;
+    }
     // избранное: приводим слоты компонента к нашим id и запоминаем
     function syncFav(removed) {
         var c = ui(); if (!c || !c.favorites) return;
-        if (removed !== undefined) c.favorites[removed] = null;
-        var saved = [];
+        if (removed !== undefined && !fixed[removed]) c.favorites[removed] = null;
+        var old = savedFav(), saved = [];
         for (var i = 0; i < 10; i++) {
+            if (fixed[i]) {   // кнопка из установщика: из игры не удаляется и в память игры не пишется
+                acts[FAV + i] = fixed[i].action;
+                c.favorites[i] = { id: FAV + i, title: fixed[i].name, options: { id: FAV + i } };
+                saved.push(old[i] || null);
+                continue;
+            }
             var f = c.favorites[i];
             if (!f) { saved.push(null); continue; }
             var a = acts[f.options ? f.options.id : f.id];
@@ -1526,6 +1542,14 @@ var RADIAL_MENU = null;
             if (vm.menu[n] && vm.menu[n].title) vm.onMouseOver(n); else vm.hoveredOption = null;
         };
         vm.selectOption = function(e, n) { if (vm.menu[n]) return select.apply(vm, arguments); };
+        // под кнопками из установщика прячем значок «убрать из избранного»
+        if (!document.getElementById('ahk-radial-css')) {
+            var css = document.createElement('style'); css.id = 'ahk-radial-css';
+            css.textContent = '[data-ahk-fixed] .player-interaction-favorite__container{display:none!important}';
+            document.head.appendChild(css);
+        }
+        var hearts = vm.$el && vm.$el.querySelectorAll ? vm.$el.querySelectorAll('.player-interaction-favorite') : [];
+        fixed.forEach(function(f, i) { if (f && hearts[i]) hearts[i].setAttribute('data-ahk-fixed', ''); });
         vm.$forceUpdate();
     }
     function show() {
