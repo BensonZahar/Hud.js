@@ -1409,8 +1409,16 @@ function _menuBindsDispatch(e) {
         for (var _action in MENU_BINDS) {
             if (!_matchesCombo(e, MENU_BINDS[_action])) continue;
             e.preventDefault && e.preventDefault();
+            _runMenuAction(_action);
+            break;
+        }
+    }
+}
+// Один запуск пункта меню — общий для биндов и кругового меню
+function _runMenuAction(_action) {
+    if (_action.charAt(0) === '/') { sendChatInput(_action); return; }
             var _opt = povsednevOptions.find(function(o){ return o.action === _action; });
-            if (!_opt) { _menuRunBind(_action); break; }
+            if (!_opt) { _menuRunBind(_action); return; }
             currentAction = _action;
             currentMenu = "povsednev"; // FIX: устанавливаем currentMenu чтобы диалог 668 сработал
             // FIX: СОБР-скин (15340) для greeting не требует ID — как в HandlePovsednevCommand
@@ -1422,9 +1430,6 @@ function _menuBindsDispatch(e) {
             } else {
                 executePovsednevAction(_action, giveLicenseTo || -1);
             }
-            break;
-        }
-    }
 }
 window.addEventListener('keydown', function(e) { _menuBindsDispatch(e); }, true);
 
@@ -1445,6 +1450,91 @@ window.addEventListener('keydown', function(e) { _menuBindsDispatch(e); }, true)
             if (t0 && Date.now() - t0 <= CLICK_MAX_MS) _menuBindsDispatch(e);
         }, true);
     }
+})();
+
+// ==================== КРУГОВОЕ МЕНЮ: оригинальный PlayerInteraction игры со своими пунктами ====================
+var RADIAL_MENU = null;
+(function() {
+    if (window.__ahkRadialOff) window.__ahkRadialOff();
+    var cfg = RADIAL_MENU, NAME = 'PlayerInteraction', FAV = 992000, FAV_KEY = 'ahkRadialFav_fsin';
+    if (!cfg || cfg.off || !cfg.key || !cfg.items || !cfg.items.length) return;
+    var items = cfg.items.slice(0, 8), acts = {}, mine = false, prev = null, hooked = null, watch = null;
+    function ui() { try { return window.interface(NAME); } catch (e) { return null; } }
+    function loadFav() { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (e) { return []; } }
+    // избранное: приводим слоты компонента к нашим id и запоминаем
+    function syncFav(removed) {
+        var c = ui(); if (!c || !c.favorites) return;
+        if (removed !== undefined) c.favorites[removed] = null;
+        var saved = [];
+        for (var i = 0; i < 10; i++) {
+            var f = c.favorites[i];
+            if (!f) { saved.push(null); continue; }
+            var a = acts[f.options ? f.options.id : f.id];
+            acts[FAV + i] = a;
+            c.favorites[i] = { id: FAV + i, title: f.title, options: { id: FAV + i } };
+            saved.push({ name: f.title, action: a });
+        }
+        try { localStorage.setItem(FAV_KEY, JSON.stringify(saved)); } catch (e) {}
+    }
+    function release() {
+        mine = false; clearInterval(watch);
+        if (window.sendClientEvent === hooked) { window.sendClientEvent = prev; sendClientEvent = prev; }
+    }
+    function run(a) { setTimeout(function() { _runMenuAction(a); }, 150); }
+    // true = событие наше, на сервер не отправляем
+    function handle(name, id, isCategory) {
+        if (name === 'MenuInt_OnCloseInterface') { release(); return true; }
+        if (String(name).indexOf('MenuInt_') !== 0 || !(id >= 990000)) return false;
+        if (name === 'MenuInt_OnAddFavItem') setTimeout(function() { syncFav(); }, 0);
+        else if (name === 'MenuInt_OnDeleteFavItem') syncFav(id - FAV);
+        else if (isCategory) {
+            var it = items[id - 990000];
+            if (!it) return true;
+            if (it.items) openFolder(it, id);
+            else { ui().close(); run(it.action); }
+        } else if (acts[id]) run(acts[id]);
+        return true;
+    }
+    // пункты папки отдаём так же, как сервер: тогда игра сама ставит их под свою кнопку
+    function openFolder(it, catId) {
+        if (!it.items.length) return;
+        var list = [];
+        for (var j = 0; j < it.items.length; j++) {
+            var s = it.items[j], id = 991000 + (catId - 990000) * 100 + j;
+            if (s) acts[id] = s.action;
+            list.push([0, s ? s.name : '', catId, id]);
+        }
+        ui().onServerResponse(JSON.stringify(['', list]));
+    }
+    function show() {
+        if (window.getInterfaceStatus(NAME)) return;   // открыто меню самой игры
+        acts = {};
+        var favs = [], cats = [];
+        loadFav().forEach(function(f, i) {
+            if (!f) return;
+            acts[FAV + i] = f.action;
+            favs.push([0, f.name, 0, FAV + i, i]);
+        });
+        // пустые слоты отдаём без названия и значка, чтобы кнопки стояли там же, где в установщике
+        for (var k = 0; k < items.length; k++) { var m = items[k]; cats.push([1, m ? m.name : '', m ? m.icon || 'Menu' : '', 990000 + k]); }
+        prev = window.sendClientEvent;
+        hooked = function(ev, name, id, flag) {
+            if (mine && handle(name, id, flag)) return;
+            return prev.apply(this, arguments);
+        };
+        window.sendClientEvent = hooked; sendClientEvent = hooked; mine = true;
+        window.openInterface(NAME, JSON.stringify(['', favs.concat(cats)]));
+        clearInterval(watch);
+        watch = setInterval(function() { if (!window.getInterfaceStatus(NAME)) release(); }, 500);
+    }
+    function onInput(e) {
+        if (e.repeat || (e.type === 'keydown' && _hkTyping(e)) || !_hkMatch(e, cfg.key)) return;
+        e.preventDefault();
+        if (mine && window.getInterfaceStatus(NAME)) ui().close(); else show();
+    }
+    var events = ['keydown', 'mouseup', 'wheel'];
+    events.forEach(function(t) { window.addEventListener(t, onInput, true); });
+    window.__ahkRadialOff = function() { release(); events.forEach(function(t) { window.removeEventListener(t, onInput, true); }); };
 })();
 
 // Обработчик горячих клавиш

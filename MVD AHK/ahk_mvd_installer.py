@@ -1272,6 +1272,21 @@ def save_settings(data: dict):
         pass
 
 
+_RADIAL_DEPTS = ('mvd', 'fsb', 'fsin', 'pravo')   # у «Банды» пунктов меню нет
+
+
+def radial_for(department: str):
+    """Круговое меню выбранной структуры (у каждой своё, как и бинды). None — не настроено."""
+    if department not in _RADIAL_DEPTS:
+        return None
+    settings = load_settings()
+    by_dept = settings.get('radial_by_dept')
+    if isinstance(by_dept, dict) and department in by_dept:
+        return by_dept[department]
+    # прежняя общая настройка работала только в МВД — она и остаётся за МВД
+    return settings.get('radial') if department == 'mvd' else None
+
+
 def fetch_html(on_progress=None) -> str:
     total, done = 2 + len(GAME_UI_FILES + GAME_UI_ASSETS), [0]
 
@@ -1807,11 +1822,16 @@ class InstallerAPI:
             pass
         return out
 
-    def get_radial(self):
-        return load_settings().get('radial')
+    def get_radial(self, department: str = 'mvd'):
+        return radial_for(department)
 
-    def save_radial(self, cfg):
-        save_settings({'radial': cfg})
+    def save_radial(self, cfg, department: str = 'mvd'):
+        if department not in _RADIAL_DEPTS:
+            return False
+        by_dept = load_settings().get('radial_by_dept')
+        by_dept = dict(by_dept) if isinstance(by_dept, dict) else {}
+        by_dept[department] = cfg
+        save_settings({'radial_by_dept': by_dept})
         return True
 
     def get_menu_items(self, department: str = 'pravo') -> dict:
@@ -2368,7 +2388,7 @@ class InstallerAPI:
             code = code.replace('const MENU_HIDDEN_ITEMS = [];', f'const MENU_HIDDEN_ITEMS = {hidden_json};')
             binds_dict = {k: v for k, v in (menu_binds or {}).items() if v}
             binds_json = json.dumps(binds_dict, ensure_ascii=False)
-            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(load_settings().get('radial'), ensure_ascii=False))
+            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(radial_for(department), ensure_ascii=False))
             code = code.replace('const MENU_BINDS = {};', f'const MENU_BINDS = {binds_json};')
             order_list = menu_order if isinstance(menu_order, list) and menu_order else []
             order_json = json.dumps(order_list)
@@ -2752,7 +2772,7 @@ class InstallerAPI:
             # Привязки меню
             binds_dict = saved.get("menu_binds", {})
             if not isinstance(binds_dict, dict): binds_dict = {}
-            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(load_settings().get('radial'), ensure_ascii=False))
+            code = code.replace('const RADIAL_MENU = null;', 'const RADIAL_MENU = %s;' % json.dumps(radial_for(department), ensure_ascii=False))
             code = code.replace('const MENU_BINDS = {};', f'const MENU_BINDS = {json.dumps(binds_dict, ensure_ascii=False)};')
             # Порядок меню
             order_list = saved.get("menu_order", [])
