@@ -1,4 +1,5 @@
-import{o as openBlock,c as createElementBlock}from"./index.js";
+import{o as openBlock,c as createElementBlock,a as createBaseVNode,h as createBlock,w as withCtx}from"./index.js";
+import{M as Modal}from"./Modal.js";
 // Вызов адвоката только на родных интерфейсах игры:
 // окна — обычные серверные диалоги (addDialogInQueue), таймер — своя HUD-карточка в стиле этих окон.
 const DLG=7710;
@@ -35,11 +36,14 @@ function hook(){
     };
 }
 
-// ── HUD-таймер: фон — DialogSurface игровых окон Window/Modal, его вид берётся из сборки ──
-// мышь не забирает; flex указан явно — в Gameface нет display:block
+// ── HUD-таймер ──
+// Фон — настоящий компонент DialogSurface из Modal (как у окон Window/Modal и zkm):
+// его выводит сама игра, вместе со стилями сборки.
+const TIMER="AdvTimer";
 const CSS=`
 #adv-timer{position:fixed;right:2.2vh;top:36vh;width:32vh;display:flex;flex-direction:column;padding:2vh;pointer-events:none;z-index:9;
  font-family:'Hassle Open Sans';color:#eeeee6}
+#adv-timer.interface_hidden{display:none}
 #adv-timer .body{position:relative;display:flex;flex-direction:column}
 #adv-timer .title{font-family:'Hassle Open Sans Condensed';font-size:2.04vh;font-style:italic;font-weight:700;text-transform:uppercase}
 #adv-timer .sub{font-size:1.39vh;font-weight:600;color:#fff9;margin-top:0.37vh}
@@ -55,44 +59,55 @@ const CSS=`
 const clock=sec=>String(sec/60|0).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");
 const secondsLeft=call=>Math.max(0,Math.ceil((call.endAt-Date.now())/1000));
 
-// разметка DialogSurface; стили самого фона приходят из DialogTitle.css сборки
-function surface(el){
-    const id=(typeof Modal!=="undefined"&&Modal.components?.DialogSurface?.__scopeId)||"data-v-13d9261d";
-    const part=name=>`<div class="dialog-surface__${name}" ${id}></div>`;
-    el.className="dialog-surface dialog-surface_orange";
-    el.setAttribute(id,"");
-    return `<div class="dialog-surface__decor" ${id}>${["overlay","pattern","border","glow","light"].map(part).join("")}</div>`;
+const AdvTimer={
+    props:["openParams"],
+    data(){ return {noAdaptation:true}; },
+    render(){
+        return openBlock(),createBlock(Modal.components.DialogSurface,{color:"orange",id:"adv-timer"},
+            {default:withCtx(()=>[createBaseVNode("div",{class:"body"})]),_:1});
+    },
+    mounted(){ draw(); }
+};
+// таймер — обычный HUD-интерфейс игры: курсор не забирает, HUD и чат не прячет
+function register(){
+    window.App.$.appContext.components[TIMER]=AdvTimer;
+    if(!window.App.components[TIMER])
+        window.App.components[TIMER]={open:{status:false},show:true,options:{hud:true,showControlsButton:true}};
+}
+function draw(){
+    const call=window.__advCall;
+    if(!call)return;
+    if(!window.getInterfaceStatus(TIMER)){ window.openInterface(TIMER); return; }
+    const el=document.getElementById("adv-timer");
+    const body=el&&el.querySelector(".body");
+    if(!body)return; // интерфейс ещё монтируется
+    const s=STAGES[call.stage], left=secondsLeft(call);
+    if(body.__call!==call){
+        body.__call=call;
+        const now=Object.keys(STAGES).indexOf(call.stage);
+        const steps=["Принятие","Приезд","Беседа"].map((n,i)=>`<div class="${i<now?"done":i===now?"on":""}">${i+1}. ${n}</div>`).join("");
+        body.innerHTML=`<div class="title">Вызов адвоката</div><div class="sub">${s.timer} · ${call.loc}</div><div class="time"></div><div class="bar"><div class="fill"></div></div><div class="steps">${steps}</div>`;
+    }
+    body.querySelector(".time").textContent=clock(left);
+    body.querySelector(".fill").style.width=(left/s.sec*100)+"%";
+    el.classList[left<=60?"add":"remove"]("warn");
 }
 function stop(){
     const call=window.__advCall;
     if(call)clearInterval(call.tick);
-    const el=document.getElementById("adv-timer");
-    if(el)el.parentNode.removeChild(el);
     window.__advCall=null;
+    if(window.getInterfaceStatus(TIMER))window.closeInterface(TIMER);
 }
 function start(stage,loc){
+    register();
     stop();
-    const s=STAGES[stage];
     if(!document.getElementById("adv-timer-style")){
         const style=document.createElement("style");
         style.id="adv-timer-style"; style.textContent=CSS;
         document.head.appendChild(style);
     }
-    const order=Object.keys(STAGES), now=order.indexOf(stage);
-    const steps=["Принятие","Приезд","Беседа"].map((n,i)=>`<div class="${i<now?"done":i===now?"on":""}">${i+1}. ${n}</div>`).join("");
-    const el=document.createElement("div");
-    el.id="adv-timer";
-    el.innerHTML=`${surface(el)}<div class="body"><div class="title">Вызов адвоката</div><div class="sub">${s.timer} · ${loc}</div><div class="time"></div><div class="bar"><div class="fill"></div></div><div class="steps">${steps}</div></div>`;
-    document.body.appendChild(el);
-    const call=window.__advCall={stage,loc,endAt:Date.now()+s.sec*1000};
-    const draw=()=>{
-        const left=secondsLeft(call);
-        el.querySelector(".time").textContent=clock(left);
-        el.querySelector(".fill").style.width=(left/s.sec*100)+"%";
-        el.classList[left<=60?"add":"remove"]("warn");
-        if(!left)fail(stage,loc);
-    };
-    call.tick=setInterval(draw,250);
+    const call=window.__advCall={stage,loc,endAt:Date.now()+STAGES[stage].sec*1000};
+    call.tick=setInterval(()=>secondsLeft(call)?draw():fail(stage,loc),250);
     draw();
 }
 function finish(title,text){
