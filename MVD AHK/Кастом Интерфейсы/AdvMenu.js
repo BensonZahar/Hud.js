@@ -35,13 +35,12 @@ function hook(){
     };
 }
 
-// ── HUD-таймер: фон, рамка, свечение и шрифты взяты из CSS игровых диалогов ──
+// ── HUD-таймер: фон — DialogSurface игровых окон Window/Modal, его вид берётся из сборки ──
 // мышь не забирает; flex указан явно — в Gameface нет display:block
 const CSS=`
 #adv-timer{position:fixed;right:2.2vh;top:36vh;width:32vh;display:flex;flex-direction:column;padding:2vh;pointer-events:none;z-index:9;
- background-color:#0c0a06cc;border:0.1vh solid #eeeee633;border-radius:2.13vh;font-family:'Hassle Open Sans';color:#eeeee6}
-#adv-timer .glow{position:absolute;left:-1.48vh;top:-4.44vh;width:33.33vh;height:9.26vh;opacity:.4;background-image:radial-gradient(ellipse closest-side,#a16c00 0%,#a16c0000 100%)}
-#adv-timer .light{position:absolute;left:4.44vh;right:4.44vh;top:0;height:0.19vh;background-image:linear-gradient(90deg,#ffb11000,#ffb110 50%,#ffb11000)}
+ font-family:'Hassle Open Sans';color:#eeeee6}
+#adv-timer .body{position:relative;display:flex;flex-direction:column}
 #adv-timer .title{font-family:'Hassle Open Sans Condensed';font-size:2.04vh;font-style:italic;font-weight:700;text-transform:uppercase}
 #adv-timer .sub{font-size:1.39vh;font-weight:600;color:#fff9;margin-top:0.37vh}
 #adv-timer .time{font-family:'Hassle Open Sans Condensed';font-size:5.2vh;font-style:italic;font-weight:700;margin:0.8vh 0}
@@ -56,6 +55,14 @@ const CSS=`
 const clock=sec=>String(sec/60|0).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");
 const secondsLeft=call=>Math.max(0,Math.ceil((call.endAt-Date.now())/1000));
 
+// разметка DialogSurface; стили самого фона приходят из DialogTitle.css сборки
+function surface(el){
+    const id=(typeof Modal!=="undefined"&&Modal.components?.DialogSurface?.__scopeId)||"data-v-13d9261d";
+    const part=name=>`<div class="dialog-surface__${name}" ${id}></div>`;
+    el.className="dialog-surface dialog-surface_orange";
+    el.setAttribute(id,"");
+    return `<div class="dialog-surface__decor" ${id}>${["overlay","pattern","border","glow","light"].map(part).join("")}</div>`;
+}
 function stop(){
     const call=window.__advCall;
     if(call)clearInterval(call.tick);
@@ -75,14 +82,14 @@ function start(stage,loc){
     const steps=["Принятие","Приезд","Беседа"].map((n,i)=>`<div class="${i<now?"done":i===now?"on":""}">${i+1}. ${n}</div>`).join("");
     const el=document.createElement("div");
     el.id="adv-timer";
-    el.innerHTML=`<div class="glow"></div><div class="light"></div><div class="title">Вызов адвоката</div><div class="sub">${s.timer} · ${loc}</div><div class="time"></div><div class="bar"><div class="fill"></div></div><div class="steps">${steps}</div>`;
+    el.innerHTML=`${surface(el)}<div class="body"><div class="title">Вызов адвоката</div><div class="sub">${s.timer} · ${loc}</div><div class="time"></div><div class="bar"><div class="fill"></div></div><div class="steps">${steps}</div></div>`;
     document.body.appendChild(el);
     const call=window.__advCall={stage,loc,endAt:Date.now()+s.sec*1000};
     const draw=()=>{
         const left=secondsLeft(call);
         el.querySelector(".time").textContent=clock(left);
         el.querySelector(".fill").style.width=(left/s.sec*100)+"%";
-        el.className=left<=60?"warn":"";
+        el.classList[left<=60?"add":"remove"]("warn");
         if(!left)fail(stage,loc);
     };
     call.tick=setInterval(draw,250);
