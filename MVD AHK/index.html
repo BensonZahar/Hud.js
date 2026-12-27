@@ -3020,7 +3020,7 @@ function _ahkPI(box, items, o) {
         for (var n = 0; n < 8; n++) (function(n) {
             var it = items[n], pos = at(21.5, n * 45);
             if (!it) {
-                E(c, 'player-interaction__sector', P, 'height:16vh;' + tr(at(20.76, n * 45), -45 * n)).src = _PI_FREE;
+                E(c, 'player-interaction__sector', P, 'height:16vh;' + tr(at(20.76, n * 45), 45 * n)).src = _PI_FREE;
                 if (o.edit) { var plus = E(c, 'player-interaction__item', P, tr(pos)); E(plus, 'player-interaction__title', P, '', '+'); plus.onclick = function() { o.select(items, n, true); }; }
                 return;
             }

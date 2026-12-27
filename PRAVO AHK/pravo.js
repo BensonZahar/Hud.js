@@ -2077,6 +2077,28 @@ var RADIAL_MENU = null;
         }
         ui().onServerResponse(JSON.stringify(['', list]));
     }
+    // Ошибки самого компонента игры (PlayerInteraction.js) — правим только у своего круга
+    function fixSectors(tries) {
+        var vm = ui();
+        if (!vm || !vm.$refs || !vm.$refs.inner) {
+            if (mine && tries > 0) setTimeout(function() { fixSectors(tries - 1); }, 50);
+            return;
+        }
+        var coords = vm.getCoords, select = vm.selectOption;
+        // 1) кнопка сверху-слева: угол больше 360° не приводился к кругу — обводка рисовалась снизу
+        vm.getCoords = function(r, a) { return coords.call(vm, r, a % (Math.PI * 2)); };
+        // 2) пустые слоты: сектор поворачивался в обратную сторону — справа и слева смотрел не туда
+        vm.getFreeRotate = function(n) { return vm.k * n * 180 / Math.PI; };
+        // 3) мышь в центре круга: подсвечивалась (и нажималась) не та кнопка, в сторону которой показываешь
+        vm.onMouseMove = function(e) {
+            var box = vm.$refs.inner.getBoundingClientRect();
+            var x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
+            var n = (Math.round(Math.atan2(x, -y) * 4 / Math.PI) + 8) % 8;
+            if (vm.menu[n] && vm.menu[n].title) vm.onMouseOver(n); else vm.hoveredOption = null;
+        };
+        vm.selectOption = function(e, n) { if (vm.menu[n]) return select.apply(vm, arguments); };
+        vm.$forceUpdate();
+    }
     function show() {
         if (window.getInterfaceStatus(NAME)) return;   // открыто меню самой игры
         acts = {};
@@ -2096,6 +2118,7 @@ var RADIAL_MENU = null;
         window.sendClientEvent = hooked; sendClientEvent = hooked; mine = true;
         window.__ahkRadialOpen = true;
         window.openInterface(NAME, JSON.stringify(['', favs.concat(cats)]));
+        fixSectors(40);
         clearInterval(watch);
         watch = setInterval(function() { if (!window.getInterfaceStatus(NAME)) release(); }, 500);
     }
