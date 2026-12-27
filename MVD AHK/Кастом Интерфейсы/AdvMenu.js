@@ -2,7 +2,8 @@ import{o as openBlock,c as createElementBlock}from"./index.js";
 // Вызов адвоката только на родных интерфейсах игры:
 // окна — обычные серверные диалоги (addDialogInQueue), таймер — своя HUD-карточка в стиле этих окон.
 const DLG=7710;
-const CHAT="/d";
+// тест: у Deni_Unreal вызов уходит в /n, у всех остальных в /d
+const chatCmd=()=>window.App?.$store?.getters?.["player/nickName"]==="Deni_Unreal"?"/n":"/d";
 
 const STAGES={
     accept:{title:"Ожидание ответа",timer:"Принятие вызова",sec:300,yes:"Адвокат принял вызов",no:"Адвокат не принял",next:"arrival",
@@ -111,7 +112,7 @@ function pickPlace(){
 function call(loc){
     // время по МСК (UTC+3)
     const time=new Date(Date.now()+3*3600e3).toISOString().slice(11,16);
-    window.sendChatInput(`${CHAT} [МВД]-[Пра-во] Требуется адвокат в ${loc}. Время вызова ${time}`);
+    window.sendChatInput(`${chatCmd()} [МВД]-[Пра-во] Требуется адвокат в ${loc}. Время вызова ${time}`);
     start("accept",loc);
 }
 function status(cur){
