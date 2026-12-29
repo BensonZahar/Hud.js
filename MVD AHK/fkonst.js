@@ -2388,7 +2388,7 @@ window.onChatMessage = function(text, color) {
       color: "#7a7f87",
       flex: "0 0 auto",
     });
-    footer.innerHTML = "&uarr; / &darr; — листать &middot; клик — открыть &middot; поиск + Enter &middot; /int — выход";
+    footer.innerHTML = "Стрелки вверх/вниз — листать &middot; клик — открыть &middot; поиск + Enter &middot; /int — выход";
     panelEl.appendChild(footer);
 
     document.body.appendChild(panelEl);
@@ -3043,7 +3043,7 @@ window.onChatMessage = function(text, color) {
             const added = c.names.filter(function (n) { return prev.indexOf(n) === -1; });
             const removed = prev.filter(function (n) { return c.names.indexOf(n) === -1; });
             if (added.length || removed.length) {
-                toast('Список обновился: +' + added.length + (removed.length ? ' / −' + removed.length : '') +
+                toast('Список обновился: +' + added.length + (removed.length ? ' / -' + removed.length : '') +
                     (added.length ? ' (' + added.slice(0, 3).join(', ') + (added.length > 3 ? '…' : '') + ')' : ''), 'warn', 4000);
             }
         }
@@ -3217,7 +3217,7 @@ window.onChatMessage = function(text, color) {
     // ───────────────────────── стили (дизайн игры: dialog-surface / window / button) ─────────────────────────
     const CSS = [
         '#intPanel,#intPanel *,#intModal,#intModal *{box-sizing:border-box}',
-        '#intPanel,#intModal{font-family:"Hassle Open Sans","Open Sans",Arial,sans-serif;font-size:max(11px,1.6vh);font-weight:600;color:#eeeee6;-webkit-user-select:none;user-select:none;line-height:1.25}',
+        '#intPanel,#intModal{font-family:"Hassle Open Sans","Open Sans",Arial,sans-serif;font-size:1.6vh;font-weight:600;color:#eeeee6;-webkit-user-select:none;user-select:none;line-height:1.25}',
         '#intPanel{position:fixed;top:2.22vh;right:2.22vh;width:52vh;max-width:96vw;max-height:calc(100vh - 4.44vh);z-index:2147483000;display:none;flex-direction:column;pointer-events:auto;opacity:0;transform:scale(.96);transform-origin:top right;transition:opacity .2s cubic-bezier(.16,1,.3,1),transform .2s cubic-bezier(.16,1,.3,1)}',
         '#intPanel.is-left{right:auto;left:2.22vh;transform-origin:top left}',
         '#intPanel.is-on{opacity:1;transform:none}',
@@ -3225,12 +3225,12 @@ window.onChatMessage = function(text, color) {
         '.ip-glow{position:absolute;left:-1.48vh;top:-4.44vh;width:33.33vh;height:9.26vh;opacity:.4;pointer-events:none;background:radial-gradient(ellipse closest-side,#a16c00 0%,#a16c0000 100%)}',
         '.ip-light{position:absolute;top:0;left:4.44vh;right:4.54vh;height:.09vh;pointer-events:none;background:linear-gradient(90deg,#ffb11000,#ffb110 50%,#ffb11000)}',
         '.ip-head{position:relative;display:flex;align-items:center;gap:.8vh;padding:1.6vh 1.6vh 1vh 2.22vh;cursor:move}',
-        '.ip-title{flex:1;min-width:0;font-family:"Hassle Open Sans Condensed","Arial Narrow",Arial,sans-serif;font-size:max(14px,2.04vh);font-style:italic;font-weight:700;text-transform:uppercase;line-height:1;text-shadow:0 .09vh .09vh #0c0a0699,0 .09vh .74vh #0c0a0666;white-space:nowrap}',
+        '.ip-title{flex:1;min-width:0;font-family:"Hassle Open Sans Condensed","Arial Narrow",Arial,sans-serif;font-size:2.04vh;font-style:italic;font-weight:700;text-transform:uppercase;line-height:1;text-shadow:0 .09vh .09vh #0c0a0699,0 .09vh .74vh #0c0a0666;white-space:nowrap}',
         '.ip-title small{font-size:.62em;font-style:normal;color:#eeeee699;margin-left:.8vh;letter-spacing:.04em}',
-        '.ip-btn,.ip-ibtn,.ip-chip,.ip-tg{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center;color:#eeeee6;background:#eeeee61a;border:.09vh solid #eeeee64d;border-radius:.74vh;box-shadow:0 .37vh .74vh -.37vh #00000052,0 .09vh .19vh 0 #00000052;transition:background-color .25s ease,border-color .25s ease,color .25s ease;font-family:inherit;font-size:max(11px,1.48vh);font-weight:600;-webkit-user-select:none;user-select:none}',
+        '.ip-btn,.ip-ibtn,.ip-chip,.ip-tg{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center;color:#eeeee6;background:#eeeee61a;border:.09vh solid #eeeee64d;border-radius:.74vh;box-shadow:0 .37vh .74vh -.37vh #00000052,0 .09vh .19vh 0 #00000052;transition:background-color .25s ease,border-color .25s ease,color .25s ease;font-family:inherit;font-size:1.48vh;font-weight:600;-webkit-user-select:none;user-select:none}',
         '.ip-btn:hover,.ip-ibtn:hover,.ip-chip:hover,.ip-tg:hover{background:#eeeee633}',
         '.ip-btn:focus-visible,.ip-ibtn:focus-visible,.ip-chip:focus-visible,.ip-tg:focus-visible{outline:.19vh solid #ffb11088}',
-        '.ip-ibtn{width:3.7vh;height:3.7vh;font-size:max(12px,1.8vh)}',
+        '.ip-ibtn{width:3.7vh;height:3.7vh;font-size:1.8vh}',
         '.ip-ibtn.is-on{background:#ffb11033;border-color:#ffb110aa;color:#ffb110}',
         '.ip-btn{min-height:4.07vh;padding:0 1.5vh}',
         '.ip-btn_primary{background:#ffb110;border-color:#ffb110;color:#0c0a06}',
@@ -3245,17 +3245,21 @@ window.onChatMessage = function(text, color) {
         '.ip-link{all:unset;cursor:pointer;color:#ffb110;font-size:.95em}',
         '.ip-link:hover{text-decoration:underline}',
         '.ip-search{position:relative}',
-        '.ip-search input{all:unset;box-sizing:border-box;display:block;width:100%;height:4.07vh;padding:0 4.4vh 0 1.5vh;background:#eeeee60d;border:.09vh solid #eeeee633;border-radius:.74vh;color:#eeeee6;font-size:max(11px,1.55vh);-webkit-user-select:text;user-select:text}',
+        '.ip-search input{all:unset;box-sizing:border-box;display:block;width:100%;height:4.07vh;padding:0 4.4vh 0 1.5vh;background:#eeeee60d;border:.09vh solid #eeeee633;border-radius:.74vh;color:#eeeee6;font-size:1.55vh;-webkit-user-select:text;user-select:text}',
         '.ip-search input:focus{border-color:#ffb110aa;background:#eeeee614}',
         '.ip-search input::placeholder{color:#eeeee666}',
         '.ip-clear{position:absolute;right:.5vh;top:.5vh;width:3.07vh;height:3.07vh;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#eeeee699;border-radius:.56vh}',
         '.ip-clear:hover{color:#eeeee6;background:#eeeee61a}',
         '.ip-chips{display:flex;flex-wrap:wrap;gap:.6vh}',
-        '.ip-chip{min-height:3.15vh;padding:0 .9vh;font-size:max(10px,1.25vh);box-shadow:none}',
+        '.ip-chip{min-height:3.15vh;padding:0 .9vh;font-size:1.25vh;box-shadow:none}',
         '.ip-chip b{margin-left:.6vh;font-weight:700;color:#eeeee699}',
         '.ip-chip.is-on{background:#ffb11026;border-color:#ffb110aa;color:#ffb110}',
         '.ip-chip.is-on b{color:#ffb110}',
-        '.ip-list{flex:1 1 36vh;min-height:9vh;overflow-y:auto;overflow-x:hidden;margin:0 -1vh;padding:0 1vh}',
+        '.ip-ibtn{width:auto!important;min-width:4vh;padding:0 .9vh!important;font-size:1.4vh!important}',
+'.ip-title{display:flex;flex-direction:row;min-width:0;overflow:hidden;font-size:1.9vh!important}',
+'.ip-title small{display:none}',
+'.ip-ibtn{flex-shrink:0;margin-left:.3vh!important}',
+'.ip-list{flex:1 1 36vh;min-height:9vh;overflow-y:auto;overflow-x:hidden;margin:0 -1vh;padding:0 1vh}',
         '.ip-list::-webkit-scrollbar{width:.74vh}',
         '.ip-list::-webkit-scrollbar-thumb{background:#eeeee633;border-radius:.37vh}',
         '.ip-list::-webkit-scrollbar-track{background:transparent}',
@@ -3278,10 +3282,10 @@ window.onChatMessage = function(text, color) {
         '.ip-star.is-on{color:#ffb110}',
         '.ip-empty{padding:3vh 1vh;text-align:center;color:#eeeee666}',
         '.ip-card{background:#eeeee60d;border:.09vh solid #eeeee61a;border-radius:1.11vh;padding:1.3vh 1.5vh;display:flex;flex-direction:column;gap:.9vh}',
-        '.ip-card-name{font-family:"Hassle Open Sans Condensed","Arial Narrow",Arial,sans-serif;font-size:max(13px,1.85vh);font-style:italic;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.ip-card-name{font-family:"Hassle Open Sans Condensed","Arial Narrow",Arial,sans-serif;font-size:1.85vh;font-style:italic;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.ip-card-stat{font-size:.92em;min-height:1.3em}',
         '.ip-card-opts{display:flex;flex-wrap:wrap;align-items:center;gap:.6vh;color:#eeeee699;font-size:.88em}',
-        '.ip-tg{min-height:3vh;padding:0 1vh;font-size:max(10px,1.3vh);box-shadow:none}',
+        '.ip-tg{min-height:3vh;padding:0 1vh;font-size:1.3vh;box-shadow:none}',
         '.ip-tg.is-on{background:#ffb110;border-color:#ffb110;color:#0c0a06}',
         '.ip-card-btns{display:flex;flex-wrap:wrap;gap:.7vh}',
         '.ip-card-btns .ip-btn{flex:1 1 auto;min-height:3.7vh;padding:0 1.1vh}',
@@ -3296,17 +3300,17 @@ window.onChatMessage = function(text, color) {
         '#intPanel.is-compact .ip-body,#intPanel.is-compact .ip-hint{display:none}',
         '#intPanel.is-compact .ip-nav{padding-bottom:1.7vh}',
         '#intPanel.is-compact{width:40vh}',
-        '#intBrowserLabel{position:fixed;top:1.1vh;left:50%;transform:translateX(-50%);z-index:2147483000;display:none;pointer-events:none;max-width:90vw;padding:1vh 2vh;text-align:center;white-space:pre-wrap;background:#0c0a06ee;border:.1vh solid #eeeee633;border-radius:1.4vh;font:700 max(12px,1.7vh)/1.3 "Hassle Open Sans","Open Sans",Arial,sans-serif;box-shadow:0 1vh 3vh #000000a0}',
+        '#intBrowserLabel{position:fixed;top:1.1vh;left:50%;transform:translateX(-50%);z-index:2147483000;display:none;pointer-events:none;max-width:90vw;padding:1vh 2vh;text-align:center;white-space:pre-wrap;background:#0c0a06ee;border:.1vh solid #eeeee633;border-radius:1.4vh;font:700 1.7vh/1.3 "Hassle Open Sans","Open Sans",Arial,sans-serif;box-shadow:0 1vh 3vh #000000a0}',
         // модальное окно
         '#intModal{position:fixed;inset:0;z-index:2147483600;display:none;align-items:center;justify-content:center;background:#010106eb;pointer-events:auto}',
         '#intModal.is-on{display:flex}',
         '.ip-dialog{position:relative;width:64vh;max-width:94vw;max-height:94vh;overflow:auto;padding:2.22vh;background:#0c0a06f5;border:.1vh solid #eeeee633;border-radius:2.22vh;box-shadow:0 1.5vh 5vh #000000c0;animation:ipPop .2s cubic-bezier(.16,1,.3,1)}',
         '@keyframes ipPop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}',
-        '.ip-dialog .ip-title{position:relative;font-size:max(15px,2.3vh);margin-bottom:.6vh}',
+        '.ip-dialog .ip-title{position:relative;font-size:2.3vh;margin-bottom:.6vh}',
         '.ip-dsub{position:relative;color:#fff9;font-size:.95em;margin-bottom:1.4vh}',
         '.ip-label{position:relative;margin:1.2vh 0 .5vh;color:#f4f1e1cc}',
         '.ip-label small{color:#eeeee666;font-weight:600}',
-        '.ip-dialog textarea{all:unset;box-sizing:border-box;display:block;width:100%;min-height:11vh;max-height:30vh;overflow:auto;padding:1.1vh 1.3vh;background:#eeeee60d;border:.09vh solid #eeeee633;border-radius:.74vh;color:#eeeee6;font:max(11px,1.4vh)/1.4 Consolas,"Courier New",monospace;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text}',
+        '.ip-dialog textarea{all:unset;box-sizing:border-box;display:block;width:100%;min-height:11vh;max-height:30vh;overflow:auto;padding:1.1vh 1.3vh;background:#eeeee60d;border:.09vh solid #eeeee633;border-radius:.74vh;color:#eeeee6;font:1.4vh/1.4 Consolas,"Courier New",monospace;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text}',
         '.ip-dialog textarea:focus{border-color:#ffb110aa}',
         '.ip-err{position:relative;margin-top:1.2vh;padding:1vh 1.4vh;background:#e25544;border:.19vh solid #ffffff1a;border-radius:.74vh;box-shadow:inset 0 .74vh 2.22vh 0 #ffffff40;color:#fff}',
         '.ip-err[hidden]{display:none}',
@@ -3335,26 +3339,26 @@ window.onChatMessage = function(text, color) {
               '<div class="ip-glow"></div><div class="ip-light"></div>' +
               '<div class="ip-head" data-drag>' +
                 '<div class="ip-title">Интерфейсы<small id="ipVer">v3</small></div>' +
-                '<button class="ip-ibtn" data-act="cursor" title="Курсор мыши (чтобы кликать по панели)">🖱</button>' +
-                '<button class="ip-ibtn" data-act="side" title="Сменить сторону">⇄</button>' +
-                '<button class="ip-ibtn" data-act="compact" title="Свернуть / развернуть (чтобы видеть сам интерфейс)">▁</button>' +
-                '<button class="ip-ibtn" data-act="close" title="Закрыть панель (Alt+I)">✕</button>' +
+                '<button class="ip-ibtn" data-act="cursor" title="Курсор мыши (чтобы кликать по панели)">Мышь</button>' +
+                '<button class="ip-ibtn" data-act="side" title="Сменить сторону">Бок</button>' +
+                '<button class="ip-ibtn" data-act="compact" title="Свернуть / развернуть (чтобы видеть сам интерфейс)">Вид</button>' +
+                '<button class="ip-ibtn" data-act="close" title="Закрыть панель (Alt+I)">X</button>' +
               '</div>' +
               '<div class="ip-body">' +
                 '<div class="ip-banner" id="ipBanner" hidden></div>' +
                 '<div class="ip-statline"><span id="ipStat"></span><button class="ip-link" data-act="refresh">Обновить</button></div>' +
                 '<div class="ip-statline"><button class="ip-link" data-act="seen">Отметить всё просмотренным</button><button class="ip-link" data-act="copylist">Копировать список</button></div>' +
-                '<div class="ip-search"><input id="ipSearch" type="text" placeholder="Поиск: имя или № (Alt+S)" autocomplete="off" spellcheck="false"><span class="ip-clear" data-act="clear">✕</span></div>' +
+                '<div class="ip-search"><input id="ipSearch" type="text" placeholder="Поиск: имя или № (Alt+S)" autocomplete="off" spellcheck="false"><span class="ip-clear" data-act="clear">X</span></div>' +
                 '<div class="ip-chips" id="ipChips"></div>' +
                 '<div class="ip-list" id="ipList"></div>' +
                 '<div class="ip-card" id="ipCard"></div>' +
               '</div>' +
               '<div class="ip-nav">' +
-                '<button class="ip-btn" data-act="prev" title="Предыдущий (←)">◀</button>' +
+                '<button class="ip-btn" data-act="prev" title="Предыдущий">Назад</button>' +
                 '<div class="ip-navinfo" id="ipNav"></div>' +
-                '<button class="ip-btn" data-act="next" title="Следующий (→)">▶</button>' +
+                '<button class="ip-btn" data-act="next" title="Следующий">Далее</button>' +
               '</div>' +
-              '<div class="ip-hint">← → листать · PgUp/PgDn ±10 · Home/End · Esc выход · Alt+I панель</div>' +
+              '<div class="ip-hint">Стрелки: листать · PgUp/PgDn ±10 · Home/End · Esc выход · Alt+I панель</div>' +
               '<div class="ip-toast" id="ipToast"></div>' +
             '</div>';
         document.body.appendChild(root);
@@ -3388,7 +3392,7 @@ window.onChatMessage = function(text, color) {
         ui.root.classList.toggle('is-left', S.side === 'left');
         ui.root.classList.toggle('is-compact', S.compact);
         const b = ui.root.querySelector('[data-act="compact"]');
-        if (b) b.textContent = S.compact ? '▣' : '▁';
+        if (b) b.textContent = 'Вид';
         const cb = ui.root.querySelector('[data-act="cursor"]');
         if (cb) cb.classList.toggle('is-on', S.cursor);
         if (S.pos && typeof S.pos.x === 'number') {
@@ -3520,7 +3524,7 @@ window.onChatMessage = function(text, color) {
 
     function renderChips() {
         const c = counts();
-        const defs = [['all', 'Все'], ['new', 'Новые'], ['fav', '★'], ['open', 'Откр.'], ['custom', 'Кастом'], ['err', 'Ошибки']];
+        const defs = [['all', 'Все'], ['new', 'Новые'], ['fav', 'Избр.'], ['open', 'Откр.'], ['custom', 'Кастом'], ['err', 'Ошибки']];
         ui.chips.innerHTML = defs.map(function (d) {
             return '<button class="ip-chip' + (S.filter === d[0] ? ' is-on' : '') + '" data-f="' + d[0] + '">' + d[1] + (d[0] === 'all' ? '' : '<b>' + c[d[0]] + '</b>') + '</button>';
         }).join('');
@@ -3542,7 +3546,7 @@ window.onChatMessage = function(text, color) {
                   (isNew(name) ? '<span class="ip-tag ip-tag_new">new</span>' : '') +
                   (S.custom.has(name) ? '<span class="ip-tag ip-tag_custom">custom</span>' : '') +
                   (!S.registered.has(name) ? '<span class="ip-tag ip-tag_off">нет в App</span>' : '') +
-                  '<span class="ip-star' + (fav ? ' is-on' : '') + '" data-star="' + esc(name) + '">' + (fav ? '★' : '☆') + '</span>' +
+                  '<span class="ip-star' + (fav ? ' is-on' : '') + '" data-star="' + esc(name) + '">' + (fav ? '*' : '+') + '</span>' +
                 '</div>');
         });
         ui.list.innerHTML = parts.length ? parts.join('') : '<div class="ip-empty">Ничего не найдено</div>';
@@ -3554,7 +3558,7 @@ window.onChatMessage = function(text, color) {
         if (!ui.list || !S.sel) return;
         const rows = ui.list.querySelectorAll('.ip-row');
         for (let i = 0; i < rows.length; i++) {
-            if (rows[i].getAttribute('data-name') === S.sel) { rows[i].scrollIntoView({ block: 'nearest' }); break; }
+            if (rows[i].getAttribute('data-name') === S.sel) { try { const x = rows[i], p = x.parentNode, r = x.getBoundingClientRect(), q = p.getBoundingClientRect(); if (r.top < q.top) p.scrollTop -= q.top - r.top; else if (r.bottom > q.bottom) p.scrollTop += r.bottom - q.bottom; } catch (err) {} break; }
         }
     }
 
@@ -3570,7 +3574,7 @@ window.onChatMessage = function(text, color) {
         if (!ui.card) return;
         const name = S.sel;
         if (!name) {
-            ui.card.innerHTML = '<div class="ip-card-stat" style="color:#eeeee699">Выберите интерфейс в списке или нажмите ▶ — он откроется в игре.</div>';
+            ui.card.innerHTML = '<div class="ip-card-stat" style="color:#eeeee699">Выберите интерфейс в списке или нажмите «Далее» — он откроется в игре.</div>';
             return;
         }
         const c = compOf(name);
@@ -3582,7 +3586,7 @@ window.onChatMessage = function(text, color) {
         ui.card.innerHTML =
             '<div style="display:flex;align-items:center;gap:1vh">' +
               '<div class="ip-card-name" style="flex:1">' + esc(name) + '</div>' +
-              '<span class="ip-star' + (S.fav.has(name) ? ' is-on' : '') + '" data-star="' + esc(name) + '" title="В избранное (Alt+F)">' + (S.fav.has(name) ? '★' : '☆') + '</span>' +
+              '<span class="ip-star' + (S.fav.has(name) ? ' is-on' : '') + '" data-star="' + esc(name) + '" title="В избранное (Alt+F)">' + (S.fav.has(name) ? '*' : '+') + '</span>' +
             '</div>' +
             '<div class="ip-card-stat" style="color:' + COLORS[state] + '">' + esc(stat) + '</div>' +
             (c ? '<div class="ip-card-opts">' +
@@ -3601,7 +3605,7 @@ window.onChatMessage = function(text, color) {
     function renderNav() {
         if (!ui.nav) return;
         const name = B.mode ? B.current : S.sel;
-        if (!name) { ui.nav.innerHTML = '<div class="ip-nav-name">— / —</div><div class="ip-nav-stat" style="color:#eeeee666">нажмите ▶, чтобы начать просмотр</div>'; return; }
+        if (!name) { ui.nav.innerHTML = '<div class="ip-nav-name">— / —</div><div class="ip-nav-stat" style="color:#eeeee666">нажмите «Далее», чтобы начать просмотр</div>'; return; }
         const ix = S.names.indexOf(name) + 1;
         const m = S.meta[name];
         ui.nav.innerHTML = '<div class="ip-nav-name">[' + ix + '/' + S.names.length + '] ' + esc(name) + '</div>' +
