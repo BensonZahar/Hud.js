@@ -574,7 +574,7 @@ def parse_access(text: str) -> dict:
         line = re.sub(r'(#|//).*$', '', raw).strip()
         if not line:
             continue
-        m = re.match(r'^([^\s:=,;]+)\s*[:=\s]\s*(.+)$', line)
+        m = re.match(r'^([^\s:=,;]+(?:\s*,\s*[^\s:=,;]+)*)\s*[:=\s]\s*(.+)$', line)
         if not m:
             continue
         scopes_part, _, hwid_part = m.group(2).partition(':')

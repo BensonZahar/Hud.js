@@ -1,4 +1,5 @@
 # Ник : где : HWID        (HWID необязателен; ник «?» = ПК есть, ник неизвестен)
+# Несколько ников одного человека можно писать в одну строку через запятую
 # где:  * = все AHK  |  mvd fsin pravo fsb gang fkonst  |  int (/int, в «*» не входит)
 # HWID: 16 символов 0-9 A-F из окна «Нет доступа»; несколько ПК — через запятую
 # «#» — комментарий; убрать доступ = удалить строку или поставить # в начале
@@ -15,10 +16,8 @@ Kostya_Winstone    : pravo          : BD2F6D3D6AC0D583
 Sergei_Burgers     : pravo, fkonst  : CFCFF15FD684D1DC
 Owner_Blesses : *           : 70447DEF9DC38890    # дс: hasbik_04
 Nikita_Scaled      : *              : 7036B35430565D9D    # дс: bysahar
-Denis_Galievskiy   : *              : 05CC73EA98126E26    # дс: galyxuy
-Denis_Xmuriy       : *              : 05CC73EA98126E26    # дс: galyxuy
+Denis_Galievskiy, Denis_Xmuriy : * : 05CC73EA98126E26, AD089E13C726893B    # дс: galyxuy
 Owner_Estructura   : *              : 9C868FEE3912C9FC    # Кирилл
 Artem_Shapobov     : *              : 1DCF0F485C85390B    # тг: @Artem_Artem4iikk
-Kian_Gosnik        : *         : 6CB7E82AF9CFE2BA    # дс: gleb_kian
-Kian_Gancino       : *         : 6CB7E82AF9CFE2BA    # дс: gleb_kian
+Kian_Gosnik, Kian_Gancino : * : 6CB7E82AF9CFE2BA    # дс: gleb_kian
 Kevin_Gosnik       : *              : 50771357BA773E1D    # дс: viktor_paragraph

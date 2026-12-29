@@ -690,14 +690,15 @@ if (!window.AhkAccess) {
             String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (raw, i) {
                 var line = raw.replace(/(#|\/\/).*$/, '').trim();
                 if (!line) return;
-                var m = line.match(/^([^\s:=,;]+)\s*[:=\s]\s*(.+)$/);
+                var m = line.match(/^([^\s:=,;]+(?:\s*,\s*[^\s:=,;]+)*)\s*[:=\s]\s*(.+)$/);
                 if (!m) {
                     console.warn('[AhkAccess] строка ' + (i + 1) + ' не разобрана (нужно «Ник : где : HWID»): ' + raw);
                     return;
                 }
-                var nick = m[1], rest = m[2], cut = rest.indexOf(':');
+                var names = m[1], rest = m[2], cut = rest.indexOf(':');
                 if (cut !== -1) rest = rest.slice(0, cut);            // всё после второго «:» — HWID, игре не нужен
-                if (nick === '?' || nick === '-') return;             // HWID без ника — только для установщика
+                var list = names.split(/\s*,\s*/).filter(function (n) { return n !== '?' && n !== '-'; });
+                if (!list.length) return;             // HWID без ника — только для установщика
                 var set = Object.create(null), ok = 0;
                 rest.toLowerCase().split(/[\s,;+]+/).filter(Boolean).forEach(function (s) {
                     if (s === '*' || s === 'all' || s === 'все') {
@@ -708,12 +709,14 @@ if (!window.AhkAccess) {
                         ok++;
                     } else {
                         console.warn('[AhkAccess] строка ' + (i + 1) + ': неизвестный AHK «' + s +
-                                     '» (ник ' + nick + '). Допустимо: * ' + KNOWN.join(' '));
+                                     '» (ник ' + names + '). Допустимо: * ' + KNOWN.join(' '));
                     }
                 });
                 if (!ok) return;
-                var prev = t[nick];                       // один ник в нескольких строках — доступы складываются
-                if (prev) { for (var k in set) prev[k] = true; } else { t[nick] = set; nicks++; }
+                list.forEach(function (nick) {          // ники одной строки получают одни и те же доступы
+                    if (!t[nick]) { t[nick] = Object.create(null); nicks++; }
+                    for (var k in set) t[nick][k] = true;   // один ник в нескольких строках — доступы складываются
+                });
             });
             return { table: t, nicks: nicks };
         }

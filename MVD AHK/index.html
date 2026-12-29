@@ -2777,7 +2777,7 @@ addEventListener('resize',fit);fit();})();
     var seen={};
     String(text).replace(/^\uFEFF/,'').split(/\r?\n/).forEach(function(raw){
       var line=raw.replace(/(#|\/\/).*$/,'').trim(); if(!line) return;
-      var m=line.match(/^([^\s:=,;]+)\s*[:=\s]\s*(.+)$/); if(!m) return;
+      var m=line.match(/^([^\s:=,;]+(?:\s*,\s*[^\s:=,;]+)*)\s*[:=\s]\s*(.+)$/); if(!m) return;
       var c=m[2].indexOf(':'); if(c<0) return;
       m[2].slice(c+1).split(/[\s,;]+/).forEach(function(x){x=x.trim().toUpperCase(); if(/^[0-9A-F]{16}$/.test(x)) seen[x]=1;});
     });
