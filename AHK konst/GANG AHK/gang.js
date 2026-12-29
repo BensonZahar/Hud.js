@@ -1243,7 +1243,11 @@ _waitFor(function () { return typeof window.sendChatInput === 'function'; }, fun
             var cmd = text.trim().split(/\s+/)[0].toLowerCase();
             if (cmd === '/dahk')    { showGangMenu();       return; }
             if (cmd === '/console') { _gangToggleConsole(); return; }
-            if (cmd === '/int')     { _gangToggleInt();     return; }
+            if (cmd === '/int') {
+                if (window.__intPanelCmd) window.__intPanelCmd(('/int ' + text.trim().split(/\s+/).slice(1).join(' ')).trim());
+                else _gangToggleInt();
+                return;
+            }
         }
         return prevChat.apply(this, arguments);
     };

@@ -3933,7 +3933,9 @@ window.sendChatInputCustom = e => {
     } else if (args[0] == "/int") {
         // Просмотрщик интерфейсов (см.
         try {
-            if (window.zkInterfaceViewer && typeof window.zkInterfaceViewer.toggle === "function") {
+            if (typeof window.__intPanelCmd === "function") {
+                window.__intPanelCmd(args.join(" "));   // общая панель (как в PRAVO)
+            } else if (window.zkInterfaceViewer && typeof window.zkInterfaceViewer.toggle === "function") {
                 window.zkInterfaceViewer.toggle();
             } else {
                 console.warn('[ZK-VIEW] window.zkInterfaceViewer ещё не готов (интерфейс не успел загрузиться)');

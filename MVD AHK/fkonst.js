@@ -2960,7 +2960,7 @@ window.onChatMessage = function(text, color) {
         seen: new Set(), fav: new Set(LS.get('fav', [])), params: LS.get('params', {}),
         meta: {}, origOpts: {}, query: '', filter: 'all', sel: null,
         visible: false, compact: !!LS.get('compact', false), side: LS.get('side', 'right'), pos: LS.get('pos', null),
-        cursor: false, typingFocus: false, pollTimer: null, hideTimer: null, toastTimer: null, labelTimer: null
+        cursor: false, wantCursor: LS.get('cursor', true), allQuery: '', allFilter: 'all', cursorTimer: null, typingFocus: false, pollTimer: null, hideTimer: null, toastTimer: null, labelTimer: null
     };
     const COLORS = { ok: '#3ddc84', fail: '#ff7a6b', warn: '#ffb457', idle: '#9ad8ff' };
 
@@ -3162,6 +3162,7 @@ window.onChatMessage = function(text, color) {
 
         if (params === undefined) params = savedParams(name);
         const res = await intShow(name, params, token, force);
+        keepCursorSoon();
         if (!res || token !== B.token) return;      // уже листнули дальше
 
         S.meta[name] = { state: res.state, text: res.text };
@@ -3201,6 +3202,7 @@ window.onChatMessage = function(text, color) {
         B.token++;
         intLeave();
         B.mode = false;
+        keepCursorSoon();
         window.intBrowserLabelHide();
         renderAll();
         toast('Режим просмотра выключен', 'warn', 2200);
@@ -3302,7 +3304,7 @@ window.onChatMessage = function(text, color) {
         '.ip-toast.is-on{opacity:1;transform:none}',
         '#intPanel.is-compact .ip-body,#intPanel.is-compact .ip-hint{display:none}',
         '#intPanel.is-compact .ip-nav{padding-bottom:1.7vh}',
-        '#intPanel.is-compact{width:40vh}',
+        '#intPanel.is-compact{width:46vh}',
         '#intBrowserLabel{position:fixed;top:1.1vh;left:50%;transform:translateX(-50%);z-index:2147483000;display:none;pointer-events:none;max-width:90vw;padding:1vh 2vh;text-align:center;white-space:pre-wrap;background:#0c0a06ee;border:.1vh solid #eeeee633;border-radius:1.4vh;font:700 1.7vh/1.3 "Hassle Open Sans","Open Sans",Arial,sans-serif;box-shadow:0 1vh 3vh #000000a0}',
         // модальное окно
         '#intModal{position:fixed;inset:0;z-index:2147483600;display:none;align-items:center;justify-content:center;background:#010106eb;pointer-events:auto}',
@@ -3318,7 +3320,26 @@ window.onChatMessage = function(text, color) {
         '.ip-err{position:relative;margin-top:1.2vh;padding:1vh 1.4vh;background:#e25544;border:.19vh solid #ffffff1a;border-radius:.74vh;box-shadow:inset 0 .74vh 2.22vh 0 #ffffff40;color:#fff}',
         '.ip-err[hidden]{display:none}',
         '.ip-dactions{position:relative;display:flex;flex-wrap:wrap;gap:.74vh;margin-top:1.8vh}',
-        '.ip-dactions .ip-btn{flex:1 1 auto}'
+        '.ip-dactions .ip-btn{flex:1 1 auto}',
+        // явный шрифт всем элементам: иначе движок игры рисует русский текст квадратами
+        '#intPanel,#intPanel *,#intModal,#intModal *,#intAll,#intAll *,#intBrowserLabel{font-family:"Hassle Open Sans","Open Sans",Arial,sans-serif!important}',
+        '#intPanel .ip-title,#intPanel .ip-card-name,#intModal .ip-title,#intAll .ip-title{font-family:"Hassle Open Sans Condensed","Arial Narrow",Arial,sans-serif!important}',
+        '.ip-tools{display:flex;gap:.8vh;padding:0 2.22vh 1vh}',
+        '.ip-tools .ip-btn{flex:1 1 0;min-height:3.7vh}',
+        '#intAll{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483500;display:none;align-items:center;justify-content:center;background:#010106cc;pointer-events:auto;color:#eeeee6;font-size:1.55vh;font-weight:600;line-height:1.25}',
+        '#intAll *{box-sizing:border-box}',
+        '#intAll.is-on{display:flex}',
+        '.ia-box{display:flex;flex-direction:column;width:92vw;height:86vh;padding:2vh;background:#0c0a06f7;border:.1vh solid #eeeee633;border-radius:2.22vh}',
+        '.ia-head{display:flex;align-items:center;gap:1vh;margin-bottom:1.2vh}',
+        '#intAll .ip-title{font-size:2.3vh}',
+        '#intAll .ip-chips{margin:1vh 0}',
+        '.ia-grid{display:flex;flex-wrap:wrap;align-content:flex-start;flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden}',
+        '.ia-grid::-webkit-scrollbar{width:.74vh}',
+        '.ia-grid::-webkit-scrollbar-thumb{background:#eeeee655;border-radius:.37vh}',
+        '.ia-item{display:flex;align-items:center;gap:.8vh;width:20%;height:3.6vh;padding:0 .6vh;border:.09vh solid transparent;border-radius:.74vh;cursor:pointer}',
+        '.ia-item:hover{background:#eeeee61f}',
+        '.ia-item.is-cur{background:#ffb11022;border-color:#ffb11066}',
+        '.ia-grid .ip-empty{width:100%}'
     ].join('\n');
 
     function ensureStyle() {
@@ -3330,7 +3351,7 @@ window.onChatMessage = function(text, color) {
     }
 
     // ───────────────────────── панель ─────────────────────────
-    const ui = { root: null, modal: null, list: null, chips: null, card: null, stat: null, search: null, nav: null, banner: null, toast: null };
+    const ui = { root: null, modal: null, list: null, chips: null, card: null, stat: null, search: null, nav: null, banner: null, toast: null, all: null };
 
     function buildPanel() {
         if (ui.root) return;
@@ -3342,26 +3363,30 @@ window.onChatMessage = function(text, color) {
               '<div class="ip-glow"></div><div class="ip-light"></div>' +
               '<div class="ip-head" data-drag>' +
                 '<div class="ip-title">Интерфейсы<small id="ipVer">v3</small></div>' +
-                '<button class="ip-ibtn" data-act="cursor" title="Курсор мыши (чтобы кликать по панели)">Мышь</button>' +
-                '<button class="ip-ibtn" data-act="side" title="Сменить сторону">Бок</button>' +
-                '<button class="ip-ibtn" data-act="compact" title="Свернуть / развернуть (чтобы видеть сам интерфейс)">Вид</button>' +
-                '<button class="ip-ibtn" data-act="close" title="Закрыть панель (Alt+I)">X</button>' +
+                '<div role="button" class="ip-ibtn" data-act="cursor" title="Курсор мыши (чтобы кликать по панели)">Мышь</div>' +
+                '<div role="button" class="ip-ibtn" data-act="side" title="Сменить сторону">Бок</div>' +
+                '<div role="button" class="ip-ibtn" data-act="compact" title="Свернуть / развернуть (чтобы видеть сам интерфейс)">Вид</div>' +
+                '<div role="button" class="ip-ibtn" data-act="close" title="Закрыть панель (Alt+I)">X</div>' +
+              '</div>' +
+              '<div class="ip-tools">' +
+                '<div role="button" class="ip-btn ip-btn_primary" data-act="all" title="Alt+L">Весь список</div>' +
+                '<div role="button" class="ip-btn" data-act="find" title="Alt+S">Поиск</div>' +
               '</div>' +
               '<div class="ip-body">' +
                 '<div class="ip-banner" id="ipBanner" hidden></div>' +
-                '<div class="ip-statline"><span id="ipStat"></span><button class="ip-link" data-act="refresh">Обновить</button></div>' +
-                '<div class="ip-statline"><button class="ip-link" data-act="seen">Отметить всё просмотренным</button><button class="ip-link" data-act="copylist">Копировать список</button></div>' +
+                '<div class="ip-statline"><span id="ipStat"></span><div role="button" class="ip-link" data-act="refresh">Обновить</div></div>' +
+                '<div class="ip-statline"><div role="button" class="ip-link" data-act="seen">Отметить всё просмотренным</div><div role="button" class="ip-link" data-act="copylist">Копировать список</div></div>' +
                 '<div class="ip-search"><input id="ipSearch" type="text" placeholder="Поиск: имя или № (Alt+S)" autocomplete="off" spellcheck="false"><span class="ip-clear" data-act="clear">X</span></div>' +
                 '<div class="ip-chips" id="ipChips"></div>' +
                 '<div class="ip-list" id="ipList"></div>' +
                 '<div class="ip-card" id="ipCard"></div>' +
               '</div>' +
               '<div class="ip-nav">' +
-                '<button class="ip-btn" data-act="prev" title="Предыдущий">Назад</button>' +
+                '<div role="button" class="ip-btn" data-act="prev" title="Предыдущий">Назад</div>' +
                 '<div class="ip-navinfo" id="ipNav"></div>' +
-                '<button class="ip-btn" data-act="next" title="Следующий">Далее</button>' +
+                '<div role="button" class="ip-btn" data-act="next" title="Следующий">Далее</div>' +
               '</div>' +
-              '<div class="ip-hint">Стрелки: листать · PgUp/PgDn ±10 · Home/End · Esc выход · Alt+I панель</div>' +
+              '<div class="ip-hint">Стрелки: листать · PgUp/PgDn ±10 · Home/End · Esc выход · Alt+I панель · Alt+L список · Alt+M мышь</div>' +
               '<div class="ip-toast" id="ipToast"></div>' +
             '</div>';
         document.body.appendChild(root);
@@ -3409,7 +3434,7 @@ window.onChatMessage = function(text, color) {
     function initDrag(root, handle) {
         let drag = false, dx = 0, dy = 0;
         handle.addEventListener('pointerdown', function (e) {
-            if (e.target.closest('button')) return;
+            if (e.target.closest('[role="button"]')) return;
             drag = true;
             const r = root.getBoundingClientRect();
             dx = e.clientX - r.left; dy = e.clientY - r.top;
@@ -3446,7 +3471,10 @@ window.onChatMessage = function(text, color) {
         window.intBrowserLabelHide();
         renderAll(true);
         requestAnimationFrame(function () { ui.root.classList.add('is-on'); });
-        if (!S.compact) setCursor(true);
+        setCursor(S.wantCursor);
+        keepCursorSoon();
+        clearInterval(S.cursorTimer);
+        S.cursorTimer = setInterval(function () { if (window.cursorStatus !== true) keepCursor(); }, 300);
         clearInterval(S.pollTimer);
         S.pollTimer = setInterval(tick, 1000);
     }
@@ -3455,6 +3483,8 @@ window.onChatMessage = function(text, color) {
         if (!ui.root || !S.visible) return;
         S.visible = false;
         clearInterval(S.pollTimer);
+        clearInterval(S.cursorTimer);
+        closeAll();
         ui.root.classList.remove('is-on');
         S.hideTimer = setTimeout(function () { ui.root.style.display = 'none'; }, 220);
         closeModal();
@@ -3490,14 +3520,14 @@ window.onChatMessage = function(text, color) {
         renderStat(); renderNav();
     }
 
-    function matches(name, i) {
-        const q = S.query.trim().toLowerCase();
+    function matches(name, i, query, filter) {
+        const q = (query === undefined ? S.query : query).trim().toLowerCase();
         if (q) {
             const low = name.toLowerCase();
             if (/^\d+$/.test(q)) { if (String(i + 1) !== q && low.indexOf(q) === -1) return false; }
             else if (low.indexOf(q) === -1) return false;
         }
-        switch (S.filter) {
+        switch (filter === undefined ? S.filter : filter) {
             case 'new': return isNew(name);
             case 'fav': return S.fav.has(name);
             case 'open': return isOpen(name);
@@ -3525,11 +3555,13 @@ window.onChatMessage = function(text, color) {
         ui.stat.innerHTML = 'В игре: <b>' + S.registered.size + '</b> · кастомных: <b>' + c.custom + '</b> · новых: <b>' + c.new + '</b>';
     }
 
-    function renderChips() {
+    function renderChips() { ui.chips.innerHTML = chipsHtml(S.filter); }
+
+    function chipsHtml(active) {
         const c = counts();
         const defs = [['all', 'Все'], ['new', 'Новые'], ['fav', 'Избр.'], ['open', 'Откр.'], ['custom', 'Кастом'], ['err', 'Ошибки']];
-        ui.chips.innerHTML = defs.map(function (d) {
-            return '<button class="ip-chip' + (S.filter === d[0] ? ' is-on' : '') + '" data-f="' + d[0] + '">' + d[1] + (d[0] === 'all' ? '' : '<b>' + c[d[0]] + '</b>') + '</button>';
+        return defs.map(function (d) {
+            return '<div role="button" class="ip-chip' + (active === d[0] ? ' is-on' : '') + '" data-f="' + d[0] + '">' + d[1] + (d[0] === 'all' ? '' : '<b>' + c[d[0]] + '</b>') + '</div>';
         }).join('');
     }
 
@@ -3593,15 +3625,15 @@ window.onChatMessage = function(text, color) {
             '</div>' +
             '<div class="ip-card-stat" style="color:' + COLORS[state] + '">' + esc(stat) + '</div>' +
             (c ? '<div class="ip-card-opts">' +
-                OPT_KEYS.map(function (p) { return '<button class="ip-tg' + (o[p[0]] ? ' is-on' : '') + '" data-opt="' + p[0] + '">' + p[1] + '</button>'; }).join('') +
+                OPT_KEYS.map(function (p) { return '<div role="button" class="ip-tg' + (o[p[0]] ? ' is-on' : '') + '" data-opt="' + p[0] + '">' + p[1] + '</div>'; }).join('') +
                 (o.style ? '<span>style: ' + esc(o.style) + '</span>' : '') +
                 (rest.length ? '<span>ещё: ' + esc(rest.join(', ')) + '</span>' : '') +
               '</div>' : '') +
             '<div class="ip-card-btns">' +
-              '<button class="ip-btn ip-btn_primary" data-act="reopen">Открыть заново</button>' +
-              '<button class="ip-btn ip-btn_danger" data-act="closecur">Закрыть</button>' +
-              '<button class="ip-btn" data-act="params">Параметры…</button>' +
-              '<button class="ip-btn" data-act="copycfg">Копировать конфиг</button>' +
+              '<div role="button" class="ip-btn ip-btn_primary" data-act="reopen">Открыть заново</div>' +
+              '<div role="button" class="ip-btn ip-btn_danger" data-act="closecur">Закрыть</div>' +
+              '<div role="button" class="ip-btn" data-act="params">Параметры…</div>' +
+              '<div role="button" class="ip-btn" data-act="copycfg">Копировать конфиг</div>' +
             '</div>';
     }
 
@@ -3618,6 +3650,7 @@ window.onChatMessage = function(text, color) {
     function renderAll(scroll) {
         if (!ui.root) return;
         renderStat(); renderList(); renderCard(); renderNav();
+        if (allOpen()) renderAllList();
         if (scroll) scrollSelIntoView();
     }
 
@@ -3696,6 +3729,7 @@ window.onChatMessage = function(text, color) {
         window.blockInterfaces = false;
         if (S.meta[name]) S.meta[name] = { state: 'idle', text: 'закрыт' };
         if (B.current === name) B.current = null;
+        keepCursorSoon();
         renderAll();
     }
 
@@ -3718,7 +3752,12 @@ window.onChatMessage = function(text, color) {
             case 'close': hidePanel(); break;
             case 'compact': S.compact = !S.compact; LS.set('compact', S.compact); applyLayout(); break;
             case 'side': S.side = S.side === 'left' ? 'right' : 'left'; S.pos = null; LS.set('side', S.side); LS.set('pos', null); applyLayout(); break;
-            case 'cursor': setCursor(!S.cursor); break;
+            case 'cursor':
+                S.wantCursor = !S.cursor; LS.set('cursor', S.wantCursor); setCursor(S.wantCursor);
+                if (!S.wantCursor) toast('Мышь отдана игре. Вернуть: Alt+M', 'warn', 3500);
+                break;
+            case 'all': openAll(false); break;
+            case 'find': openAll(true); break;
             case 'refresh': S.sig = ''; refresh(true); toast('Список перечитан: ' + S.names.length, 'ok', 1800); break;
             case 'seen': markSeen(); break;
             case 'copylist':
@@ -3732,6 +3771,98 @@ window.onChatMessage = function(text, color) {
             case 'params': openModal(S.sel); break;
             case 'copycfg': if (S.sel) copyText(configSnippet(S.sel), 'Конфиг скопирован'); break;
         }
+    }
+
+    // ───────────────────────── мышь: не даём ей пропадать ─────────────────────────
+    function keepCursor() {
+        if (!S.visible || !S.cursor) return;
+        try { window.setCursorStatus('IntPanel', true); } catch (e) {}
+    }
+    // интерфейс может забрать курсор не сразу (mounted / анимация), поэтому повторяем
+    function keepCursorSoon() { keepCursor(); setTimeout(keepCursor, 300); setTimeout(keepCursor, 900); }
+
+    // ───────────────────────── весь список (большое окно с поиском) ─────────────────────────
+    function allOpen() { return !!(ui.all && ui.all.classList.contains('is-on')); }
+
+    function buildAll() {
+        if (ui.all) return;
+        ensureStyle();
+        const a = document.createElement('div');
+        a.id = 'intAll';
+        a.innerHTML =
+            '<div class="ia-box">' +
+              '<div class="ia-head"><div class="ip-title" id="iaTitle">Все интерфейсы</div>' +
+                '<div role="button" class="ip-btn" data-a="close">Закрыть</div></div>' +
+              '<div class="ip-search"><input id="iaSearch" type="text" placeholder="Поиск: имя или номер. Enter - открыть первый" autocomplete="off" spellcheck="false"><span class="ip-clear" data-a="clear">X</span></div>' +
+              '<div class="ip-chips" id="iaChips"></div>' +
+              '<div class="ia-grid" id="iaGrid"></div>' +
+            '</div>';
+        document.body.appendChild(a);
+        ui.all = a;
+        const input = a.querySelector('#iaSearch');
+        input.addEventListener('input', function () { S.allQuery = input.value; renderAllList(); });
+        a.addEventListener('mousedown', function (e) { if (e.target === a) closeAll(); });
+        a.addEventListener('click', function (e) {
+            const t = e.target;
+            const act = t.closest('[data-a]');
+            if (act) {
+                if (act.getAttribute('data-a') === 'close') closeAll();
+                else { S.allQuery = ''; input.value = ''; renderAllList(); }
+                return;
+            }
+            const chip = t.closest('[data-f]');
+            if (chip) { S.allFilter = chip.getAttribute('data-f'); renderAllList(); return; }
+            const item = t.closest('[data-name]');
+            if (item) pick(item.getAttribute('data-name'));
+        });
+        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
+            a.addEventListener(t, function (e) { e.stopPropagation(); });
+        });
+    }
+
+    function renderAllList() {
+        if (!ui.all) return;
+        const parts = [];
+        S.names.forEach(function (name, i) {
+            if (!matches(name, i, S.allQuery, S.allFilter)) return;
+            parts.push('<div class="ia-item' + (name === S.sel ? ' is-cur' : '') + '" data-name="' + esc(name) + '" title="' + esc(name) + '">' +
+                '<span class="ip-n">' + (i + 1) + '</span><span class="ip-dot ' + dotClass(name) + '"></span>' +
+                '<span class="ip-name">' + esc(name) + '</span></div>');
+        });
+        ui.all.querySelector('#iaGrid').innerHTML = parts.length ? parts.join('') : '<div class="ip-empty">Ничего не найдено</div>';
+        ui.all.querySelector('#iaTitle').textContent = 'Все интерфейсы: ' + parts.length + ' из ' + S.names.length;
+        ui.all.querySelector('#iaChips').innerHTML = chipsHtml(S.allFilter);
+    }
+
+    function openAll(focusSearch) {
+        if (!S.visible) showPanel();
+        buildAll();
+        refresh(true);
+        S.allQuery = ''; S.allFilter = 'all';
+        const input = ui.all.querySelector('#iaSearch');
+        input.value = '';
+        ui.all.classList.add('is-on');
+        renderAllList();
+        setCursor(true);
+        keepCursorSoon();
+        const cur = ui.all.querySelector('.ia-item.is-cur');
+        if (cur) { try { cur.scrollIntoView({ block: 'center' }); } catch (e) {} }
+        if (focusSearch) setTimeout(function () { input.focus(); }, 30);
+    }
+
+    function closeAll() {
+        if (!allOpen()) return;
+        const ae = document.activeElement;
+        if (ae && ui.all.contains(ae)) ae.blur();
+        ui.all.classList.remove('is-on');
+        if (S.visible) setCursor(S.wantCursor);
+    }
+
+    function pick(name) {
+        closeAll();
+        S.sel = name;
+        renderAll(true);
+        goTo(name);
     }
 
     // ───────────────────────── модальное окно параметров ─────────────────────────
@@ -3753,10 +3884,10 @@ window.onChatMessage = function(text, color) {
               '<textarea id="imOpts" spellcheck="false"></textarea>' +
               '<div class="ip-err" id="imErr" hidden></div>' +
               '<div class="ip-dactions">' +
-                '<button class="ip-btn ip-btn_primary" data-m="apply">Сохранить и открыть</button>' +
-                '<button class="ip-btn" data-m="save">Сохранить</button>' +
-                '<button class="ip-btn" data-m="reset">Сбросить</button>' +
-                '<button class="ip-btn" data-m="cancel">Отмена</button>' +
+                '<div role="button" class="ip-btn ip-btn_primary" data-m="apply">Сохранить и открыть</div>' +
+                '<div role="button" class="ip-btn" data-m="save">Сохранить</div>' +
+                '<div role="button" class="ip-btn" data-m="reset">Сбросить</div>' +
+                '<div role="button" class="ip-btn" data-m="cancel">Отмена</div>' +
               '</div>' +
             '</div>';
         document.body.appendChild(m);
@@ -3841,7 +3972,7 @@ window.onChatMessage = function(text, color) {
     // ───────────────────────── клавиши ─────────────────────────
     function inOurInput(e) {
         const t = e.target;
-        return !!(t && t.closest && t.closest('#intPanel input,#intPanel textarea,#intModal input,#intModal textarea'));
+        return !!(t && t.closest && t.closest('#intPanel input,#intPanel textarea,#intModal input,#intModal textarea,#intAll input'));
     }
 
     // Игре нужно знать, что мы печатаем: иначе WASD и прочее уйдёт в управление персонажем.
@@ -3865,9 +3996,22 @@ window.onChatMessage = function(text, color) {
             return;
         }
 
+        // большое окно списка: Esc закрыть, Enter открыть первый
+        if (allOpen()) {
+            if (kc === 27) { handled(); closeAll(); }
+            else if (kc === 13) { handled(); const f = ui.all.querySelector('.ia-item'); if (f) pick(f.getAttribute('data-name')); }
+            return;
+        }
+
+        // Alt+L список · Alt+M вернуть мышь
+        if (S.visible && e.altKey && !e.ctrlKey && !e.shiftKey) {
+            if (code === 'KeyL' || kc === 76) { handled(); openAll(true); return; }
+            if (code === 'KeyM' || kc === 77) { handled(); S.wantCursor = true; LS.set('cursor', true); setCursor(true); keepCursorSoon(); return; }
+        }
+
         // Alt+S / Alt+F / Alt+R — когда панель открыта
         if (S.visible && e.altKey && !e.ctrlKey && !e.shiftKey) {
-            if (code === 'KeyS' || kc === 83) { handled(); if (S.compact) { S.compact = false; LS.set('compact', false); applyLayout(); } ui.search.focus(); ui.search.select(); return; }
+            if (code === 'KeyS' || kc === 83) { handled(); if (S.compact) { openAll(true); return; } ui.search.focus(); ui.search.select(); return; }
             if (code === 'KeyF' || kc === 70) { handled(); toggleFav(S.sel); return; }
             if (code === 'KeyR' || kc === 82) { handled(); reopenCurrent(); return; }
         }
@@ -3939,6 +4083,11 @@ window.onChatMessage = function(text, color) {
         const args = text.split(' ');
         const cmd = args[0];
 
+        if (cmd === '/int') {
+            if (args[1]) { showPanel({ compact: false }); window.intBrowserStart(args[1]); }
+            else togglePanel();
+            return;
+        }
         if (cmd === '/intbrowse' || cmd === '/intview') {
             showPanel({ compact: true });
             window.intBrowserStart(args[1]);
@@ -4017,10 +4166,25 @@ window.onChatMessage = function(text, color) {
 })();
 
   }
+  // основные AHK (mvdF, fsb, fsin, gang) отдают сюда свою команду /int
+  window.__intPanelCmd = function (e) {
+    if (!window.__intBrowserV3) {
+      var nick = null;
+      try { nick = window.App.$store.getters['player/nickName']; } catch (err) {}
+      if (!(window.AhkAccess && window.AhkAccess.has('int', nick))) {
+        try { window.AhkNotify.add('[1, "/int", "Нет доступа", "FF3333", 5000]'); } catch (err) {}
+        return;
+      }
+      load();
+    }
+    if (typeof window.__intChat === 'function') return window.__intChat(e);
+    if (window.intPanel) window.intPanel.toggle();
+  };
+
   var prev = window.sendChatInput;
   window.sendChatInput = function (e) {
     var cmd = String(e).trim().split(' ')[0];
-    if ((cmd === '/intbrowse' || cmd === '/intview') && !window.__intBrowserV3) {
+    if ((cmd === '/int' || cmd === '/intbrowse' || cmd === '/intview') && !window.__intBrowserV3) {
       var nick = null;
       try { nick = window.App.$store.getters['player/nickName']; } catch (err) {}
       if (!(window.AhkAccess && window.AhkAccess.has('int', nick))) {
