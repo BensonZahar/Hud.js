@@ -1032,6 +1032,7 @@ function _gangMenuItems() {
     }
     // Тест машины по номеру — только ПК (UE4SS-мод TestCar). Управляется ТОЛЬКО отсюда, в чат ничего вводить не надо.
     if (!_isMobileClient()) {
+        items.push({ id: 'nums', name: 'Номера над машинами | ' + _gangState(_gangNums) });
         items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
     return items;
@@ -1040,6 +1041,7 @@ function _gangMenuItems() {
 // Состояние теста машины. Значения по умолчанию совпадают с дефолтами Lua-мода TestCar.
 var _tcar = { plate: null, mode: 'real', line: true, occ: false, far: false };
 var GANG_CAR_ID = 678;
+var _gangNums = false;   // номера над всеми машинами
 
 // Команды уходят в AHK.dll по локальному HTTP (127.0.0.1:17781-17790). Чат игры и version.dll не нужны,
 // на сервер ничего не отправляется. Порт ищем один раз по /ping.
@@ -1147,6 +1149,7 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autodance') setAutoDance(!autoDance.enabled);
     else if (it.id === 'autodancefast') setAutoDanceFast(!autoDanceFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
+    else if (it.id === 'nums') { _gangNums = !_gangNums; _tcarSend(['nums ' + (_gangNums ? 'on' : 'off')]); }
     else if (it.id === 'tcar_plate') { setTimeout(_gangAskCar, 50); return; }
     else if (it.id.indexOf('tcar_') === 0) _tcarToggle(it.id);
 
