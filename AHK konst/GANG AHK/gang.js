@@ -983,7 +983,7 @@ function setAutoDanceFast(on) {
 // ЗИМА ИВЕНТ ТЕСТ — прохождение мини-игр зимнего ивента для их проверки.
 // «Проверить сейчас» открывает игру локально и проходит её; события этой игры
 // серверу НЕ уходят. Режимы «Обычный / Моментальный» действуют на игры,
-// открытые сервером. Пункт меню виден только нику с отметкой int в Dostup.txt.
+// открытые сервером.
 // ════════════════════════════════════════════════════════════════════════
 var WT_GAMES = [
     { id: 'FloorPuzzle',   name: 'Настил',   params: function () { return [_wtRnd(20)]; } },
@@ -1001,12 +1001,11 @@ function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); 
 function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + _wtRnd(450)); }
 function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
 function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
-function _wtAllowed() {
-    try { return !!window.AhkAccess.has('int', window.App.$store.getters['player/nickName']); } catch (e) { return false; }
-}
 
 function _wtMouse(target, type, x, y, button) {
-    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: button || 0 }));
+    var e = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: button || 0 });
+    e.__wt = true;   // своё событие, чтобы отличать от настоящей мыши
+    target.dispatchEvent(e);
 }
 function _wtKey(type, keyCode, code) {
     var e = new KeyboardEvent(type, { code: code, bubbles: true, cancelable: true });
@@ -1167,25 +1166,44 @@ WT_SOLVERS.FloorPuzzle = async function (fast, alive) {
     var els = document.querySelectorAll('.floor-puzzle .puzzle-piece');
     if (!sol || els.length !== 4) return;
     if (document.querySelector('.floor-puzzle .puzzle-piece_placed')) { _gangNote('~r~Настил: уберите детали~n~или откройте заново'); return; }
-    var cfg = _isMobileClient() ? { x: 431, y: 251, size: 154, gap: 6 } : { x: 388, y: 324, size: 120, gap: 4 };
-    for (var i = 0; i < 4; i++) {
-        var el = els[i], s = sol[i], a;
-        for (var n = 0; n < s.turns; n++) {
+    // координаты из разметки самой игры (высота сцены 1080): поле и лоток с деталями
+    var cfg = _isMobileClient()
+        ? { x: 431, y: 251, size: 154, gap: 6, tx: 1263, ty: 239, tsize: 658 }
+        : { x: 388, y: 324, size: 120, gap: 4, tx: 1028, ty: 312, tsize: 516 };
+    // пока собираем, нажатия настоящей мыши по пазлу игнорируем, чтобы не сбить деталь
+    var block = function (e) {
+        if (!e.__wt && e.target && e.target.closest && e.target.closest('.floor-puzzle__stage')) e.stopPropagation();
+    };
+    window.addEventListener('mousedown', block, true);
+    try {
+        for (var i = 0; i < 4; i++) {
+            var el = els[i], s = sol[i], a;
+            for (var n = 0; n < s.turns; n++) {
+                if (!alive()) return;
+                a = _wtCenter(el);
+                _wtMouse(el, 'mousedown', a.x, a.y, 2);   // правая кнопка — поворот
+                await _wtPause(fast, 260);
+            }
             if (!alive()) return;
-            a = _wtCenter(el);
-            _wtMouse(el, 'mousedown', a.x, a.y, 2);   // правая кнопка — поворот
-            await _wtPause(fast, 260);
+            var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
+            var sx = stage.left + (cfg.tx + (i % 2 + 0.5) * cfg.tsize / 2) * scale;
+            var sy = stage.top + (cfg.ty + (Math.floor(i / 2) + 0.5) * cfg.tsize / 2) * scale;
+            var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
+            var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
+            // без пауз между тремя событиями: иначе движение настоящей мыши уводит деталь за курсором
+            _wtMouse(el, 'mousedown', sx, sy);
+            _wtMouse(document, 'mousemove', tx, ty);
+            _wtMouse(document, 'mouseup', tx, ty);
+            await _wtPause(fast, 450);
+            if (alive() && !el.classList.contains('puzzle-piece_placed')) {
+                _gangNote('~r~Настил: деталь не встала');
+                console.warn('[WINTER-TEST] деталь ' + (i + 1) + ' не встала, окно ' + window.innerWidth + 'x' + window.innerHeight +
+                    ', сцена ' + JSON.stringify([stage.left, stage.top, stage.width, stage.height]));
+                return;
+            }
         }
-        if (!alive()) return;
-        var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
-        var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
-        var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
-        a = _wtCenter(el);
-        _wtMouse(el, 'mousedown', a.x, a.y);
-        _wtMouse(document, 'mousemove', tx, ty);
-        await _wtWait(fast ? 80 : 400);
-        _wtMouse(document, 'mouseup', tx, ty);
-        await _wtPause(fast, 450);
+    } finally {
+        window.removeEventListener('mousedown', block, true);
     }
 };
 
@@ -1419,7 +1437,7 @@ function _gangMenuItems() {
     if (!_isMobileClient()) {
         items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
-    if (_wtAllowed()) items.push({ id: 'page_wt', name: '{00CCFF}ЗИМА ИВЕНТ ТЕСТ' });
+    items.push({ id: 'page_wt', name: '{00CCFF}ЗИМА ИВЕНТ ТЕСТ' });
     return items;
 }
 
