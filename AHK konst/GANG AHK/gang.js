@@ -979,6 +979,390 @@ function setAutoDanceFast(on) {
 // первая строка — шапка, дальше пункты. Выбор пункта переключает его и
 // заново открывает меню, чтобы статус Вкл/Выкл сразу обновился.
 // ════════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════
+// ЗИМА ИВЕНТ ТЕСТ — прохождение мини-игр зимнего ивента для их проверки.
+// «Проверить сейчас» открывает игру локально и проходит её; события этой игры
+// серверу НЕ уходят. Режимы «Обычный / Моментальный» действуют на игры,
+// открытые сервером. Пункт меню виден только нику с отметкой int в Dostup.txt.
+// ════════════════════════════════════════════════════════════════════════
+var WT_GAMES = [
+    { id: 'FloorPuzzle',   name: 'Настил',   params: function () { return [_wtRnd(20)]; } },
+    { id: 'CassetteGame',  name: 'Кассета',  params: function () { return [1 + _wtRnd(5), 30]; } },
+    { id: 'PipesGame',     name: 'Трубы',    params: function () { return [1 + _wtRnd(5), 30]; } },
+    { id: 'RelayGame',     name: 'Реле',     params: function () { return [1 + _wtRnd(5), 30]; } },
+    { id: 'PrecisionGame', name: 'Точность', params: function () { return [0, 0, 1, 3]; } }
+];
+// mode: 0 выкл, 1 обычный, 2 моментальный
+var wt = { mode: {}, sel: 0, test: null, token: 0, ready: false, queue: false };
+
+function _wtRnd(n) { return Math.floor(Math.random() * n); }
+function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// минимальная пауза — сколько занимает анимация самой игры; в обычном режиме добавляем «человеческую»
+function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + _wtRnd(450)); }
+function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
+function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
+function _wtAllowed() {
+    try { return !!window.AhkAccess.has('int', window.App.$store.getters['player/nickName']); } catch (e) { return false; }
+}
+
+function _wtMouse(target, type, x, y, button) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: button || 0 }));
+}
+function _wtKey(type, keyCode, code) {
+    var e = new KeyboardEvent(type, { code: code, bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'keyCode', { get: function () { return keyCode; } });
+    Object.defineProperty(e, 'which', { get: function () { return keyCode; } });
+    (document.body || document).dispatchEvent(e);
+}
+function _wtCenter(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+var WT_SOLVERS = {};
+
+// Реле: «выключи свет» 4×4 — перебираем все 65536 наборов нажатий, берём самый короткий
+WT_SOLVERS.RelayGame = async function (fast, alive) {
+    var cells = document.querySelectorAll('.relay-game .relay-cell');
+    if (cells.length !== 16) return;
+    var need = 0, masks = [], best = -1, bestN = 99, i, m;
+    for (i = 0; i < 16; i++) {
+        var r = i >> 2, c = i & 3, k = 1 << i;
+        if (!cells[i].classList.contains('relay-cell_lit')) need |= 1 << i;
+        if (r > 0) k |= 1 << (i - 4);
+        if (r < 3) k |= 1 << (i + 4);
+        if (c > 0) k |= 1 << (i - 1);
+        if (c < 3) k |= 1 << (i + 1);
+        masks.push(k);
+    }
+    for (m = 1; m < 65536; m++) {
+        var x = 0, n = 0;
+        for (i = 0; i < 16; i++) if (m & (1 << i)) { x ^= masks[i]; n++; }
+        if (x === need && n < bestN) { best = m; bestN = n; }
+    }
+    for (i = 0; i < 16 && best > 0; i++) {
+        if (!(best & (1 << i))) continue;
+        if (!alive()) return;
+        cells[i].click();
+        await _wtPause(fast, 330);
+    }
+};
+
+// Трубы: ищем путь от входа (клетка 0) к выходу (15) и крутим только трубы на пути
+WT_SOLVERS.PipesGame = async function (fast, alive) {
+    var board = document.querySelector('.pipes-game__board');
+    if (!board || board.children.length !== 16) return;
+    var cells = Array.prototype.map.call(board.children, function (el) {
+        var face = el.querySelector('.pipe-cell__face');
+        if (!face) return null;
+        var deg = /rotate\((-?\d+)deg/.exec(face.style.transform);
+        return { el: el, open: el.querySelector('.pipe-cell__image_curved') ? [3, 2] : [3, 1], turns: deg ? deg[1] / 90 : 0 };
+    });
+    var step = [[-1, 0], [0, 1], [1, 0], [0, -1]], used = {};   // 0 вверх, 1 вправо, 2 вниз, 3 влево
+    function path(from, dir) {
+        var row = (from >> 2) + step[dir][0], col = (from & 3) + step[dir][1], a = row * 4 + col, back = (dir + 2) % 4;
+        if (row < 0 || col < 0 || row > 3 || col > 3 || used[a]) return null;
+        if (a === 15) return back === 3 ? [] : null;
+        var p = cells[a];
+        if (!p) return null;
+        used[a] = true;
+        for (var t = 0; t < 4; t++) {
+            var o = p.open.map(function (s) { return (s + p.turns + t) % 4; });
+            if (o.indexOf(back) < 0) continue;
+            var rest = path(a, o[0] === back ? o[1] : o[0]);
+            if (rest) { used[a] = false; return [{ el: p.el, t: t }].concat(rest); }
+        }
+        used[a] = false;
+        return null;
+    }
+    var list = path(0, 1) || [];
+    for (var i = 0; i < list.length; i++) {
+        for (var n = 0; n < list[i].t; n++) {
+            if (!alive()) return;
+            list[i].el.click();
+            await _wtPause(fast, 430);
+        }
+    }
+};
+
+// Кассета: раскладки и готовые решения взяты из CassetteGame.js (5 уровней)
+var WT_CASSETTE = [
+    ['..AAA..M/.NG....M/.NG.O..D/XXGIOLKD/BBBI.LKD/..JJ.H.D/FFFCQH../PP.CQHEE', 'A3 G0 O4 I1 L1 K4 H4 E5 D4 X6'],
+    ['KG...FFF/KG..Q.../.G.IQBBB/XX.IDMH./....DMHC/PP.LD.HC/O..LDEEN/OAAAJJ.N', 'Q0 I1 D2 M4 L4 E2 H4 J5 D4 X6'],
+    ['.BBB..../FFFEEAAA/.JJDKL../XXODKL.C/.HODM..C/GHQDM.PP/GHQ..IN./G....IN.', 'D4 M6 K4 Q6 O4 P5 C6 P6 L4 X6'],
+    ['EED...../..D..BBB/..DNQOCI/XXDNQOCI/KMJJ..H./KM.FFFHG/...L..HG/.PPLAAAG', 'J3 P0 D4 B0 N1 Q1 O1 C1 I1 X6'],
+    ['FFF..EE./KMG.AAA./KMGJJD.N/XXGICD.N/H..ICDQ./HBBBODQ./HLPPO.../.L......', 'E6 F3 G0 A5 D4 J5 N4 I1 C1 X6']
+];
+WT_SOLVERS.CassetteGame = async function (fast, alive) {
+    var level = Number(String(_wtParams('CassetteGame')[0]).replace(/^LED_FILTER_LAYOUT_/, '')) - 1;
+    var data = WT_CASSETTE[level] || WT_CASSETTE[0];
+    var rows = data[0].split('/'), pieces = [];
+    rows.forEach(function (line, r) {
+        for (var c = 0; c < 8; c++) {
+            var ch = line[c];
+            if (ch === '.' || line[c - 1] === ch || (rows[r - 1] && rows[r - 1][c] === ch)) continue;
+            var vert = !!rows[r + 1] && rows[r + 1][c] === ch;
+            pieces.push({ id: ch, vert: vert, pos: vert ? r : c });
+        }
+    });
+    window.interface('CassetteGame').reset();   // решение считается от начальной расстановки
+    await _wtWait(300);
+    var moves = data[1].split(' ');
+    for (var i = 0; i < moves.length; i++) {
+        if (!alive()) return;
+        var id = moves[i][0], to = Number(moves[i].slice(1));
+        var idx = -1;
+        for (var k = 0; k < pieces.length; k++) if (pieces[k].id === id) { idx = k; break; }
+        var board = document.querySelector('.cassette-game__board');
+        var el = document.querySelectorAll('.cassette-game__board .cassette-piece')[idx];
+        if (!board || !el) return;
+        var p = pieces[idx], shift = (to - p.pos) * board.getBoundingClientRect().width / 8;
+        if (!shift) continue;
+        var a = _wtCenter(el), bx = a.x + (p.vert ? 0 : shift), by = a.y + (p.vert ? shift : 0);
+        _wtMouse(el, 'mousedown', a.x, a.y);
+        _wtMouse(document, 'mousemove', bx, by);
+        _wtMouse(document, 'mouseup', bx, by);
+        p.pos = to;
+        await _wtPause(fast, 80);
+    }
+};
+
+// Настил: подбираем поворот и место для каждой из 4 деталей, потом крутим и переносим мышью
+var WT_SHAPES = {
+    s: ['##', '##'], l: ['####'], cl: ['.#', '.#', '##'], cr: ['#.', '#.', '##'],
+    t: ['###', '.#.'], sl: ['##.', '.##'], sr: ['.##', '##.']
+};
+var WT_FLOOR = ('l cl cr s,l cl sr cr,l cr cl sl,l cl s cl,l cl sl cl,l t t cl,l cr cr s,l cr t t,cl sr t t,l l cl cl,' +
+    'l cr cr l,l l s s,cl cl cr cr,cl cl s s,cl sr cl sr,l l l l,cl cl cl cl,cr cr cr cr,s s s s,t t t t').split(',');
+function _wtShape(name, turns) {
+    var cells = [];
+    WT_SHAPES[name].forEach(function (line, r) { for (var c = 0; c < line.length; c++) if (line[c] === '#') cells.push([c, r]); });
+    for (var i = 0; i < turns; i++) {
+        cells = cells.map(function (p) { return [-p[1], p[0]]; });
+        var mx = Math.min.apply(null, cells.map(function (p) { return p[0]; }));
+        var my = Math.min.apply(null, cells.map(function (p) { return p[1]; }));
+        cells = cells.map(function (p) { return [p[0] - mx, p[1] - my]; });
+    }
+    return cells;
+}
+function _wtFloorSolve(names) {
+    var used = {}, res = [];
+    function put(k) {
+        if (k === names.length) return true;
+        for (var t = 0; t < 4; t++) {
+            var cells = _wtShape(names[k], t);
+            for (var dr = 0; dr < 4; dr++) for (var dc = 0; dc < 4; dc++) {
+                var keys = cells.map(function (p) { return (p[0] + dc < 4 && p[1] + dr < 4) ? (p[1] + dr) * 4 + p[0] + dc : -1; });
+                if (keys.some(function (x) { return x < 0 || used[x]; })) continue;
+                keys.forEach(function (x) { used[x] = true; });
+                res[k] = { turns: t, col: dc, row: dr, w: 1 + Math.max.apply(null, cells.map(function (p) { return p[0]; })), h: 1 + Math.max.apply(null, cells.map(function (p) { return p[1]; })) };
+                if (put(k + 1)) return true;
+                keys.forEach(function (x) { delete used[x]; });
+            }
+        }
+        return false;
+    }
+    return put(0) ? res : null;
+}
+function _wtFloorLevel(v) { return WT_FLOOR[Number(v)] ? Number(v) : 0; }
+WT_SOLVERS.FloorPuzzle = async function (fast, alive) {
+    var sol = _wtFloorSolve(WT_FLOOR[_wtFloorLevel(_wtParams('FloorPuzzle')[0])].split(' '));
+    var els = document.querySelectorAll('.floor-puzzle .puzzle-piece');
+    if (!sol || els.length !== 4) return;
+    if (document.querySelector('.floor-puzzle .puzzle-piece_placed')) { _gangNote('~r~Настил: уберите детали~n~или откройте заново'); return; }
+    var cfg = _isMobileClient() ? { x: 431, y: 251, size: 154, gap: 6 } : { x: 388, y: 324, size: 120, gap: 4 };
+    for (var i = 0; i < 4; i++) {
+        var el = els[i], s = sol[i], a;
+        for (var n = 0; n < s.turns; n++) {
+            if (!alive()) return;
+            a = _wtCenter(el);
+            _wtMouse(el, 'mousedown', a.x, a.y, 2);   // правая кнопка — поворот
+            await _wtPause(fast, 260);
+        }
+        if (!alive()) return;
+        var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
+        var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
+        var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
+        a = _wtCenter(el);
+        _wtMouse(el, 'mousedown', a.x, a.y);
+        _wtMouse(document, 'mousemove', tx, ty);
+        await _wtWait(fast ? 80 : 400);
+        _wtMouse(document, 'mouseup', tx, ty);
+        await _wtPause(fast, 450);
+    }
+};
+
+// Точность: лёд/гвоздь — SPACE, когда метка в центре; баланс — держим метку клавишами Q / E
+WT_SOLVERS.PrecisionGame = function (fast, alive) {
+    var balance = Number(_wtParams('PrecisionGame')[0]) === 2;
+    return new Promise(function (done) {
+        var armed = true, last = 0, held = 0;
+        function hold(k) {
+            if (k === held) return;
+            if (held) _wtKey('keyup', held, held === 81 ? 'KeyQ' : 'KeyE');
+            held = k;
+            if (held) _wtKey('keydown', held, held === 81 ? 'KeyQ' : 'KeyE');
+        }
+        (function frame() {
+            if (!alive()) { hold(0); done(); return; }
+            var bar = document.querySelector('.precision-game__bar'), mark = document.querySelector('.precision-game__marker');
+            if (bar && mark) {
+                var d = _wtCenter(mark).x - _wtCenter(bar).x, zone = bar.getBoundingClientRect().width * 43 / 472;
+                if (balance) {
+                    var next = d + (d - last) * 8;
+                    hold(next > zone * 0.25 ? 81 : next < -zone * 0.25 ? 69 : 0);
+                } else if (Math.abs(d) > zone) {
+                    armed = true;
+                } else if (armed && Math.abs(d) < zone * 0.7) {
+                    armed = false;
+                    if (fast || Math.random() < 0.6) { _wtKey('keydown', 32, 'Space'); _wtKey('keyup', 32, 'Space'); }
+                }
+                last = d;
+            }
+            requestAnimationFrame(frame);
+        })();
+    });
+};
+
+function _wtSolve(id, fast) {
+    var token = ++wt.token;
+    var alive = function () { return token === wt.token && _wtOpen(id); };
+    return WT_SOLVERS[id](fast, alive).catch(function (e) { console.warn('[WINTER-TEST] ' + id + ': ' + e.message); });
+}
+
+// Проверка: открыть игру локально, пройти, ничего не отправляя серверу. done(пройдено)
+function _wtTest(game, fast, params, done) {
+    done = done || function () {};
+    if (!wt.ready) { _gangNote('~r~Тест ещё не готов'); return done(false); }
+    if (wt.test || _wtOpen(game.id)) { _gangNote('~r~' + game.name + ': сначала закройте игру'); return done(false); }
+    var test = wt.test = { id: game.id, ok: false };
+    window.openInterface(game.id, JSON.stringify(params || game.params()));
+    setTimeout(function () { _wtSolve(game.id, fast); }, 900);
+    var started = Date.now();
+    (function watch() {
+        var open = _wtOpen(game.id);
+        if (test.ok && !test.okAt) test.okAt = Date.now();
+        // игры без закрытия по сигналу сервера закрываем сами через 2,5 с после победы
+        var linger = test.okAt && Date.now() - test.okAt > 2500;
+        if (!linger && (open || Date.now() - started < 1500) && Date.now() - started < 90000) { setTimeout(watch, 300); return; }
+        if (open) window.closeInterface(game.id);
+        wt.token++;
+        setTimeout(function () {
+            wt.test = null;
+            _gangNote('~w~' + game.name + '~n~' + (test.ok ? '~g~пройдено' : '~r~не пройдено'));
+            console.log('[WINTER-TEST] ' + game.id + ': ' + (test.ok ? 'пройдено' : 'не пройдено'));
+            done(test.ok);
+        }, 500);
+    })();
+}
+
+function _wtRunAll(fast) {
+    if (wt.queue) return;
+    wt.queue = true;
+    var i = 0, passed = 0;
+    (function next(ok) {
+        if (ok) passed++;
+        if (i >= WT_GAMES.length) {
+            wt.queue = false;
+            _gangNote('~w~Зима тест~n~~g~пройдено ' + passed + ' из ' + WT_GAMES.length);
+            return;
+        }
+        _wtTest(WT_GAMES[i++], fast, null, function (r) { setTimeout(function () { next(r); }, 1500); });
+    })();
+}
+
+// Моментальный режим для игры, открытой сервером: окно не открываем, сразу шлём «пройдено»
+function _wtInstant(id, params) {
+    var p;
+    try { p = typeof params === 'object' ? params : JSON.parse(params); } catch (e) { return false; }
+    if (!p || !p.length) return false;
+    var event = id + '_OnSuccess', extra = [];
+    if (id === 'FloorPuzzle') extra = [_wtFloorLevel(p[0])];
+    if (id === 'PrecisionGame') {
+        if (Number(p[0]) === 2) return false;   // баланс длится по таймеру сервера — только обычный
+        event = 'PrecisionGame_OnComplete';
+    }
+    setTimeout(function () {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send.apply(window, [window.gm.EVENT_EXECUTE_PUBLIC, event].concat(extra));
+        console.log('[WINTER-TEST] ' + event + ' отправлен');
+    }, 0);
+    return true;
+}
+
+_waitFor(function () {
+    return typeof window.openInterface === 'function' && typeof window.sendClientEvent === 'function';
+}, function () {
+    ['sendClientEvent', 'sendClientEventHandle'].forEach(function (fn) {
+        var prev = window[fn];
+        if (typeof prev !== 'function') return;
+        window[fn] = function (event, a, b) {
+            // во время проверки события проверяемой игры не выпускаем на сервер
+            var name = typeof a === 'string' ? a : b;
+            if (wt.test && typeof name === 'string' && name.indexOf(wt.test.id + '_') === 0) {
+                if (/_On(Success|Complete|TimeEnd)$/.test(name)) wt.test.ok = true;
+                console.log('[WINTER-TEST] (не отправлено) ' + name);
+                return;
+            }
+            return prev.apply(this, arguments);
+        };
+    });
+    var open = window.openInterface;
+    window.openInterface = function (name, params) {
+        var mode = wt.test ? 0 : wt.mode[name];
+        if (mode === 2 && _wtInstant(name, params)) return Promise.resolve();
+        var result = open.apply(this, arguments);
+        if (mode) setTimeout(function () { _wtSolve(name, false); }, 900);
+        return result;
+    };
+    wt.ready = true;
+});
+
+// ── пункты меню ──
+function _wtModeText(m) { return m === 2 ? '{00FF00}Моментальный' : m === 1 ? '{00FF00}Обычный' : '{FF0000}Выкл'; }
+
+function _wtMenuItems(page) {
+    if (page === 'wtg') {
+        var g = WT_GAMES[wt.sel], m = wt.mode[g.id] || 0;
+        var items = [
+            { id: 'wt_set_1', name: 'Обычный | ' + _gangState(m === 1) },
+            { id: 'wt_set_2', name: 'Моментальный | ' + _gangState(m === 2) }
+        ];
+        if (g.id === 'PrecisionGame') {
+            items.push({ id: 'wt_prec_0', name: 'Проверить сейчас: лёд' });
+            items.push({ id: 'wt_prec_1', name: 'Проверить сейчас: гвоздь' });
+            items.push({ id: 'wt_prec_2', name: 'Проверить сейчас: баланс' });
+        } else {
+            items.push({ id: 'wt_test_1', name: 'Проверить сейчас: обычный' });
+            items.push({ id: 'wt_test_2', name: 'Проверить сейчас: моментальный' });
+        }
+        return items;
+    }
+    return WT_GAMES.map(function (g, i) { return { id: 'wt_game_' + i, name: g.name + ' | ' + _wtModeText(wt.mode[g.id]) }; }).concat([
+        { id: 'wt_all_1', name: 'Все: обычный' },
+        { id: 'wt_all_2', name: 'Все: моментальный' },
+        { id: 'wt_all_0', name: 'Все: выключить' },
+        { id: 'wt_run_1', name: 'Проверить все по очереди: обычный' },
+        { id: 'wt_run_2', name: 'Проверить все по очереди: моментальный' },
+        { id: 'wt_book', name: 'Книга выживания: открыть' }
+    ]);
+}
+
+function _wtSelect(id) {
+    var parts = id.split('_'), kind = parts[1], v = Number(parts[2]);
+    var show = function (page) { setTimeout(function () { _gangShowPage(page); }, 50); };
+    var later = function (fn) { setTimeout(fn, 400); };   // ждём закрытия диалога меню
+    if (id === 'page_wt') return show('wt');
+    if (kind === 'game') { wt.sel = v; return show('wtg'); }
+    if (kind === 'set') {
+        var g = WT_GAMES[wt.sel];
+        wt.mode[g.id] = wt.mode[g.id] === v ? 0 : v;
+        return show('wtg');
+    }
+    if (kind === 'all') { WT_GAMES.forEach(function (x) { wt.mode[x.id] = v; }); return show('wt'); }
+    if (kind === 'test') return later(function () { _wtTest(WT_GAMES[wt.sel], v === 2); });
+    if (kind === 'prec') return later(function () { _wtTest(WT_GAMES[wt.sel], false, [[0, 0, 1, 3], [1, 0, 1, 5], [2, 20, 1, 0]][v]); });
+    if (kind === 'run') return later(function () { _wtRunAll(v === 2); });
+    if (kind === 'book') return later(function () { window.openInterface('SurvivalEBook'); });
+}
+
 var GANG_MENU_ID = 677;
 var _shownGangItems = [];
 var _gangMenuOpen = false;   // перехватываем ответ диалога только пока наше меню открыто
@@ -993,6 +1377,7 @@ function _gangModeName(normal, fast) {
 }
 
 function _gangMenuItems() {
+    if (_gangPage === 'wt' || _gangPage === 'wtg') return _wtMenuItems(_gangPage);
     if (_gangPage === 'hack') {
         return [
             { id: 'autohack', name: 'Обычный | ' + _gangState(autoHack.enabled) },
@@ -1034,6 +1419,7 @@ function _gangMenuItems() {
     if (!_isMobileClient()) {
         items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
+    if (_wtAllowed()) items.push({ id: 'page_wt', name: '{00CCFF}ЗИМА ИВЕНТ ТЕСТ' });
     return items;
 }
 
@@ -1125,7 +1511,7 @@ function _gangShowPage(page) {
     _gangPage = page;
     _shownGangItems = _gangMenuItems();
     _gangMenuOpen = true;
-    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : page === 'tcar' ? 'Тест машина' : 'Банда';
+    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : page === 'tcar' ? 'Тест машина' : page === 'wt' ? 'ЗИМА ИВЕНТ ТЕСТ' : page === 'wtg' ? WT_GAMES[wt.sel].name : 'Банда';
     var back = page === 'main' ? 'Отмена' : 'Назад';
     var list = 'AHK by konstt<n>';
     _shownGangItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
@@ -1140,6 +1526,7 @@ window.showGangMenu = showGangMenu;
 function _gangMenuSelect(index) {
     var it = _shownGangItems[index];
     if (!it) return;
+    if (it.id === 'page_wt' || it.id.indexOf('wt_') === 0) { _wtSelect(it.id); return; }
     if (it.id === 'autohack') setAutoHack(!autoHack.enabled);
     else if (it.id === 'autohackfast') setAutoHackFast(!autoHackFast.enabled);
     else if (it.id === 'autof') setAutoF(!autoF.enabled);
@@ -1168,6 +1555,7 @@ function _gangDialogIntercept(args) {
     _gangMenuOpen = false;
     var button = parseInt(args[2], 10);
     if (button === 1) _gangMenuSelect(parseInt(args[3], 10));
+    else if (_gangPage === 'wtg') setTimeout(function () { _gangShowPage('wt'); }, 50);
     else if (_gangPage !== 'main') setTimeout(showGangMenu, 50);   // «Назад»
     return true;
 }
