@@ -1013,7 +1013,7 @@ function _gangMenuItems() {
     }
     if (_gangPage === 'tcar') {
         return [
-            { id: 'tcar_id',   name: 'Машина по ID | ' + (_tcar.id === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _tcar.id) },
+            { id: 'tcar_plate', name: 'Машина по номеру | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) },
             { id: 'tcar_mode', name: 'Вид машины | {FFFFFF}' + ({ real: 'Призрак', box: 'Каркас', off: 'Без машины' })[_tcar.mode] },
             { id: 'tcar_line', name: 'Полоска к машине | ' + _gangState(_tcar.line) },
             { id: 'tcar_occ',  name: 'Не прятать за стеной | ' + _gangState(_tcar.occ) },
@@ -1030,15 +1030,15 @@ function _gangMenuItems() {
     if (_isMobileClient()) {
         items.push({ id: 'autovin', name: 'Авто перебив VIN | ' + _gangState(autoVin.enabled) });
     }
-    // Тест машины по ID — только ПК (UE4SS-мод TestCar). Управляется ТОЛЬКО отсюда, в чат ничего вводить не надо.
+    // Тест машины по номеру — только ПК (UE4SS-мод TestCar). Управляется ТОЛЬКО отсюда, в чат ничего вводить не надо.
     if (!_isMobileClient()) {
-        items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.id === null ? '{FF0000}Выкл' : '{00FF00}ID ' + _tcar.id) });
+        items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
     return items;
 }
 
 // Состояние теста машины. Значения по умолчанию совпадают с дефолтами Lua-мода TestCar.
-var _tcar = { id: null, mode: 'real', line: true, occ: false, far: false };
+var _tcar = { plate: null, mode: 'real', line: true, occ: false, far: false };
 var GANG_CAR_ID = 678;
 
 // Команды уходят в AHK.dll по локальному HTTP (127.0.0.1:17781-17790). Чат игры и version.dll не нужны,
@@ -1075,7 +1075,7 @@ function _tcarSend(cmds) {
         if (!port) { _gangNote('~r~AHK.dll не отвечает~n~Перезапустите игру'); return; }
         cmds.forEach(function (c, i) {
             setTimeout(function () {
-                _tcarXhr('http://127.0.0.1:' + port + '/tcar?c=' + encodeURIComponent(c), function () {}, function () { _tcarPort = 0; }, 1500);
+                _tcarXhr('http://127.0.0.1:' + port + '/tcar?c=' + encodeURIComponent(c), function () {}, function () { _tcarPort = 0; _gangNote('~r~Команда не принята~n~Обновите AHK.dll'); }, 1500);
             }, i * 80);
         });
     });
@@ -1084,19 +1084,18 @@ function _tcarSend(cmds) {
 function _gangAskCar() {
     _gangMenuOpen = true;
     window.addDialogInQueue('[' + GANG_CAR_ID + ',1,"Тест машина рядом","","Показать","Отмена",0,0]',
-        'Введите серверный ID машины (не модель).<n>0 — убрать полоску.', 0);
+        'Введите номер машины (регион можно слитно).<n>0 — убрать полоску.', 0);
 }
 
 function _gangSetCar(text) {
-    var s = String(text || '').trim();
-    if (!/^\d+$/.test(s)) {
-        _gangNote('~r~Нужен ID числом');
+    var s = String(text || '').replace(/[\s-]/g, '').toUpperCase();
+    if (!/^[0-9A-ZА-ЯЁІ]{1,16}$/.test(s)) {
+        _gangNote('~r~Нужен номер: буквы и цифры');
         setTimeout(function () { _gangShowPage('tcar'); }, 50);
         return;
     }
-    var id = parseInt(s, 10);
-    _tcar.id = id === 0 ? null : id;
-    _tcarSend([id === 0 ? 'off' : String(id)]);
+    _tcar.plate = s === '0' ? null : s;
+    _tcarSend([s === '0' ? 'off' : 'plate ' + s]);
     setTimeout(function () { _gangShowPage('tcar'); }, 80);
 }
 
@@ -1115,7 +1114,7 @@ function _tcarToggle(kind) {
         _tcarSend(['far ' + (_tcar.far ? 'on' : 'off')]);
     } else if (kind === 'tcar_off') {
         // Полный сброс: убираем машину, возвращаем материалы и дефолтные настройки мода
-        _tcar = { id: null, mode: 'real', line: true, occ: false, far: false };
+        _tcar = { plate: null, mode: 'real', line: true, occ: false, far: false };
         _tcarSend(['off', 'car real', 'line on', 'occ on', 'far off']);
         _gangNote('~w~Тест машина~n~~r~Выкл');
     }
@@ -1148,7 +1147,7 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autodance') setAutoDance(!autoDance.enabled);
     else if (it.id === 'autodancefast') setAutoDanceFast(!autoDanceFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
-    else if (it.id === 'tcar_id') { setTimeout(_gangAskCar, 50); return; }
+    else if (it.id === 'tcar_plate') { setTimeout(_gangAskCar, 50); return; }
     else if (it.id.indexOf('tcar_') === 0) _tcarToggle(it.id);
 
     var next = it.id === 'page_hack' ? 'hack' : it.id === 'page_f' ? 'f' : it.id === 'page_dance' ? 'dance' : it.id === 'page_tcar' ? 'tcar' : _gangPage;
