@@ -3809,6 +3809,105 @@ function sendToTelegram(message, silent = false, replyMarkup = null, onMessageSe
 // END TELEGRAM API MODULE //
 
 // ╔══════════════════════════════════════════════════════════╗
+// ║  MODULE: QUEUE (очередь на сервер — одна карточка)       ║
+// ║  Первое сообщение со звуком, дальше оно редактируется,   ║
+// ║  в конце удаляется и приходит один итог.                 ║
+// ╚══════════════════════════════════════════════════════════╝
+// START QUEUE MODULE //
+const HBQ_EDIT_MS  = 15000;           // не чаще одной правки карточки в 15 с
+const HBQ_POLL_MS  = 2000;            // как часто проверяем, прошли ли очередь
+const HBQ_QUIET_MS = 5 * 60 * 1000;   // нет данных и окна Connect нет — очередь прервана
+
+function hbQueuePos(text) {
+    const m = text.match(/(\d+)\s*(?:-?[а-яё]{1,2}\s+)?в\s+очеред/i)
+           || text.match(/очеред[^\d]{0,30}(\d+)/i)
+           || text.match(/(\d+)/);
+    return m ? parseInt(m[1], 10) : null;
+}
+function hbQueueDur(ms) {
+    const s = Math.round(ms / 1000);
+    return s < 60 ? `${s} с` : `${Math.floor(s / 60)} мин ${s % 60} с`;
+}
+function hbQueueText(q) {
+    let out = `⏳ <b>Очередь на сервер (${displayName})</b>`;
+    if (q.pos === null) return out + '\nСвободных мест нет, ждём.';
+    out += `\nПозиция: <b>${q.pos}</b>`;
+    const moved = q.startPos - q.pos;
+    if (moved > 0) out += ` (было ${q.startPos})`;
+    const waited = Date.now() - q.startedAt;
+    if (moved > 0 && waited >= 60000) {
+        out += `\nОсталось примерно ${Math.max(1, Math.round(q.pos * waited / moved / 60000))} мин`;
+    }
+    return out + `\nОбновлено в ${new Date().toLocaleTimeString('ru-RU')}`;
+}
+function hbQueueEdit(q) {
+    const text = hbQueueText(q);
+    q.editedAt = Date.now();
+    q.shownPos = q.pos;
+    Object.keys(q.msgs).forEach(chatId => {
+        tgApi('editMessageText', { chat_id: chatId, message_id: q.msgs[chatId], text, parse_mode: 'HTML' },
+            () => {},
+            (status, body) => {
+                // карточку удалили руками — не создаём новую, чтобы не спамить
+                if (status === 400 && !/not modified/i.test(body || '')) delete q.msgs[chatId];
+            });
+    });
+}
+function hbQueueUpdate(text) {
+    const pos = hbQueuePos(text);
+    const now = Date.now();
+    let q = window.__hbQueue;
+    if (!q) {
+        q = window.__hbQueue = { pos, startPos: pos, shownPos: pos, startedAt: now, seenAt: now, editedAt: now, msgs: {}, doneTicks: 0 };
+        sendToTelegram(hbQueueText(q), false, null, (chatId, messageId) => {
+            if (window.__hbQueue === q) q.msgs[chatId] = messageId;
+            else deleteMessage(chatId, messageId);   // очередь кончилась раньше, чем пришёл ответ Telegram
+        });
+    } else {
+        q.seenAt = now;
+        q.doneTicks = 0;
+        if (pos !== null) {
+            if (q.startPos === null || pos > q.startPos) { q.startPos = pos; q.startedAt = now; } // новая очередь
+            q.pos = pos;
+        }
+    }
+    hbQueueWatch();
+}
+function hbQueueEnd(result) {
+    const q = window.__hbQueue;
+    if (!q) return;
+    window.__hbQueue = null;
+    clearInterval(window.__hbQueueTimer);
+    window.__hbQueueTimer = null;
+    Object.keys(q.msgs).forEach(chatId => deleteMessage(chatId, q.msgs[chatId]));
+    if (result === 'off') return;   // сами отключились кнопкой — об этом уже есть сообщение
+    const info = `Ждали ${hbQueueDur(Date.now() - q.startedAt)}` + (q.startPos !== null ? `, встали ${q.startPos}-м` : '');
+    sendToTelegram(result === 'ok'
+        ? `✅ <b>Очередь пройдена (${displayName})</b>\n${info}`
+        : `❌ <b>Очередь прервана (${displayName})</b>\n${info}` + (q.pos !== null ? `, последняя позиция ${q.pos}` : ''),
+        false, null);
+}
+function hbQueueWatch() {
+    if (window.__hbQueueTimer) clearInterval(window.__hbQueueTimer);   // после /reload таймер ставится заново
+    window.__hbQueueTimer = setInterval(() => {
+        const q = window.__hbQueue;
+        if (!q) { clearInterval(window.__hbQueueTimer); window.__hbQueueTimer = null; return; }
+        if (window.__hbOffAt) return hbQueueEnd('off');
+        const open = (n) => { try { return !!window.getInterfaceStatus(n); } catch (e) { return false; } };
+        let inGame = false;
+        try { inGame = !!window.App.$store.getters['player/isPlayerConnected']; } catch (e) {}
+        const connect = open('Connect');
+        const passed = !connect && (open('Authorization') || inGame) && Date.now() - q.seenAt > 4000;
+        q.doneTicks = passed ? q.doneTicks + 1 : 0;
+        if (q.doneTicks >= 2) return hbQueueEnd('ok');
+        if (!connect && !passed && Date.now() - q.seenAt > HBQ_QUIET_MS) return hbQueueEnd('fail');
+        if (q.pos !== q.shownPos && Date.now() - q.editedAt >= HBQ_EDIT_MS) hbQueueEdit(q);
+    }, HBQ_POLL_MS);
+}
+if (window.__hbQueue) hbQueueWatch();
+// END QUEUE MODULE //
+
+// ╔══════════════════════════════════════════════════════════╗
 // ║  MODULE: MOVEMENT (направление + тихие сообщения)        ║
 // ║  1) Стик игры работает относительно КАМЕРЫ, а не         ║
 // ║     персонажа. Угол «персонаж ↔ камера» берём из радара  ║
@@ -7772,22 +7871,22 @@ function initializeChatMonitor() {
                 [createButton("⚙️ Управление", `show_controls_${uniqueId}`)]
             ] };
             if (/You are banned/i.test(_connPlain)) {
+                hbQueueEnd('fail');
                 if (_connOnce('banip')) {
                     debugLog('Обнаружена блокировка по IP (You are banned)');
                     window.__kickDisconnectSkipAt = Date.now(); // следующее «Вы были отключены» — следствие блокировки
                     sendToTelegram(`⛔ <b>Отказано в доступе — IP-адрес заблокирован (${displayName})</b>\n<code>${_connPlain.replace(/</g, '&lt;').slice(0, 300)}</code>`, false, _connMarkup);
                 }
             } else if (/Недоступный/.test(_connPlain)) {
+                hbQueueEnd('fail');
                 if (_connOnce('badnick')) {
                     debugLog('Обнаружен недоступный никнейм');
                     sendToTelegram(`⚠️ <b>Недоступный никнейм (${displayName})</b>\nНик занят другим игроком или в неверном формате (нужен Name_Surname).\n<code>${_connPlain.replace(/</g, '&lt;').slice(0, 300)}</code>`, false, _connMarkup);
                 }
             } else if (/свободных мест/i.test(_connPlain) && /очеред|сервер/i.test(_connPlain)) {
-                if (_connOnce('serverfull')) {
-                    const _q = _connPlain.match(/\d+/);
-                    debugLog('Обнаружен полный сервер / очередь');
-                    sendToTelegram(`⏳ <b>Сервер полон (${displayName})</b>${_q ? '\nПозиция в очереди: ' + _q[0] : ''}\n<code>${_connPlain.replace(/</g, '&lt;').slice(0, 300)}</code>`, false, _connMarkup);
-                }
+                hbQueueUpdate(_connPlain);   // одна карточка на всю очередь, обновляется на месте
+            } else if (/Присоединение/i.test(_connPlain)) {
+                hbQueueEnd('ok');
             }
         }
         // Подождите 15 секунд перед следующим входом (rate-limit сервера). В серверной строке «cекунд» написано с ЛАТИНСКОЙ c, поэтому ищем [c|с]екунд
