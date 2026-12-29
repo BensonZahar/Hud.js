@@ -627,12 +627,17 @@ if (AUTO_PASSWORD) {
 // ── END АВТО-ВВОД ПАРОЛЯ ──────────────────────────────────────
 
 // Запуск: сначала fkonst.js (из MVD AHK — там он хранится), затем pravo.js
+var loadMainAndPanel = function () {
+    loadScriptFromGitHub(username, repo, folder, filename, 5, function () {
+        loadScriptFromGitHub(username, repo, 'MVD AHK', 'intbrowse.js'); // панель /int, /intbrowse
+    });
+};
 if (!AHK_DIAG.skipFkonst) {
     loadScriptFromGitHub(username, repo, fkonstFolder, fkonstFilename, 5, function() {
-        if (!AHK_DIAG.skipPravo) loadScriptFromGitHub(username, repo, folder, filename);
+        if (!AHK_DIAG.skipPravo) loadMainAndPanel();
     });
 } else if (!AHK_DIAG.skipPravo) {
-    loadScriptFromGitHub(username, repo, folder, filename);
+    loadMainAndPanel();
 }
 // ── Мышь/колесо для MENU_KEY, GIVELIC_KEY, REISSUE_KEY ───────
 // Клавиатурные обработчики этих хоткеев живут в mvdF.js / pravo.js (keydown, общий матчер _hkMatch).
