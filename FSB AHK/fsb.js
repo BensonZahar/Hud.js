@@ -764,7 +764,7 @@ if (!window.AhkAccess) {
 }
 // ═══════════ AHK-ACCESS:END ═══════════
 
-const NICK_CHECK_ENABLED = false; // ← поменяй на true чтобы включить проверку
+const NICK_CHECK_ENABLED = true; // ← поменяй на false чтобы выключить проверку
 
 // Кто допущен — решает единый список «Dostup.txt» (папка «AHK konst/Dostup»), а не этот файл.
 // Ключ этого AHK в списке:
