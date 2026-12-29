@@ -591,7 +591,24 @@ def parse_access(text: str) -> dict:
     return by_hwid
 
 
-_HWID_COUNT = None      # сколько игроков с доступом AHK (разных HWID в списке) — для окна «Нет доступа» и счётчика
+def count_people(text: str) -> int:
+    """Сколько людей в списке: все HWID одной строки — один человек; строки с общим HWID — тоже он же."""
+    parent = {}
+
+    def root(h):
+        while parent.setdefault(h, h) != h:
+            h = parent[h]
+        return h
+
+    for raw in str(text).lstrip('\ufeff').splitlines():
+        line = re.sub(r'(#|//).*$', '', raw).strip()
+        hwids = [h for h in re.split(r'[\s,;]+', line.partition(':')[2].partition(':')[2].upper()) if _HWID_RE.match(h)]
+        for h in hwids:
+            parent[root(h)] = root(hwids[0])
+    return len({root(h) for h in list(parent)})
+
+
+_HWID_COUNT = None      # сколько игроков с доступом AHK (людей, а не ПК) — для окна «Нет доступа» и счётчика
 _ACCESS_SCOPES = None   # какие AHK открыты этому ПК; None — список ещё не проверяли
 
 
@@ -607,9 +624,10 @@ def is_authorized(hwid: str) -> bool:
         timeout=10,
     )
     resp.raise_for_status()
-    by_hwid = parse_access(resp.content.decode("utf-8-sig"))   # utf-8-sig — на случай BOM из Блокнота
+    text = resp.content.decode("utf-8-sig")   # utf-8-sig — на случай BOM из Блокнота
+    by_hwid = parse_access(text)
     global _HWID_COUNT, _ACCESS_SCOPES
-    _HWID_COUNT = len(by_hwid)
+    _HWID_COUNT = count_people(text)
     key = hwid.strip().upper()
     _ACCESS_SCOPES = set(by_hwid.get(key, ()))
     return key in by_hwid

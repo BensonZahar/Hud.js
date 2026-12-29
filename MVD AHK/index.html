@@ -2739,7 +2739,7 @@ addEventListener('resize',fit);fit();})();
   });
 })();
 </script>
-<!-- Игроков с доступом AHK: блок «Игроков онлайн» из боковой панели лаунчера; число — разные HWID в AHK konst/Dostup/Dostup.txt -->
+<!-- Игроков с доступом AHK: блок «Игроков онлайн» из боковой панели лаунчера; число — люди в AHK konst/Dostup/Dostup.txt -->
 <style id="ahk-online-css">
 .ahk-online{display:flex;align-items:center;justify-content:space-between;width:100%;white-space:nowrap;-webkit-app-region:no-drag;
   font-family:'Hassle Open Sans Condensed','Open Sans Condensed',sans-serif;font-size:calc(2.3 * var(--u));font-style:italic;font-weight:700;line-height:calc(2.7 * var(--u));letter-spacing:calc(.01 * var(--u));text-transform:uppercase}
@@ -2772,16 +2772,18 @@ addEventListener('resize',fit);fit();})();
     'https://cdn.jsdelivr.net/gh/BensonZahar/Hud.js@main/'+path   // запасной адрес, если raw не отвечает
   ];
 
-  // Считает так же, как parse_access в установщике: разные HWID из третьего поля «Ник : где : HWID» (16 символов 0-9 A-F)
+  // Считает людей так же, как count_people в установщике: все HWID одной строки — один человек
   function count(text){
-    var seen={};
+    var parent={};
+    function root(h){ if(!parent[h]) parent[h]=h; while(parent[h]!==h) h=parent[h]; return h; }
     String(text).replace(/^\uFEFF/,'').split(/\r?\n/).forEach(function(raw){
-      var line=raw.replace(/(#|\/\/).*$/,'').trim(); if(!line) return;
-      var m=line.match(/^([^\s:=,;]+(?:\s*,\s*[^\s:=,;]+)*)\s*[:=\s]\s*(.+)$/); if(!m) return;
-      var c=m[2].indexOf(':'); if(c<0) return;
-      m[2].slice(c+1).split(/[\s,;]+/).forEach(function(x){x=x.trim().toUpperCase(); if(/^[0-9A-F]{16}$/.test(x)) seen[x]=1;});
+      var line=raw.replace(/(#|\/\/).*$/,'').trim();
+      var ids=line.split(':').slice(2).join(':').toUpperCase().split(/[\s,;]+/).filter(function(x){return /^[0-9A-F]{16}$/.test(x);});
+      ids.forEach(function(x){ parent[root(x)]=root(ids[0]); });
     });
-    return Object.keys(seen).length;
+    var people={};
+    Object.keys(parent).forEach(function(x){ people[root(x)]=1; });
+    return Object.keys(people).length;
   }
 
   function load(i){
