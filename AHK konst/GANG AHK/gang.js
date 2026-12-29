@@ -1016,8 +1016,8 @@ function _gangMenuItems() {
             { id: 'tcar_plate', name: 'Машина по номеру | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) },
             { id: 'tcar_mode', name: 'Вид машины | {FFFFFF}' + ({ real: 'Призрак', box: 'Каркас', off: 'Без машины' })[_tcar.mode] },
             { id: 'tcar_line', name: 'Полоска к машине | ' + _gangState(_tcar.line) },
-            { id: 'tcar_occ',  name: 'Не прятать за стеной | ' + _gangState(_tcar.occ) },
             { id: 'tcar_far',  name: 'Дальняя прорисовка | ' + _gangState(_tcar.far) },
+            { id: 'tcar_nums', name: 'Номера над машинами | ' + _gangState(_tcar.nums) },
             { id: 'tcar_off',  name: '{FF0000}Выключить и сбросить всё' }
         ];
     }
@@ -1032,16 +1032,14 @@ function _gangMenuItems() {
     }
     // Тест машины по номеру — только ПК (UE4SS-мод TestCar). Управляется ТОЛЬКО отсюда, в чат ничего вводить не надо.
     if (!_isMobileClient()) {
-        items.push({ id: 'nums', name: 'Номера над машинами | ' + _gangState(_gangNums) });
         items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
     return items;
 }
 
 // Состояние теста машины. Значения по умолчанию совпадают с дефолтами Lua-мода TestCar.
-var _tcar = { plate: null, mode: 'real', line: true, occ: false, far: false };
+var _tcar = { plate: null, mode: 'real', line: true, far: false, nums: false };
 var GANG_CAR_ID = 678;
-var _gangNums = false;   // номера над всеми машинами
 
 // Команды уходят в AHK.dll по локальному HTTP (127.0.0.1:17781-17790). Чат игры и version.dll не нужны,
 // на сервер ничего не отправляется. Порт ищем один раз по /ping.
@@ -1108,16 +1106,16 @@ function _tcarToggle(kind) {
     } else if (kind === 'tcar_line') {
         _tcar.line = !_tcar.line;
         _tcarSend(['line ' + (_tcar.line ? 'on' : 'off')]);
-    } else if (kind === 'tcar_occ') {
-        _tcar.occ = !_tcar.occ;
-        _tcarSend(['occ ' + (_tcar.occ ? 'off' : 'on')]);   // «не прятать» = occlusion culling выключен
+    } else if (kind === 'tcar_nums') {
+        _tcar.nums = !_tcar.nums;
+        _tcarSend(['nums ' + (_tcar.nums ? 'on' : 'off')]);
     } else if (kind === 'tcar_far') {
         _tcar.far = !_tcar.far;
         _tcarSend(['far ' + (_tcar.far ? 'on' : 'off')]);
     } else if (kind === 'tcar_off') {
         // Полный сброс: убираем машину, возвращаем материалы и дефолтные настройки мода
-        _tcar = { plate: null, mode: 'real', line: true, occ: false, far: false };
-        _tcarSend(['off', 'car real', 'line on', 'occ on', 'far off']);
+        _tcar = { plate: null, mode: 'real', line: true, far: false, nums: false };
+        _tcarSend(['off', 'car real', 'line on', 'far off', 'nums off']);
         _gangNote('~w~Тест машина~n~~r~Выкл');
     }
 }
@@ -1149,7 +1147,6 @@ function _gangMenuSelect(index) {
     else if (it.id === 'autodance') setAutoDance(!autoDance.enabled);
     else if (it.id === 'autodancefast') setAutoDanceFast(!autoDanceFast.enabled);
     else if (it.id === 'autovin') setAutoVin(!autoVin.enabled);
-    else if (it.id === 'nums') { _gangNums = !_gangNums; _tcarSend(['nums ' + (_gangNums ? 'on' : 'off')]); }
     else if (it.id === 'tcar_plate') { setTimeout(_gangAskCar, 50); return; }
     else if (it.id.indexOf('tcar_') === 0) _tcarToggle(it.id);
 
