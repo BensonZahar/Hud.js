@@ -3007,7 +3007,7 @@ class MEmuHudManager:
             if not re.match(r"^\d{1,3}$", acc):
                 self._msgbox("error", "Ошибка", "Номер аккаунта должен быть числом, например 9")
                 return
-            if not re.match(r"^\d{8,10}:[A-Za-z0-9_-]{30,70}$", token):
+            if not re.fullmatch(self.TOKEN_RE, token):
                 self._msgbox(
                     "error", "Ошибка",
                     "Токен бота похож на неверный.\n\nПример формата:\n1234567890:AAE..."
