@@ -979,367 +979,6 @@ function setAutoDanceFast(on) {
 // первая строка — шапка, дальше пункты. Выбор пункта переключает его и
 // заново открывает меню, чтобы статус Вкл/Выкл сразу обновился.
 // ════════════════════════════════════════════════════════════════════════
-// ════════════════════════════════════════════════════════════════════════
-// ЗИМА ИВЕНТ ТЕСТ — прохождение мини-игр зимнего ивента.
-// Режимы «Обычный / Моментальный» действуют, когда игра открывается.
-// ════════════════════════════════════════════════════════════════════════
-var WT_GAMES = [
-    { id: 'FloorPuzzle',   name: 'Настил' },
-    { id: 'CassetteGame',  name: 'Кассета' },
-    { id: 'PipesGame',     name: 'Трубы' },
-    { id: 'RelayGame',     name: 'Реле' },
-    { id: 'PrecisionGame', name: 'Точность' }
-];
-// mode: 0 выкл, 1 обычный, 2 моментальный
-var wt = { mode: {}, sel: 0, token: 0, mark: {} };
-
-function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-// минимальная пауза — сколько занимает анимация самой игры; в обычном режиме добавляем «человеческую»
-function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + Math.floor(Math.random() * 450)); }
-function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
-function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
-
-// Интерфейс в UE-клиенте рисует Coherent Gameface: el.click() и new MouseEvent там ненадёжны.
-// Поэтому события не создаём, а вызываем обработчики самой игры напрямую.
-var _wtDocList = [], _wtSeq = 0;
-(function () {   // запоминаем подписки игры на document: до открытия интерфейса
-    var add = document.addEventListener, remove = document.removeEventListener;
-    document.addEventListener = function (type, fn) {
-        if (typeof fn === 'function' && /^(mouse|key)/.test(type) &&
-            !_wtDocList.some(function (l) { return l.type === type && l.fn === fn; })) {
-            _wtDocList.push({ type: type, fn: fn, seq: ++_wtSeq });
-        }
-        return add.apply(this, arguments);
-    };
-    document.removeEventListener = function (type, fn) {
-        _wtDocList = _wtDocList.filter(function (l) { return l.type !== type || l.fn !== fn; });
-        return remove.apply(this, arguments);
-    };
-})();
-function _wtEvent(type, target, props) {
-    var e = { type: type, target: target, currentTarget: target, button: 0, clientX: 0, clientY: 0, keyCode: 0, repeat: false,
-        preventDefault: function () {}, stopPropagation: function () {}, stopImmediatePropagation: function () {} };
-    for (var k in props) e[k] = props[k];
-    return e;
-}
-// обработчик, который Vue повесил на элемент (@click, @mousedown)
-function _wtOn(el, type, props) {
-    var vei = el && el._vei;
-    if (el && !vei) Object.getOwnPropertySymbols(el).forEach(function (s) { if (String(s).indexOf('vei') > 0) vei = el[s]; });
-    var h = vei && vei['on' + type.charAt(0).toUpperCase() + type.slice(1)];
-    if (!h) throw new Error('нет обработчика ' + type);
-    var ev = _wtEvent(type, el, props);
-    [].concat(h.value || h).forEach(function (fn) { fn(ev); });
-}
-// подписки на document, появившиеся после отметки since
-function _wtDoc(type, props, since) {
-    var list = _wtDocList.filter(function (l) { return l.type === type && l.seq > (since || 0); });
-    list.forEach(function (l) { l.fn.call(document, _wtEvent(type, document.body, props)); });
-    return list.length;
-}
-function _wtKey(type, keyCode, since) { _wtDoc(type, { keyCode: keyCode, which: keyCode }, since); }
-function _wtCenter(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-
-var WT_SOLVERS = {};
-
-// Реле: «выключи свет» 4×4 — перебираем все 65536 наборов нажатий, берём самый короткий
-WT_SOLVERS.RelayGame = async function (fast, alive) {
-    var cells = document.querySelectorAll('.relay-game .relay-cell');
-    if (cells.length !== 16) throw new Error('не нашёл контакты');
-    var need = 0, masks = [], best = -1, bestN = 99, i, m;
-    for (i = 0; i < 16; i++) {
-        var r = i >> 2, c = i & 3, k = 1 << i;
-        if (!cells[i].classList.contains('relay-cell_lit')) need |= 1 << i;
-        if (r > 0) k |= 1 << (i - 4);
-        if (r < 3) k |= 1 << (i + 4);
-        if (c > 0) k |= 1 << (i - 1);
-        if (c < 3) k |= 1 << (i + 1);
-        masks.push(k);
-    }
-    for (m = 1; m < 65536; m++) {
-        var x = 0, n = 0;
-        for (i = 0; i < 16; i++) if (m & (1 << i)) { x ^= masks[i]; n++; }
-        if (x === need && n < bestN) { best = m; bestN = n; }
-    }
-    for (i = 0; i < 16 && best > 0; i++) {
-        if (!(best & (1 << i))) continue;
-        if (!alive()) return;
-        _wtOn(cells[i], 'click');
-        await _wtPause(fast, 330);
-    }
-};
-
-// начальные повороты труб по уровням (по 2 символа на клетку, второй — число четвертей)
-var WT_PIPES = ['..x1x1x3x0x1x2x0x1x1x3x0x0x1x0..',
-    '..x3x3x0x1x0x1x1x1x0x0x1x2x1x1..',
-    '..x1x0x1x2x0x3x0x1x0x3x1x2x1x1..',
-    '..x2x1x1x1x1x1x3x0x3x1x1x0x1x0..',
-    '..x1x1x2x1x3x1x1x2x0x3x2x1x2x1..'];
-// Трубы: ищем путь от входа (клетка 0) к выходу (15) и крутим только трубы на пути
-WT_SOLVERS.PipesGame = async function (fast, alive) {
-    var board = document.querySelector('.pipes-game__board');
-    if (!board || board.children.length !== 16) throw new Error('не нашёл трубы');
-    var level = WT_PIPES[Number(_wtParams('PipesGame')[0]) - 1] || WT_PIPES[0];
-    var cells = Array.prototype.map.call(board.children, function (el, i) {
-        var face = el.querySelector('.pipe-cell__face');
-        if (!face) return null;
-        // поворот берём из стиля, а если движок отдаёт его иначе — из раскладки уровня
-        var deg = /rotate\((-?\d+)deg/.exec(face.style.transform || face.getAttribute('style') || '');
-        return { el: el, open: el.querySelector('.pipe-cell__image_curved') ? [3, 2] : [3, 1], turns: deg ? deg[1] / 90 : Number(level[i * 2 + 1]) };
-    });
-    var step = [[-1, 0], [0, 1], [1, 0], [0, -1]], used = {};   // 0 вверх, 1 вправо, 2 вниз, 3 влево
-    function path(from, dir) {
-        var row = (from >> 2) + step[dir][0], col = (from & 3) + step[dir][1], a = row * 4 + col, back = (dir + 2) % 4;
-        if (row < 0 || col < 0 || row > 3 || col > 3 || used[a]) return null;
-        if (a === 15) return back === 3 ? [] : null;
-        var p = cells[a];
-        if (!p) return null;
-        used[a] = true;
-        for (var t = 0; t < 4; t++) {
-            var o = p.open.map(function (s) { return (s + p.turns + t) % 4; });
-            if (o.indexOf(back) < 0) continue;
-            var rest = path(a, o[0] === back ? o[1] : o[0]);
-            if (rest) { used[a] = false; return [{ el: p.el, t: t }].concat(rest); }
-        }
-        used[a] = false;
-        return null;
-    }
-    var list = path(0, 1) || [];
-    for (var i = 0; i < list.length; i++) {
-        for (var n = 0; n < list[i].t; n++) {
-            if (!alive()) return;
-            _wtOn(list[i].el, 'click');
-            await _wtPause(fast, 430);
-        }
-    }
-};
-
-// Кассета: раскладки и готовые решения взяты из CassetteGame.js (5 уровней)
-var WT_CASSETTE = [
-    ['..AAA..M/.NG....M/.NG.O..D/XXGIOLKD/BBBI.LKD/..JJ.H.D/FFFCQH../PP.CQHEE', 'A3 G0 O4 I1 L1 K4 H4 E5 D4 X6'],
-    ['KG...FFF/KG..Q.../.G.IQBBB/XX.IDMH./....DMHC/PP.LD.HC/O..LDEEN/OAAAJJ.N', 'Q0 I1 D2 M4 L4 E2 H4 J5 D4 X6'],
-    ['.BBB..../FFFEEAAA/.JJDKL../XXODKL.C/.HODM..C/GHQDM.PP/GHQ..IN./G....IN.', 'D4 M6 K4 Q6 O4 P5 C6 P6 L4 X6'],
-    ['EED...../..D..BBB/..DNQOCI/XXDNQOCI/KMJJ..H./KM.FFFHG/...L..HG/.PPLAAAG', 'J3 P0 D4 B0 N1 Q1 O1 C1 I1 X6'],
-    ['FFF..EE./KMG.AAA./KMGJJD.N/XXGICD.N/H..ICDQ./HBBBODQ./HLPPO.../.L......', 'E6 F3 G0 A5 D4 J5 N4 I1 C1 X6']
-];
-WT_SOLVERS.CassetteGame = async function (fast, alive) {
-    var level = Number(String(_wtParams('CassetteGame')[0]).replace(/^LED_FILTER_LAYOUT_/, '')) - 1;
-    var data = WT_CASSETTE[level] || WT_CASSETTE[0];
-    var rows = data[0].split('/'), pieces = [];
-    rows.forEach(function (line, r) {
-        for (var c = 0; c < 8; c++) {
-            var ch = line[c];
-            if (ch === '.' || line[c - 1] === ch || (rows[r - 1] && rows[r - 1][c] === ch)) continue;
-            var vert = !!rows[r + 1] && rows[r + 1][c] === ch;
-            pieces.push({ id: ch, vert: vert, pos: vert ? r : c });
-        }
-    });
-    window.interface('CassetteGame').reset();   // решение считается от начальной расстановки
-    await _wtWait(300);
-    var moves = data[1].split(' ');
-    for (var i = 0; i < moves.length; i++) {
-        if (!alive()) return;
-        var id = moves[i][0], to = Number(moves[i].slice(1));
-        var idx = -1;
-        for (var k = 0; k < pieces.length; k++) if (pieces[k].id === id) { idx = k; break; }
-        var board = document.querySelector('.cassette-game__board');
-        var el = document.querySelectorAll('.cassette-game__board .cassette-piece')[idx];
-        if (!board || !el) throw new Error('не нашёл зажимы');
-        var p = pieces[idx], shift = (to - p.pos) * board.getBoundingClientRect().width / 8;
-        if (!shift) continue;
-        var a = _wtCenter(el), bx = a.x + (p.vert ? 0 : shift), by = a.y + (p.vert ? shift : 0);
-        var since = wt.mark.CassetteGame;
-        _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y });
-        if (!_wtDoc('mousemove', { clientX: bx, clientY: by }, since)) throw new Error('не поймал перетаскивание');
-        _wtDoc('mouseup', { clientX: bx, clientY: by }, since);
-        p.pos = to;
-        await _wtPause(fast, 80);
-    }
-};
-
-// Настил: подбираем поворот и место для каждой из 4 деталей, потом крутим и переносим мышью
-var WT_SHAPES = {
-    s: ['##', '##'], l: ['####'], cl: ['.#', '.#', '##'], cr: ['#.', '#.', '##'],
-    t: ['###', '.#.'], sl: ['##.', '.##'], sr: ['.##', '##.']
-};
-var WT_FLOOR = ('l cl cr s,l cl sr cr,l cr cl sl,l cl s cl,l cl sl cl,l t t cl,l cr cr s,l cr t t,cl sr t t,l l cl cl,' +
-    'l cr cr l,l l s s,cl cl cr cr,cl cl s s,cl sr cl sr,l l l l,cl cl cl cl,cr cr cr cr,s s s s,t t t t').split(',');
-function _wtShape(name, turns) {
-    var cells = [];
-    WT_SHAPES[name].forEach(function (line, r) { for (var c = 0; c < line.length; c++) if (line[c] === '#') cells.push([c, r]); });
-    for (var i = 0; i < turns; i++) {
-        cells = cells.map(function (p) { return [-p[1], p[0]]; });
-        var mx = Math.min.apply(null, cells.map(function (p) { return p[0]; }));
-        var my = Math.min.apply(null, cells.map(function (p) { return p[1]; }));
-        cells = cells.map(function (p) { return [p[0] - mx, p[1] - my]; });
-    }
-    return cells;
-}
-function _wtFloorSolve(names) {
-    var used = {}, res = [];
-    function put(k) {
-        if (k === names.length) return true;
-        for (var t = 0; t < 4; t++) {
-            var cells = _wtShape(names[k], t);
-            for (var dr = 0; dr < 4; dr++) for (var dc = 0; dc < 4; dc++) {
-                var keys = cells.map(function (p) { return (p[0] + dc < 4 && p[1] + dr < 4) ? (p[1] + dr) * 4 + p[0] + dc : -1; });
-                if (keys.some(function (x) { return x < 0 || used[x]; })) continue;
-                keys.forEach(function (x) { used[x] = true; });
-                res[k] = { turns: t, col: dc, row: dr, w: 1 + Math.max.apply(null, cells.map(function (p) { return p[0]; })), h: 1 + Math.max.apply(null, cells.map(function (p) { return p[1]; })) };
-                if (put(k + 1)) return true;
-                keys.forEach(function (x) { delete used[x]; });
-            }
-        }
-        return false;
-    }
-    return put(0) ? res : null;
-}
-function _wtFloorLevel(v) { return WT_FLOOR[Number(v)] ? Number(v) : 0; }
-WT_SOLVERS.FloorPuzzle = async function (fast, alive) {
-    var sol = _wtFloorSolve(WT_FLOOR[_wtFloorLevel(_wtParams('FloorPuzzle')[0])].split(' '));
-    var els = document.querySelectorAll('.floor-puzzle .puzzle-piece');
-    if (!sol || els.length !== 4) throw new Error('не нашёл детали');
-    if (document.querySelector('.floor-puzzle .puzzle-piece_placed')) { _gangNote('~r~Настил: уберите детали~n~или откройте заново'); return; }
-    // координаты из разметки самой игры (высота сцены 1080): поле и лоток с деталями
-    var cfg = _isMobileClient()
-        ? { x: 431, y: 251, size: 154, gap: 6, tx: 1263, ty: 239, tsize: 658 }
-        : { x: 388, y: 324, size: 120, gap: 4, tx: 1028, ty: 312, tsize: 516 };
-    for (var i = 0; i < 4; i++) {
-        var el = els[i], s = sol[i], a;
-        for (var n = 0; n < s.turns; n++) {
-            if (!alive()) return;
-            a = _wtCenter(el);
-            _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y, button: 2 });   // правая кнопка — поворот
-            await _wtPause(fast, 260);
-        }
-        if (!alive()) return;
-        var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
-        var sx = stage.left + (cfg.tx + (i % 2 + 0.5) * cfg.tsize / 2) * scale;
-        var sy = stage.top + (cfg.ty + (Math.floor(i / 2) + 0.5) * cfg.tsize / 2) * scale;
-        var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
-        var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
-        // без пауз между тремя событиями: иначе движение настоящей мыши уводит деталь за курсором
-        var since = _wtSeq;   // игра подпишется на движение и отпускание внутри mousedown
-        _wtOn(el, 'mousedown', { clientX: sx, clientY: sy });
-        if (!_wtDoc('mousemove', { clientX: tx, clientY: ty }, since)) throw new Error('не поймал перетаскивание');
-        _wtDoc('mouseup', { clientX: tx, clientY: ty }, since);
-        await _wtPause(fast, 450);
-        if (alive() && !el.classList.contains('puzzle-piece_placed')) {
-            _gangNote('~r~Настил: деталь не встала');
-            console.warn('[WINTER-TEST] деталь ' + (i + 1) + ' не встала, окно ' + window.innerWidth + 'x' + window.innerHeight +
-                ', сцена ' + JSON.stringify([stage.left, stage.top, stage.width, stage.height]));
-            return;
-        }
-    }
-};
-
-// Точность: лёд/гвоздь — SPACE, когда метка в центре; баланс — держим метку клавишами Q / E
-WT_SOLVERS.PrecisionGame = function (fast, alive) {
-    var balance = Number(_wtParams('PrecisionGame')[0]) === 2;
-    return new Promise(function (done) {
-        var armed = true, last = 0, held = 0;
-        function hold(k) {
-            if (k === held) return;
-            if (held) _wtKey('keyup', held, wt.mark.PrecisionGame);
-            held = k;
-            if (held) _wtKey('keydown', held, wt.mark.PrecisionGame);
-        }
-        (function frame() {
-            if (!alive()) { hold(0); done(); return; }
-            var bar = document.querySelector('.precision-game__bar'), mark = document.querySelector('.precision-game__marker');
-            if (bar && mark) {
-                var d = _wtCenter(mark).x - _wtCenter(bar).x, zone = bar.getBoundingClientRect().width * 43 / 472;
-                if (balance) {
-                    var next = d + (d - last) * 8;
-                    hold(next > zone * 0.25 ? 81 : next < -zone * 0.25 ? 69 : 0);
-                } else if (Math.abs(d) > zone) {
-                    armed = true;
-                } else if (armed && Math.abs(d) < zone * 0.7) {
-                    armed = false;
-                    if (fast || Math.random() < 0.6) { _wtKey('keydown', 32, wt.mark.PrecisionGame); _wtKey('keyup', 32, wt.mark.PrecisionGame); }
-                }
-                last = d;
-            }
-            requestAnimationFrame(frame);
-        })();
-    });
-};
-
-function _wtSolve(id, fast) {
-    var token = ++wt.token;
-    var alive = function () { return token === wt.token && _wtOpen(id); };
-    return WT_SOLVERS[id](fast, alive).catch(function (e) {
-        console.warn('[WINTER-TEST] ' + id + ': ' + e.message);
-        _gangNote('~r~Зима тест: ' + id + '~n~' + String(e.message).replace(/[\x27"]/g, ''));
-    });
-}
-
-// Моментальный режим для игры, открытой сервером: окно не открываем, сразу шлём «пройдено»
-function _wtInstant(id, params) {
-    var p;
-    try { p = typeof params === 'object' ? params : JSON.parse(params); } catch (e) { return false; }
-    if (!p || !p.length) return false;
-    var event = id + '_OnSuccess', extra = [];
-    if (id === 'FloorPuzzle') extra = [_wtFloorLevel(p[0])];
-    if (id === 'PrecisionGame') {
-        if (Number(p[0]) === 2) return false;   // баланс длится по таймеру сервера — только обычный
-        event = 'PrecisionGame_OnComplete';
-    }
-    setTimeout(function () {
-        var send = window.sendClientEventHandle || window.sendClientEvent;
-        send.apply(window, [window.gm.EVENT_EXECUTE_PUBLIC, event].concat(extra));
-        console.log('[WINTER-TEST] ' + event + ' отправлен');
-        _gangNote('~w~' + id + '~n~~g~пройдено моментально');
-    }, 0);
-    return true;
-}
-
-_waitFor(function () {
-    return typeof window.openInterface === 'function' && typeof window.sendClientEvent === 'function';
-}, function () {
-    var open = window.openInterface;
-    window.openInterface = function (name, params) {
-        var mode = wt.mode[name];
-        if (mode === 2 && _wtInstant(name, params)) return Promise.resolve();
-        if (WT_SOLVERS[name]) wt.mark[name] = _wtSeq;
-        var result = open.apply(this, arguments);
-        if (mode) setTimeout(function () { _wtSolve(name, false); }, 900);
-        return result;
-    };
-});
-
-// ── пункты меню ──
-function _wtModeText(m) { return m === 2 ? '{00FF00}Моментальный' : m === 1 ? '{00FF00}Обычный' : '{FF0000}Выкл'; }
-
-function _wtMenuItems(page) {
-    if (page === 'wtg') {
-        var g = WT_GAMES[wt.sel], m = wt.mode[g.id] || 0;
-        var items = [
-            { id: 'wt_set_1', name: 'Обычный | ' + _gangState(m === 1) },
-            { id: 'wt_set_2', name: 'Моментальный | ' + _gangState(m === 2) }
-        ];
-        return items;
-    }
-    return WT_GAMES.map(function (g, i) { return { id: 'wt_game_' + i, name: g.name + ' | ' + _wtModeText(wt.mode[g.id]) }; }).concat([
-        { id: 'wt_all_1', name: 'Все: обычный' },
-        { id: 'wt_all_2', name: 'Все: моментальный' },
-        { id: 'wt_all_0', name: 'Все: выключить' }
-    ]);
-}
-
-function _wtSelect(id) {
-    var parts = id.split('_'), kind = parts[1], v = Number(parts[2]);
-    var show = function (page) { setTimeout(function () { _gangShowPage(page); }, 50); };
-    if (id === 'page_wt') return show('wt');
-    if (kind === 'game') { wt.sel = v; return show('wtg'); }
-    if (kind === 'set') {
-        var g = WT_GAMES[wt.sel];
-        wt.mode[g.id] = wt.mode[g.id] === v ? 0 : v;
-        return show('wtg');
-    }
-    if (kind === 'all') { WT_GAMES.forEach(function (x) { wt.mode[x.id] = v; }); return show('wt'); }
-}
-
 var GANG_MENU_ID = 677;
 var _shownGangItems = [];
 var _gangMenuOpen = false;   // перехватываем ответ диалога только пока наше меню открыто
@@ -1354,7 +993,6 @@ function _gangModeName(normal, fast) {
 }
 
 function _gangMenuItems() {
-    if (_gangPage === 'wt' || _gangPage === 'wtg') return _wtMenuItems(_gangPage);
     if (_gangPage === 'hack') {
         return [
             { id: 'autohack', name: 'Обычный | ' + _gangState(autoHack.enabled) },
@@ -1396,7 +1034,6 @@ function _gangMenuItems() {
     if (!_isMobileClient()) {
         items.push({ id: 'page_tcar', name: 'Тест машина (угон) | ' + (_tcar.plate === null ? '{FF0000}Выкл' : '{00FF00}' + _tcar.plate) });
     }
-    items.push({ id: 'page_wt', name: '{00CCFF}ЗИМА ИВЕНТ ТЕСТ' });
     return items;
 }
 
@@ -1488,7 +1125,7 @@ function _gangShowPage(page) {
     _gangPage = page;
     _shownGangItems = _gangMenuItems();
     _gangMenuOpen = true;
-    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : page === 'tcar' ? 'Тест машина' : page === 'wt' ? 'ЗИМА ИВЕНТ ТЕСТ' : page === 'wtg' ? WT_GAMES[wt.sel].name : 'Банда';
+    var title = page === 'hack' ? 'Авто-угон' : page === 'f' ? 'Авто F' : page === 'dance' ? 'Авто танцы' : page === 'tcar' ? 'Тест машина' : 'Банда';
     var back = page === 'main' ? 'Отмена' : 'Назад';
     var list = 'AHK by konstt<n>';
     _shownGangItems.forEach(function (it, i) { list += (i + 1) + '. ' + it.name + '<n>'; });
@@ -1503,7 +1140,6 @@ window.showGangMenu = showGangMenu;
 function _gangMenuSelect(index) {
     var it = _shownGangItems[index];
     if (!it) return;
-    if (it.id === 'page_wt' || it.id.indexOf('wt_') === 0) { _wtSelect(it.id); return; }
     if (it.id === 'autohack') setAutoHack(!autoHack.enabled);
     else if (it.id === 'autohackfast') setAutoHackFast(!autoHackFast.enabled);
     else if (it.id === 'autof') setAutoF(!autoF.enabled);
@@ -1532,7 +1168,6 @@ function _gangDialogIntercept(args) {
     _gangMenuOpen = false;
     var button = parseInt(args[2], 10);
     if (button === 1) _gangMenuSelect(parseInt(args[3], 10));
-    else if (_gangPage === 'wtg') setTimeout(function () { _gangShowPage('wt'); }, 50);
     else if (_gangPage !== 'main') setTimeout(showGangMenu, 50);   // «Назад»
     return true;
 }
@@ -1715,6 +1350,460 @@ console.log('[GANG] АХК «Банда» загружен | меню: ' + (MENU
     document.addEventListener('touchend', end, true);
     document.addEventListener('touchcancel', end, true);
 })();
+
+// ==================== ЗИМА ИВЕНТ — START ====================
+// Самостоятельный блок: к меню и игре подключается только перехватами.
+// Убрать зимние игры: удалить всё от START до END, больше нигде ничего нет.
+// 30.12.2026 15:31 Проверено полностью и переделано на клиент моде
+// ============================================================
+(function () {
+var WT_GAMES = [
+    { id: 'FloorPuzzle',   name: 'Настил' },
+    { id: 'CassetteGame',  name: 'Кассета' },
+    { id: 'PipesGame',     name: 'Трубы' },
+    { id: 'RelayGame',     name: 'Реле' },
+    { id: 'PrecisionGame', name: 'Точность' }
+];
+// mode: 0 выкл, 1 обычный, 2 моментальный
+var wt = { mode: {}, sel: 0, token: 0, mark: {} };
+
+function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function _wtRand(a, b) { return a + Math.random() * (b - a); }
+// пауза между действиями: не меньше анимации игры, разная, иногда «задумался»
+function _wtPause(min) { return _wtWait(min + _wtRand(450, 1300) + (Math.random() < 0.12 ? _wtRand(900, 2200) : 0)); }
+function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
+function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
+
+// Интерфейс в UE-клиенте рисует Coherent Gameface: el.click() и new MouseEvent там ненадёжны.
+// Поэтому события не создаём, а вызываем обработчики самой игры напрямую.
+var _wtDocList = [], _wtSeq = 0, _wtNative = { add: document.addEventListener, remove: document.removeEventListener };
+(function () {   // запоминаем подписки игры на document: до открытия интерфейса
+    var add = _wtNative.add, remove = _wtNative.remove;
+    document.addEventListener = function (type, fn, opt) {
+        if (typeof fn === 'function' && /^(mouse|key)/.test(type) &&
+            !_wtDocList.some(function (l) { return l.type === type && l.fn === fn; })) {
+            _wtDocList.push({ type: type, fn: fn, opt: opt, seq: ++_wtSeq });
+        }
+        return add.apply(this, arguments);
+    };
+    document.removeEventListener = function (type, fn) {
+        _wtDocList = _wtDocList.filter(function (l) { return l.type !== type || l.fn !== fn; });
+        return remove.apply(this, arguments);
+    };
+})();
+function _wtEvent(type, target, props) {
+    var e = { type: type, target: target, currentTarget: target, button: 0, clientX: 0, clientY: 0, keyCode: 0, repeat: false,
+        preventDefault: function () {}, stopPropagation: function () {}, stopImmediatePropagation: function () {} };
+    for (var k in props) e[k] = props[k];
+    return e;
+}
+// обработчик, который Vue повесил на элемент (@click, @mousedown)
+function _wtOn(el, type, props) {
+    var vei = el && el._vei;
+    if (el && !vei) Object.getOwnPropertySymbols(el).forEach(function (s) { if (String(s).indexOf('vei') > 0) vei = el[s]; });
+    var h = vei && vei['on' + type.charAt(0).toUpperCase() + type.slice(1)];
+    if (!h) throw new Error('нет обработчика ' + type);
+    var ev = _wtEvent(type, el, props);
+    [].concat(h.value || h).forEach(function (fn) { fn(ev); });
+}
+// подписки на document, появившиеся после отметки since
+function _wtDoc(type, props, since) {
+    var list = _wtDocList.filter(function (l) { return l.type === type && l.seq > (since || 0); });
+    list.forEach(function (l) { l.fn.call(document, _wtEvent(type, document.body, props)); });
+    return list.length;
+}
+function _wtKey(type, keyCode, since) { _wtDoc(type, { keyCode: keyCode, which: keyCode }, since); }
+function _wtCenter(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+var WT_SOLVERS = {};
+
+// обработчик может отсутствовать (не на всех клетках есть наведение) — тогда просто пропускаем
+function _wtTry(el, type, props) { try { _wtOn(el, type, props); } catch (e) {} }
+// нажатие как рукой: навёл, нажал, отпустил, убрал курсор
+async function _wtTap(el, alive) {
+    _wtTry(el, 'mouseenter');
+    await _wtWait(_wtRand(180, 450));
+    if (!alive()) return;
+    _wtTry(el, 'mousedown');
+    await _wtWait(_wtRand(60, 140));
+    _wtTry(el, 'mouseup');
+    _wtOn(el, 'click');
+    _wtTry(el, 'mouseleave');
+}
+// на время переноса отключаем игру от настоящей мыши, чтобы она не сбивала деталь
+function _wtMute(since) {
+    var list = _wtDocList.filter(function (l) { return /^mouse/.test(l.type) && l.seq > (since || 0); });
+    list.forEach(function (l) { _wtNative.remove.call(document, l.type, l.fn, l.opt); });
+    return function () {
+        list.forEach(function (l) { if (_wtDocList.indexOf(l) >= 0) _wtNative.add.call(document, l.type, l.fn, l.opt); });
+    };
+}
+// плавное ведение: разгон и торможение, лёгкая дуга
+async function _wtSlide(from, to, bend, since, alive) {
+    var dx = to.x - from.x, dy = to.y - from.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    var time = _wtRand(320, 480) + dist * _wtRand(0.6, 1), start = Date.now(), t = 0;
+    while (t < 1 && alive()) {
+        t = Math.min(1, (Date.now() - start) / time);
+        var k = t < 0.5 ? 2 * t * t : 1 - Math.pow(2 - 2 * t, 2) / 2, arc = Math.sin(Math.PI * t) * bend;
+        var p = { clientX: from.x + dx * k - dy / dist * arc, clientY: from.y + dy * k + dx / dist * arc };
+        if (!_wtDoc('mousemove', p, since)) throw new Error('не поймал перетаскивание');
+        await _wtWait(16);
+    }
+}
+
+// Реле: «выключи свет» 4×4 — перебираем все 65536 наборов нажатий, берём самый короткий
+WT_SOLVERS.RelayGame = async function (alive) {
+    var cells = document.querySelectorAll('.relay-game .relay-cell');
+    if (cells.length !== 16) throw new Error('не нашёл контакты');
+    var need = 0, masks = [], best = -1, bestN = 99, i, m;
+    for (i = 0; i < 16; i++) {
+        var r = i >> 2, c = i & 3, k = 1 << i;
+        if (!cells[i].classList.contains('relay-cell_lit')) need |= 1 << i;
+        if (r > 0) k |= 1 << (i - 4);
+        if (r < 3) k |= 1 << (i + 4);
+        if (c > 0) k |= 1 << (i - 1);
+        if (c < 3) k |= 1 << (i + 1);
+        masks.push(k);
+    }
+    for (m = 1; m < 65536; m++) {
+        var x = 0, n = 0;
+        for (i = 0; i < 16; i++) if (m & (1 << i)) { x ^= masks[i]; n++; }
+        if (x === need && n < bestN) { best = m; bestN = n; }
+    }
+    for (i = 0; i < 16 && best > 0; i++) {
+        if (!(best & (1 << i))) continue;
+        if (!alive()) return;
+        await _wtTap(cells[i], alive);
+        await _wtPause(330);
+    }
+};
+
+// начальные повороты труб по уровням (по 2 символа на клетку, второй — число четвертей)
+var WT_PIPES = ['..x1x1x3x0x1x2x0x1x1x3x0x0x1x0..',
+    '..x3x3x0x1x0x1x1x1x0x0x1x2x1x1..',
+    '..x1x0x1x2x0x3x0x1x0x3x1x2x1x1..',
+    '..x2x1x1x1x1x1x3x0x3x1x1x0x1x0..',
+    '..x1x1x2x1x3x1x1x2x0x3x2x1x2x1..'];
+// Трубы: ищем путь от входа (клетка 0) к выходу (15) и крутим только трубы на пути
+WT_SOLVERS.PipesGame = async function (alive) {
+    var board = document.querySelector('.pipes-game__board');
+    if (!board || board.children.length !== 16) throw new Error('не нашёл трубы');
+    var level = WT_PIPES[Number(_wtParams('PipesGame')[0]) - 1] || WT_PIPES[0];
+    var cells = Array.prototype.map.call(board.children, function (el, i) {
+        var face = el.querySelector('.pipe-cell__face');
+        if (!face) return null;
+        // поворот берём из стиля, а если движок отдаёт его иначе — из раскладки уровня
+        var deg = /rotate\((-?\d+)deg/.exec(face.style.transform || face.getAttribute('style') || '');
+        return { el: el, open: el.querySelector('.pipe-cell__image_curved') ? [3, 2] : [3, 1], turns: deg ? deg[1] / 90 : Number(level[i * 2 + 1]) };
+    });
+    var step = [[-1, 0], [0, 1], [1, 0], [0, -1]], used = {};   // 0 вверх, 1 вправо, 2 вниз, 3 влево
+    function path(from, dir) {
+        var row = (from >> 2) + step[dir][0], col = (from & 3) + step[dir][1], a = row * 4 + col, back = (dir + 2) % 4;
+        if (row < 0 || col < 0 || row > 3 || col > 3 || used[a]) return null;
+        if (a === 15) return back === 3 ? [] : null;
+        var p = cells[a];
+        if (!p) return null;
+        used[a] = true;
+        for (var t = 0; t < 4; t++) {
+            var o = p.open.map(function (s) { return (s + p.turns + t) % 4; });
+            if (o.indexOf(back) < 0) continue;
+            var rest = path(a, o[0] === back ? o[1] : o[0]);
+            if (rest) { used[a] = false; return [{ el: p.el, t: t }].concat(rest); }
+        }
+        used[a] = false;
+        return null;
+    }
+    var list = path(0, 1) || [];
+    for (var i = 0; i < list.length; i++) {
+        for (var n = 0; n < list[i].t; n++) {
+            if (!alive()) return;
+            await _wtTap(list[i].el, alive);
+            // повторный поворот той же трубы быстрее, чем переход к следующей
+            await (n + 1 < list[i].t ? _wtWait(_wtRand(430, 700)) : _wtPause(430));
+        }
+    }
+};
+
+// Кассета: раскладки и готовые решения взяты из CassetteGame.js (5 уровней)
+var WT_CASSETTE = [
+    ['..AAA..M/.NG....M/.NG.O..D/XXGIOLKD/BBBI.LKD/..JJ.H.D/FFFCQH../PP.CQHEE', 'A3 G0 O4 I1 L1 K4 H4 E5 D4 X6'],
+    ['KG...FFF/KG..Q.../.G.IQBBB/XX.IDMH./....DMHC/PP.LD.HC/O..LDEEN/OAAAJJ.N', 'Q0 I1 D2 M4 L4 E2 H4 J5 D4 X6'],
+    ['.BBB..../FFFEEAAA/.JJDKL../XXODKL.C/.HODM..C/GHQDM.PP/GHQ..IN./G....IN.', 'D4 M6 K4 Q6 O4 P5 C6 P6 L4 X6'],
+    ['EED...../..D..BBB/..DNQOCI/XXDNQOCI/KMJJ..H./KM.FFFHG/...L..HG/.PPLAAAG', 'J3 P0 D4 B0 N1 Q1 O1 C1 I1 X6'],
+    ['FFF..EE./KMG.AAA./KMGJJD.N/XXGICD.N/H..ICDQ./HBBBODQ./HLPPO.../.L......', 'E6 F3 G0 A5 D4 J5 N4 I1 C1 X6']
+];
+WT_SOLVERS.CassetteGame = async function (alive) {
+    var level = Number(String(_wtParams('CassetteGame')[0]).replace(/^LED_FILTER_LAYOUT_/, '')) - 1;
+    var data = WT_CASSETTE[level] || WT_CASSETTE[0];
+    var rows = data[0].split('/'), pieces = [];
+    rows.forEach(function (line, r) {
+        for (var c = 0; c < 8; c++) {
+            var ch = line[c];
+            if (ch === '.' || line[c - 1] === ch || (rows[r - 1] && rows[r - 1][c] === ch)) continue;
+            var vert = !!rows[r + 1] && rows[r + 1][c] === ch;
+            pieces.push({ id: ch, vert: vert, pos: vert ? r : c });
+        }
+    });
+    window.interface('CassetteGame').reset();   // решение считается от начальной расстановки
+    await _wtWait(300);
+    var moves = data[1].split(' ');
+    for (var i = 0; i < moves.length; i++) {
+        if (!alive()) return;
+        var id = moves[i][0], to = Number(moves[i].slice(1));
+        var idx = -1;
+        for (var k = 0; k < pieces.length; k++) if (pieces[k].id === id) { idx = k; break; }
+        var board = document.querySelector('.cassette-game__board');
+        var el = document.querySelectorAll('.cassette-game__board .cassette-piece')[idx];
+        if (!board || !el) throw new Error('не нашёл зажимы');
+        var p = pieces[idx], shift = (to - p.pos) * board.getBoundingClientRect().width / 8;
+        if (!shift) continue;
+        var a = _wtCenter(el), bx = a.x + (p.vert ? 0 : shift), by = a.y + (p.vert ? shift : 0);
+        var since = wt.mark.CassetteGame;
+        _wtTry(el, 'mouseenter');
+        await _wtWait(_wtRand(150, 400));
+        _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y });
+        var restore = _wtMute(since);
+        try {
+            await _wtWait(_wtRand(80, 180));
+            await _wtSlide(a, { x: bx, y: by }, 0, since, alive);
+            await _wtWait(_wtRand(100, 260));
+            if (alive()) _wtDoc('mouseup', { clientX: bx, clientY: by }, since);
+        } finally { restore(); }
+        p.pos = to;
+        await _wtPause(80);
+    }
+};
+
+// Настил: подбираем поворот и место для каждой из 4 деталей, потом крутим и переносим мышью
+var WT_SHAPES = {
+    s: ['##', '##'], l: ['####'], cl: ['.#', '.#', '##'], cr: ['#.', '#.', '##'],
+    t: ['###', '.#.'], sl: ['##.', '.##'], sr: ['.##', '##.']
+};
+var WT_FLOOR = ('l cl cr s,l cl sr cr,l cr cl sl,l cl s cl,l cl sl cl,l t t cl,l cr cr s,l cr t t,cl sr t t,l l cl cl,' +
+    'l cr cr l,l l s s,cl cl cr cr,cl cl s s,cl sr cl sr,l l l l,cl cl cl cl,cr cr cr cr,s s s s,t t t t').split(',');
+function _wtShape(name, turns) {
+    var cells = [];
+    WT_SHAPES[name].forEach(function (line, r) { for (var c = 0; c < line.length; c++) if (line[c] === '#') cells.push([c, r]); });
+    for (var i = 0; i < turns; i++) {
+        cells = cells.map(function (p) { return [-p[1], p[0]]; });
+        var mx = Math.min.apply(null, cells.map(function (p) { return p[0]; }));
+        var my = Math.min.apply(null, cells.map(function (p) { return p[1]; }));
+        cells = cells.map(function (p) { return [p[0] - mx, p[1] - my]; });
+    }
+    return cells;
+}
+function _wtFloorSolve(names) {
+    var used = {}, res = [];
+    function put(k) {
+        if (k === names.length) return true;
+        for (var t = 0; t < 4; t++) {
+            var cells = _wtShape(names[k], t);
+            for (var dr = 0; dr < 4; dr++) for (var dc = 0; dc < 4; dc++) {
+                var keys = cells.map(function (p) { return (p[0] + dc < 4 && p[1] + dr < 4) ? (p[1] + dr) * 4 + p[0] + dc : -1; });
+                if (keys.some(function (x) { return x < 0 || used[x]; })) continue;
+                keys.forEach(function (x) { used[x] = true; });
+                res[k] = { turns: t, col: dc, row: dr, w: 1 + Math.max.apply(null, cells.map(function (p) { return p[0]; })), h: 1 + Math.max.apply(null, cells.map(function (p) { return p[1]; })) };
+                if (put(k + 1)) return true;
+                keys.forEach(function (x) { delete used[x]; });
+            }
+        }
+        return false;
+    }
+    return put(0) ? res : null;
+}
+function _wtFloorLevel(v) { return WT_FLOOR[Number(v)] ? Number(v) : 0; }
+WT_SOLVERS.FloorPuzzle = async function (alive) {
+    var sol = _wtFloorSolve(WT_FLOOR[_wtFloorLevel(_wtParams('FloorPuzzle')[0])].split(' '));
+    var els = document.querySelectorAll('.floor-puzzle .puzzle-piece');
+    if (!sol || els.length !== 4) throw new Error('не нашёл детали');
+    if (document.querySelector('.floor-puzzle .puzzle-piece_placed')) { _gangNote('~r~Настил: уберите детали~n~или откройте заново'); return; }
+    // координаты из разметки самой игры (высота сцены 1080): поле и лоток с деталями
+    var cfg = _isMobileClient()
+        ? { x: 431, y: 251, size: 154, gap: 6, tx: 1263, ty: 239, tsize: 658 }
+        : { x: 388, y: 324, size: 120, gap: 4, tx: 1028, ty: 312, tsize: 516 };
+    var order = [0, 1, 2, 3].sort(function () { return Math.random() - 0.5; });
+    for (var q = 0; q < 4; q++) {
+        var i = order[q], el = els[i], s = sol[i], a;
+        for (var n = 0; n < s.turns; n++) {
+            if (!alive()) return;
+            a = _wtCenter(el);
+            _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y, button: 2 });   // правая кнопка — поворот
+            await _wtWait(_wtRand(380, 800));
+        }
+        if (!alive()) return;
+        var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
+        var sx = stage.left + (cfg.tx + (i % 2 + 0.5) * cfg.tsize / 2) * scale;
+        var sy = stage.top + (cfg.ty + (Math.floor(i / 2) + 0.5) * cfg.tsize / 2) * scale;
+        var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
+        var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
+        var since = _wtSeq;   // игра подпишется на движение и отпускание внутри mousedown
+        _wtOn(el, 'mousedown', { clientX: sx, clientY: sy });
+        var restore = _wtMute(since);
+        try {
+            await _wtWait(_wtRand(100, 250));
+            await _wtSlide({ x: sx, y: sy }, { x: tx, y: ty }, _wtRand(-50, 50) * scale, since, alive);
+            await _wtWait(_wtRand(150, 350));
+            if (alive()) _wtDoc('mouseup', { clientX: tx, clientY: ty }, since);
+        } finally { restore(); }
+        await _wtPause(450);
+        if (alive() && !el.classList.contains('puzzle-piece_placed')) {
+            _gangNote('~r~Настил: деталь не встала');
+            console.warn('[WINTER] деталь ' + (i + 1) + ' не встала, окно ' + window.innerWidth + 'x' + window.innerHeight +
+                ', сцена ' + JSON.stringify([stage.left, stage.top, stage.width, stage.height]));
+            return;
+        }
+    }
+};
+
+// Точность: лёд/гвоздь — SPACE, когда метка в центре; баланс — держим метку клавишами Q / E
+WT_SOLVERS.PrecisionGame = function (alive) {
+    var balance = Number(_wtParams('PrecisionGame')[0]) === 2;
+    return new Promise(function (done) {
+        var armed = false, aim = 0, last = 0, held = 0, changed = 0;
+        function hold(k) {
+            if (k === held) return;
+            if (held) _wtKey('keyup', held, wt.mark.PrecisionGame);
+            held = k;
+            if (held) _wtKey('keydown', held, wt.mark.PrecisionGame);
+        }
+        (function frame() {
+            if (!alive()) { hold(0); done(); return; }
+            var bar = document.querySelector('.precision-game__bar'), mark = document.querySelector('.precision-game__marker');
+            if (bar && mark) {
+                var d = _wtCenter(mark).x - _wtCenter(bar).x, zone = bar.getBoundingClientRect().width * 43 / 472;
+                if (balance) {
+                    var next = d + (d - last) * 8;
+                    // рука переключает клавиши не каждый кадр
+                    var want = next > zone * 0.25 ? 81 : next < -zone * 0.25 ? 69 : 0;
+                    if (Date.now() - changed > 90 && want !== held) { changed = Date.now(); hold(want); }
+                } else if (Math.abs(d) > zone) {
+                    armed = true;
+                    aim = zone * _wtRand(0.15, 0.65);   // каждый раз бьём в чуть другую точку
+                } else if (armed && Math.abs(d) < aim) {
+                    armed = false;
+                    if (Math.random() < 0.7) {   // иногда пропускает проход
+                        _wtKey('keydown', 32, wt.mark.PrecisionGame);
+                        setTimeout(function () { _wtKey('keyup', 32, wt.mark.PrecisionGame); }, _wtRand(60, 140));
+                    }
+                }
+                last = d;
+            }
+            requestAnimationFrame(frame);
+        })();
+    });
+};
+
+async function _wtSolve(id) {
+    var token = ++wt.token;
+    var alive = function () { return token === wt.token && _wtOpen(id); };
+    // осмотреться перед первым ходом; в «Точности» метка уже движется, там реагируем сразу
+    await _wtWait(id === 'PrecisionGame' ? _wtRand(0, 300) : _wtRand(1800, 3800));
+    if (!alive()) return;
+    return WT_SOLVERS[id](alive).catch(function (e) {
+        console.warn('[WINTER] ' + id + ': ' + e.message);
+        _gangNote('~r~Зима: ' + id + '~n~' + String(e.message).replace(/[\x27"]/g, ''));
+    });
+}
+
+// Моментальный режим для игры, открытой сервером: окно не открываем, сразу шлём «пройдено»
+function _wtInstant(id, params) {
+    var p;
+    try { p = typeof params === 'object' ? params : JSON.parse(params); } catch (e) { return false; }
+    if (!p || !p.length) return false;
+    var event = id + '_OnSuccess', extra = [];
+    if (id === 'FloorPuzzle') extra = [_wtFloorLevel(p[0])];
+    if (id === 'PrecisionGame') {
+        if (Number(p[0]) === 2) return false;   // баланс длится по таймеру сервера — только обычный
+        event = 'PrecisionGame_OnComplete';
+    }
+    setTimeout(function () {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send.apply(window, [window.gm.EVENT_EXECUTE_PUBLIC, event].concat(extra));
+        console.log('[WINTER] ' + event + ' отправлен');
+        _gangNote('~w~' + id + '~n~~g~пройдено моментально');
+    }, 0);
+    return true;
+}
+
+_waitFor(function () {
+    return typeof window.openInterface === 'function' && typeof window.sendClientEvent === 'function';
+}, function () {
+    var open = window.openInterface;
+    window.openInterface = function (name, params) {
+        var mode = wt.mode[name];
+        if (mode === 2 && _wtInstant(name, params)) return Promise.resolve();
+        if (WT_SOLVERS[name]) wt.mark[name] = _wtSeq;
+        var result = open.apply(this, arguments);
+        if (mode) _wtSolve(name);
+        return result;
+    };
+});
+
+// ── пункты меню ──
+function _wtModeText(m) { return m === 2 ? '{00FF00}Моментальный' : m === 1 ? '{00FF00}Обычный' : '{FF0000}Выкл'; }
+
+function _wtMenuItems(page) {
+    if (page === 'wtg') {
+        var g = WT_GAMES[wt.sel], m = wt.mode[g.id] || 0;
+        var items = [
+            { id: 'wt_set_1', name: 'Обычный | ' + _gangState(m === 1) },
+            { id: 'wt_set_2', name: 'Моментальный | ' + _gangState(m === 2) }
+        ];
+        return items;
+    }
+    return WT_GAMES.map(function (g, i) { return { id: 'wt_game_' + i, name: g.name + ' | ' + _wtModeText(wt.mode[g.id]) }; }).concat([
+        { id: 'wt_all_1', name: 'Все: обычный' },
+        { id: 'wt_all_2', name: 'Все: моментальный' },
+        { id: 'wt_all_0', name: 'Все: выключить' }
+    ]);
+}
+
+function _wtSelect(id) {
+    var parts = id.split('_'), kind = parts[1], v = Number(parts[2]);
+    var show = function (page) { setTimeout(function () { _gangShowPage(page); }, 50); };
+    if (id === 'page_wt') return show('wt');
+    if (kind === 'game') { wt.sel = v; return show('wtg'); }
+    if (kind === 'set') {
+        var g = WT_GAMES[wt.sel];
+        wt.mode[g.id] = wt.mode[g.id] === v ? 0 : v;
+        return show('wtg');
+    }
+    if (kind === 'all') { WT_GAMES.forEach(function (x) { wt.mode[x.id] = v; }); return show('wt'); }
+}
+
+// ── подключение к меню банды: перехватываем функции, остальной код не трогаем ──
+var origItems = _gangMenuItems, origSelect = _gangMenuSelect, origShow = _gangShowPage, origDialog = _gangDialogIntercept;
+
+_gangMenuItems = function () {
+    if (_gangPage === 'wt' || _gangPage === 'wtg') return _wtMenuItems(_gangPage);
+    var items = origItems.apply(this, arguments);
+    if (_gangPage === 'main') items.push({ id: 'page_wt', name: '{00CCFF}ЗИМА ИВЕНТ ТЕСТ' });
+    return items;
+};
+_gangMenuSelect = function (index) {
+    var it = _shownGangItems[index];
+    if (it && (it.id === 'page_wt' || it.id.indexOf('wt_') === 0)) return _wtSelect(it.id);
+    return origSelect.apply(this, arguments);
+};
+_gangShowPage = function (page) {
+    if (page !== 'wt' && page !== 'wtg') return origShow.apply(this, arguments);
+    // подменяем только заголовок наших страниц
+    var add = window.addDialogInQueue, title = page === 'wt' ? 'ЗИМА ИВЕНТ ТЕСТ' : WT_GAMES[wt.sel].name;
+    window.addDialogInQueue = function (info, list, n) { return add.call(this, info.replace('"Банда"', '"' + title + '"'), list, n); };
+    try { origShow.apply(this, arguments); } finally { window.addDialogInQueue = add; }
+};
+_gangDialogIntercept = function (args) {
+    // «Назад» из страницы игры ведёт в список игр, а не в главное меню
+    if (args && args[0] === 'OnDialogResponse' && _gangMenuOpen && _gangPage === 'wtg' &&
+        parseInt(args[1], 10) === GANG_MENU_ID && parseInt(args[2], 10) !== 1) {
+        _gangMenuOpen = false;
+        setTimeout(function () { _gangShowPage('wt'); }, 50);
+        return true;
+    }
+    return origDialog.apply(this, arguments);
+};
+})();
+// ==================== ЗИМА ИВЕНТ — END ====================
 
 }); // ← конец обёртки проверки ника
 
