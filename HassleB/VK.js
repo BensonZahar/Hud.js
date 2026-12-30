@@ -3,6 +3,7 @@
 // Перехватывает XHR на api.telegram.org и переводит их в VK API, поэтому Code.js / Code2.js / Code3.js не меняются.
 // Токен в лончере: vk1.a.XXXX@123456789  (после @ — peer_id того, кто управляет ботом).
 // Без @peer_id сообщество просто ответит вам вашим ID и ничего выполнять не будет.
+// Скрин и голос шлют сами моды клиента (нужна сборка с Mods/hm_vk.h); ключу нужны права: сообщения, фотографии, документы.
 (function () {
     if (window.__hbVk) return;
 
@@ -142,13 +143,45 @@
             byM.delete(old.m); byCmid.delete(old.cmid);
         }
     }
+    // Картинки и голосовые шлют моды, не этот файл: такое сообщение читаем из VK. Вложение перечитываем каждый раз —
+    // мод мог заменить кадр (Live), а messages.edit без attachment его бы стёр.
+    function attStr(a) {
+        const o = a[a.type];
+        if (!o || o.id === undefined) return '';
+        return (a.type === 'audio_message' ? 'doc' : a.type) + o.owner_id + '_' + o.id + (o.access_key ? '_' + o.access_key : '');
+    }
+    const STYLES = { primary: 'primary', positive: 'success', negative: 'danger' };
+    // Клавиатура VK → telegram-клавиатура (нужна Code.js для «Назад»). null — нет кнопок или это страница большого меню.
+    function fromVkKeyboard(kb) {
+        if (!kb || !kb.buttons || !kb.buttons.length) return null;
+        let paged = false;
+        const rows = kb.buttons.map(row => row.map(b => {
+            let p = b.action.payload || {};
+            if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+            if (p.d === undefined) paged = true;
+            return { text: b.action.label, callback_data: p.d, style: STYLES[b.color] };
+        }));
+        return paged ? null : { inline_keyboard: rows };
+    }
     async function recall(cmid) {
-        if (byCmid.has(cmid)) return byCmid.get(cmid);
-        const msg = { m: ++mSeq, cmid, text: '', markup: null };
+        const cached = byCmid.get(cmid);
+        if (cached && !cached.att && !cached.unknown) return cached;
+        const msg = cached || { m: ++mSeq, cmid, text: '', markup: null };
         try {
             const r = await api('messages.getByConversationMessageId', { peer_id: PEER, conversation_message_ids: cmid });
-            if (r.items[0]) msg.text = r.items[0].text;
-        } catch (e) { log('не удалось прочитать сообщение:', e.message); }
+            const it = r.items[0];
+            if (it) {
+                const list = it.attachments || [];
+                msg.text = it.text;
+                msg.att = list.map(attStr).filter(Boolean).join(',');
+                msg.kind = list.some(a => a.type === 'photo') ? 'photo' : list.some(a => a.type === 'audio_message' || a.type === 'doc') ? 'voice' : '';
+                msg.markup = fromVkKeyboard(it.keyboard) || msg.markup;
+                msg.unknown = false;
+            }
+        } catch (e) {
+            log('не удалось прочитать сообщение:', e.message);
+            if (!cached) msg.unknown = true;
+        }
         remember(msg);
         return msg;
     }
@@ -172,7 +205,10 @@
     }
 
     function edit(msg) {
+        // не знаем, есть ли вложение, — лучше не править, чем стереть картинку или голосовое
+        if (msg.unknown) return Promise.reject(new Error('сообщение не прочитано, правка отменена'));
         return api('messages.edit', {
+            attachment: msg.att || undefined,
             peer_id: PEER, conversation_message_id: msg.cmid, message: msg.text || ' ',
             keyboard: msg.markup ? keyboard(msg) : JSON.stringify({ inline: true, buttons: [] }),
             dont_parse_links: 1
@@ -211,15 +247,14 @@
         }
         pendingPrompt = null;
         const id = eventId || 'h' + updateSeq + '_' + Date.now();
-        push({
-            callback_query: {
-                id, data: payload.d, from: { id: userId },
-                message: {
-                    message_id: msg ? msg.cmid : 0, chat: { id: chatId() },
-                    text: msg ? msg.text : '', reply_markup: (msg && msg.markup) || undefined
-                }
-            }
-        });
+        const message = { message_id: msg ? msg.cmid : 0, chat: { id: chatId() }, reply_markup: (msg && msg.markup) || undefined };
+        // как в Telegram: у фото и голосового подпись (caption), Screen.js и Voice.js смотрят на photo / voice
+        if (msg && msg.att) {
+            message.caption = msg.text;
+            if (msg.kind === 'photo') message.photo = [{}];
+            else if (msg.kind === 'voice') message.voice = {};
+        } else message.text = msg ? msg.text : '';
+        push({ callback_query: { id, data: payload.d, from: { id: userId }, message } });
     }
 
     let toldIdAt = 0;
@@ -408,13 +443,55 @@
         }
     }
 
+    // Моды скрина и голоса: кнопки переводим в формат VK. Токен отдаём только моду, который умеет VK ("vk":1 в статусе):
+    // старая сборка клиента отправила бы его на серверы Telegram.
+    const MOD_RE = /^(http:\/\/127\.0\.0\.1:\d+\/(?:screen|voice))\/(tg|cfg)\?(.*)$/;
+    const vkMods = {};
+    function modKeyboard(markup) {
+        const rows = [];
+        let total = 0;
+        ((markup && markup.inline_keyboard) || []).forEach(r => {
+            for (let i = 0; i < r.length && rows.length < 6 && total < 10; i += 5) {
+                const row = r.slice(i, i + Math.min(5, 10 - total));
+                total += row.length;
+                rows.push(row.map(b => {
+                    const x = button(b);
+                    if (x.color === 'secondary') delete x.color;     // значение по умолчанию: URL короче
+                    return x;
+                }));
+            }
+        });
+        return rows.length ? JSON.stringify({ inline: true, buttons: rows }) : '';
+    }
+    async function handleMod(xhr) {
+        const [, base, action, query] = xhr.__hbVk.mod;
+        const reply = data => respond(xhr, 200, data);
+        try {
+            if (!vkMods[base]) {
+                const st = await http('GET', base + '/status', null, 2000);
+                if (!st || st.vk !== 1) return reply({ ok: false, err: 'клиент старый: для VK нужна новая сборка модов (соберите и перезапустите игру)' });
+                vkMods[base] = true;
+            }
+            if (TOKEN && /(^|&)kbp?=/.test(query)) await ensureReady();   // нужен historyMode: от него зависит вид кнопок
+            const q = query.split('&').map(part => {
+                const m = part.match(/^(kbp?)=(.+)$/);
+                if (!m) return part;
+                return m[1] + '=' + encodeURIComponent(modKeyboard(JSON.parse(decodeURIComponent(m[2]))));
+            }).join('&');
+            reply(await http('GET', base + '/' + action + '?' + q, null, 5000));
+        } catch (e) {
+            log('мод:', e.message);
+            respond(xhr, 0);
+        }
+    }
+
     P.open = function (method, url) {
         const u = String(url);
         const tg = u.match(TG_RE);
-        // Моды клиента (скрин/голос) сами шлют в Telegram: VK-токен туда отдавать нельзя
-        const mod = /^http:\/\/127\.0\.0\.1[:\/].*[?&]k=vk1\./.test(u);
+        const mm = u.match(MOD_RE);
+        const mod = mm && /(^|&)(k=vk1\.|kbp?=)/.test(mm[3]) ? mm : null;
         if (tg) this.__hbVk = { token: decodeURIComponent(tg[1]), method: tg[2], query: tg[3] };
-        else if (mod) this.__hbVk = { mod: true };
+        else if (mod) this.__hbVk = { mod };
         else { this.__hbVk = null; return orig.open.apply(this, arguments); }
     };
     P.setRequestHeader = function () { if (!this.__hbVk) return orig.header.apply(this, arguments); };
@@ -422,7 +499,7 @@
     P.abort = function () { if (!this.__hbVk) return orig.abort.apply(this, arguments); this.__hbVk.aborted = true; };
     P.send = function (body) {
         if (!this.__hbVk) return orig.send.apply(this, arguments);
-        if (this.__hbVk.mod) setTimeout(() => respond(this, 200, { ok: false, err: 'скрин и голос в VK пока не поддерживаются' }), 0);
+        if (this.__hbVk.mod) handleMod(this);
         else handle(this, body);
     };
 
