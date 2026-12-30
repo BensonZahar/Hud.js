@@ -18,6 +18,75 @@ import re
 from tkinter import messagebox, filedialog
 
 # ──────────────────────────────────────────────────────────────────────────────
+# VK: страница → числовой peer_id (ник / id / ссылка), проверка ключа сообщества
+# ──────────────────────────────────────────────────────────────────────────────
+VK_API_VERSION = "5.199"
+_WS_RE = r"[\s\u200b\u200c\u200d\ufeff\u00a0]+"
+
+def vk_normalize_page(text):
+    """'pelsak' / '@pelsak' / 'vk.com/pelsak' / 'https://vk.com/id123' / '123' / 'id123'
+    → ('id', 123) | ('name', 'pelsak') | ('group', 'club1') | (None, текст)"""
+    s = re.sub(_WS_RE, "", text or "")
+    s = re.sub(r"^(?:https?://)?(?:m\.)?(?:vk\.com|vk\.ru)/", "", s, flags=re.I)
+    s = s.split("?")[0].split("#")[0].strip("/").lstrip("@")
+    if re.fullmatch(r"\d{1,12}", s):
+        return ("id", int(s))
+    m = re.fullmatch(r"id(\d{1,12})", s, re.I)
+    if m:
+        return ("id", int(m.group(1)))
+    if re.fullmatch(r"(?:club|public|event)\d+", s, re.I):
+        return ("group", s)
+    if re.fullmatch(r"[A-Za-z0-9_.]{2,64}", s):
+        return ("name", s)
+    return (None, s)
+
+def vk_resolve_peer(key, page):
+    """Возвращает (peer_id, None) или (None, текст_ошибки).
+    Числовой id берём как есть; ник переводим через utils.resolveScreenName (запасной путь — users.get).
+    Заодно проверяется, что ключ сообщества принят VK (ошибка 5)."""
+    kind, val = vk_normalize_page(page)
+    if kind == "id":
+        return val, None
+    if kind == "group":
+        return None, "Это адрес сообщества. Нужна ваша личная страница (ник, id или ссылка)."
+    if kind is None:
+        return None, "Не понял адрес страницы. Пример: pelsak, id123456 или https://vk.com/pelsak"
+
+    def call(method, **params):
+        params.update(access_token=key, v=VK_API_VERSION)
+        return requests.get("https://api.vk.com/method/" + method, params=params, timeout=8).json()
+
+    bad_key = "VK не принял ключ сообщества (удалён или скопирован не полностью)."
+    try:
+        d = call("utils.resolveScreenName", screen_name=val)
+        if "error" in d:
+            if d["error"].get("error_code") == 5:
+                return None, bad_key
+            # другая ошибка: метод может быть недоступен для ключа сообщества — пробуем users.get ниже
+        else:
+            resp = d.get("response")
+            if isinstance(resp, dict) and resp.get("object_id"):
+                if resp.get("type") == "user":
+                    return int(resp["object_id"]), None
+                return None, "«%s» — это не страница человека (тип: %s)." % (val, resp.get("type"))
+            if resp in ([], None, {}):
+                return None, "Страница «%s» не найдена." % val
+        d = call("users.get", user_ids=val)
+        if "error" in d:
+            if d["error"].get("error_code") == 5:
+                return None, bad_key
+            return None, "VK ответил ошибкой: %s. Укажите числовой id страницы." % d["error"].get("error_msg", "?")
+        resp = d.get("response") or []
+        if resp:
+            return int(resp[0]["id"]), None
+        return None, "Страница «%s» не найдена." % val
+    except requests.RequestException:
+        return None, "Нет связи с VK. Проверьте интернет или укажите числовой id страницы."
+    except (ValueError, KeyError, TypeError):
+        return None, "Неожиданный ответ VK. Укажите числовой id страницы."
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Буфер обмена в любой раскладке.
 # Tk привязывает Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A к ЛАТИНСКИМ клавишам (keysym), поэтому при русской
 # раскладке (Ctrl+м, Ctrl+с, Ctrl+ч, Ctrl+ф) вставка и копирование молча не работают.
@@ -1714,6 +1783,7 @@ class MEmuHudManager:
         self.local_accounts_file = Path(os.getenv("LOCALAPPDATA", str(self.script_dir))) / "HassleBot" / "accounts.sec"
         self.local_accounts_file.parent.mkdir(parents=True, exist_ok=True)
         self.local_accounts = self.load_local_accounts()
+        self._migrate_vk_tokens()
         self.nox_active_devices = []
         self.nox_target = "1"
         self.memu_active_devices = []   # [{"port", "index", "label", "param"}]
@@ -1880,14 +1950,17 @@ class MEmuHudManager:
                 if not acc:
                     self.log(f"[!] {f}: номер не запомнен — пропуск (установите код вручную один раз)")
                     continue
-                token = self.get_local_account_token(self.selected_code_name, acc) or ""
+                token = self.get_local_account_token(self.selected_code_name, acc, self.get_transport()) or ""
                 if not re.fullmatch(self.TOKEN_RE, token):
-                    self.log(f"[!] {f}: нет токена для аккаунта #{acc} — пропуск")
+                    self.log(f"[!] {f}: нет {'ключа ВК' if self.get_transport() == 'vk' else 'токена Telegram'} "
+                             f"для аккаунта #{acc} — пропуск")
                     continue
                 plan.append((f, acc))
             if not plan:
                 self.log("[X] Нечего вставлять: ни для одной папки нет запомненного номера с токеном")
                 return
+            self.log(f"[i] Уведомления: {'ВКонтакте' if self.get_transport() == 'vk' else 'Telegram'} "
+                     f"(меняется в окне выбора аккаунта)")
             prev = self.selected_account_number
             try:
                 for i, (f, acc) in enumerate(plan, 1):
@@ -1947,21 +2020,53 @@ class MEmuHudManager:
             return {}
         return self.local_accounts.get("users", {}).get(user, {})
 
-    def get_local_account_token(self, user, account_number):
+    @staticmethod
+    def _is_vk_token(token):
+        return str(token or "").startswith("vk1.")
+
+    def _migrate_vk_tokens(self):
+        """Старые записи: ВК-ключ лежал вместе с токенами Telegram (BOT_TOKENS) — переносим в VK_TOKENS."""
+        try:
+            for cfg in (self.local_accounts.get("users", {}) or {}).values():
+                bots = cfg.get("BOT_TOKENS", {})
+                for acc in [a for a, t in bots.items() if self._is_vk_token(t)]:
+                    cfg.setdefault("VK_TOKENS", {}).setdefault(acc, bots[acc])
+                    del bots[acc]
+        except Exception as e:
+            print(f"Миграция ВК-ключей не удалась: {e}")
+
+    def get_transport(self):
+        """'tg' или 'vk' — куда приходят уведомления у вставляемого кода (запоминается)."""
+        return "vk" if self.local_accounts.get("TRANSPORT") == "vk" else "tg"
+
+    def set_transport(self, value):
+        value = "vk" if value == "vk" else "tg"
+        if self.local_accounts.get("TRANSPORT") != value:
+            self.local_accounts["TRANSPORT"] = value
+            self.save_local_accounts()
+
+    def get_local_account_token(self, user, account_number, transport=None):
+        """transport: 'tg' | 'vk' | None (любой: сначала Telegram, потом ВК)."""
         cfg = self.get_local_user_config(user)
-        tokens = cfg.get("BOT_TOKENS", {})
-        return tokens.get(str(account_number))
+        acc = str(account_number)
+        tg = (cfg.get("BOT_TOKENS", {}) or {}).get(acc) or ""
+        vk = (cfg.get("VK_TOKENS", {}) or {}).get(acc) or ""
+        if transport == "vk":
+            return vk or None
+        if transport == "tg":
+            return tg or None
+        return tg or vk or None
 
     def add_local_account(self, user, account_number, token, note=""):
         if not user:
             return False
         users = self.local_accounts.setdefault("users", {})
         user_cfg = users.setdefault(user, {})
-        tokens = user_cfg.setdefault("BOT_TOKENS", {})
         notes = user_cfg.setdefault("NOTES", {})
         acc = str(account_number).strip()
         token = token.strip()
-        tokens[acc] = token
+        # ключ ВК и токен Telegram хранятся отдельно: добавление одного не затирает другой
+        user_cfg.setdefault("VK_TOKENS" if self._is_vk_token(token) else "BOT_TOKENS", {})[acc] = token
         if note:
             notes[acc] = note
         else:
@@ -1970,34 +2075,33 @@ class MEmuHudManager:
         self._update_local_account_count(user)
         return True
 
-    def delete_local_account(self, user, account_number):
+    def delete_local_account(self, user, account_number, kind=None):
+        """kind: 'tg' | 'vk' | None (удалить всё по номеру)."""
         cfg = self.get_local_user_config(user)
         if not cfg:
             return False
         acc = str(account_number)
-        tokens = cfg.get("BOT_TOKENS", {})
-        notes = cfg.get("NOTES", {})
-        if acc in tokens:
-            del tokens[acc]
-        if acc in notes:
-            del notes[acc]
+        for key, k in (("BOT_TOKENS", "tg"), ("VK_TOKENS", "vk")):
+            if kind in (None, k):
+                (cfg.get(key, {}) or {}).pop(acc, None)
+        if not self.get_local_account_token(user, acc):
+            (cfg.get("NOTES", {}) or {}).pop(acc, None)
         self.save_local_accounts()
         self._update_local_account_count(user)
         return True
 
     def _update_local_account_count(self, user):
-        cfg = self.get_local_user_config(user)
-        tokens = cfg.get("BOT_TOKENS", {})
-        nums = [int(k) for k in tokens.keys() if str(k).isdigit()]
+        nums = [int(k) for k in self.get_local_account_numbers(user)]
         if nums:
             self.user_token_counts[user] = max(nums)
-        elif tokens:
-            self.user_token_counts[user] = len(tokens)
+        else:
+            self.user_token_counts[user] = 0
 
     def get_local_account_numbers(self, user):
-        """Отсортированный список номеров аккаунтов, для которых сохранён токен."""
-        tokens = self.get_local_user_config(user).get("BOT_TOKENS", {})
-        return sorted((str(k) for k in tokens if str(k).isdigit()), key=int)
+        """Отсортированный список номеров аккаунтов, у которых есть хотя бы один токен (Telegram или ВК)."""
+        cfg = self.get_local_user_config(user)
+        keys = set((cfg.get("BOT_TOKENS", {}) or {}).keys()) | set((cfg.get("VK_TOKENS", {}) or {}).keys())
+        return sorted((str(k) for k in keys if str(k).isdigit()), key=int)
 
     # ── Пароли автовхода: общий + персональные по нику (хранятся там же, в accounts.sec) ──
     @staticmethod
@@ -2932,7 +3036,7 @@ class MEmuHudManager:
             return
 
         C = self.C
-        dialog, body = self._dialog("Локальные токены", 640, 590, sub=f"игрок: {user}", key="tokens")
+        dialog, body = self._dialog("Локальные токены", 640, 660, sub=f"игрок: {user}", key="tokens")
 
         list_frame = ctk.CTkScrollableFrame(
             body, fg_color=C["card"], corner_radius=10,
@@ -2945,6 +3049,8 @@ class MEmuHudManager:
         def mask_token(token: str) -> str:
             if not token:
                 return "***"
+            if token.startswith("vk1."):
+                return ("VK · id" + token.split("@")[1]) if "@" in token else "VK · страница не указана"
             if ":" in token:
                 return token.split(":")[0] + ":***"
             return "***"
@@ -2952,72 +3058,149 @@ class MEmuHudManager:
         def refresh():
             for w in list_frame.winfo_children():
                 w.destroy()
-            cfg = self.get_local_user_config(user)
-            tokens = cfg.get("BOT_TOKENS", {})
-            notes = cfg.get("NOTES", {})
-            if not tokens:
+            notes = self.get_local_user_config(user).get("NOTES", {})
+            accs = self.get_local_account_numbers(user)
+            if not accs:
                 ctk.CTkLabel(
                     list_frame, text="ЛОКАЛЬНЫЕ ТОКЕНЫ ЕЩЁ НЕ ДОБАВЛЕНЫ",
                     font=self.F("cond", 14), text_color=C["muted"],
                 ).pack(pady=18)
                 return
-            for acc in sorted(tokens.keys(), key=lambda x: int(x) if str(x).isdigit() else x):
-                token = tokens.get(acc, "")
+            for acc in accs:
                 note = notes.get(acc, "")
-                row = ctk.CTkFrame(list_frame, fg_color=C["card2"], corner_radius=8,
-                                   border_width=1, border_color=C["border"])
-                row.pack(fill="x", pady=3, padx=2)
-                row.grid_columnconfigure(1, weight=1)
-                ctk.CTkLabel(
-                    row, text=f"#{acc}", font=self.F("condb", 16),
-                    text_color=C["accent2"], width=46,
-                ).grid(row=0, column=0, padx=(10, 6), pady=8)
-                txt = mask_token(token)
-                if note:
-                    txt += f"   ·   {note}"
-                ctk.CTkLabel(
-                    row, text=txt, font=self.F("mono", 11),
-                    text_color=C["text"], anchor="w",
-                ).grid(row=0, column=1, padx=6, pady=8, sticky="ew")
-                ctk.CTkButton(
-                    row, text="✕", width=32, height=28, font=self.F("body", 11),
-                    fg_color="transparent", hover_color=C["red"],
-                    text_color=C["subtext"], corner_radius=6,
-                    command=lambda a=acc: (self.delete_local_account(user, a), refresh()),
-                ).grid(row=0, column=2, padx=(6, 10), pady=8)
+                for kind, tag in (("tg", "TG"), ("vk", "ВК")):
+                    token = self.get_local_account_token(user, acc, kind)
+                    if not token:
+                        continue
+                    row = ctk.CTkFrame(list_frame, fg_color=C["card2"], corner_radius=8,
+                                       border_width=1, border_color=C["border"])
+                    row.pack(fill="x", pady=3, padx=2)
+                    row.grid_columnconfigure(1, weight=1)
+                    ctk.CTkLabel(
+                        row, text=f"#{acc}", font=self.F("condb", 16),
+                        text_color=C["accent2"], width=46,
+                    ).grid(row=0, column=0, padx=(10, 6), pady=8)
+                    txt = f"{tag} · " + mask_token(token)
+                    if note:
+                        txt += f"   ·   {note}"
+                    ctk.CTkLabel(
+                        row, text=txt, font=self.F("mono", 11),
+                        text_color=C["text"], anchor="w",
+                    ).grid(row=0, column=1, padx=6, pady=8, sticky="ew")
+                    ctk.CTkButton(
+                        row, text="✕", width=32, height=28, font=self.F("body", 11),
+                        fg_color="transparent", hover_color=C["red"],
+                        text_color=C["subtext"], corner_radius=6,
+                        command=lambda a=acc, k=kind: (self.delete_local_account(user, a, k), refresh()),
+                    ).grid(row=0, column=2, padx=(6, 10), pady=8)
 
         form = ctk.CTkFrame(body, fg_color="transparent")
         form.pack(fill="x", padx=16, pady=(6, 14))
         form.grid_columnconfigure(1, weight=1)
 
         ctk.CTkLabel(form, text="№", font=self.F("cond", 13), text_color=C["muted"]).grid(
-            row=0, column=0, padx=(0, 8), pady=4)
+            row=1, column=0, padx=(0, 8), pady=4)
         acc_entry = self._entry(form, "Например: 9", height=34, width=90)
-        acc_entry.grid(row=0, column=1, sticky="w", pady=4)
-        token_entry = self._entry(form, "Токен бота от @BotFather", height=34)
-        token_entry.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
-        note_entry = self._entry(form, "Комментарий, например @hb_z09_bot", height=34)
-        note_entry.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        acc_entry.grid(row=1, column=1, sticky="w", pady=4)
+        TG_HINT, VK_HINT = "Токен бота от @BotFather", "Ключ доступа сообщества (vk1.a.…)"
+        TG_NOTE, VK_NOTE = "Комментарий, например @hb_z09_bot", "Комментарий, например название сообщества"
+        mode = {"v": "Telegram"}
+        token_entry = self._entry(form, TG_HINT, height=34)
+        token_entry.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        page_entry = self._entry(form, "Ваша страница ВК: ник (pelsak), id или ссылка vk.com/…", height=34)
+        page_entry.grid(row=3, column=0, columnspan=3, sticky="ew", pady=4)
+        page_entry.grid_remove()          # показывается только в режиме ВКонтакте
+        note_entry = self._entry(form, TG_NOTE, height=34)
+        note_entry.grid(row=4, column=0, columnspan=3, sticky="ew", pady=4)
+
+        def btn_text():
+            return "ДОБАВИТЬ КЛЮЧ ВК" if mode["v"] == "ВКонтакте" else "ДОБАВИТЬ ТОКЕН TELEGRAM"
+
+        def on_mode(value):
+            mode["v"] = value
+            vk = value == "ВКонтакте"
+            try:
+                add_btn.configure(text=btn_text())
+            except Exception:
+                pass
+            token_entry.configure(placeholder_text=VK_HINT if vk else TG_HINT)
+            note_entry.configure(placeholder_text=VK_NOTE if vk else TG_NOTE)
+            if vk:
+                page_entry.grid()
+            else:
+                page_entry.grid_remove()
+
+        ctk.CTkLabel(form, text="ДОБАВИТЬ В:", font=self.F("cond", 13), text_color=C["subtext"]).grid(
+            row=0, column=0, padx=(0, 8), pady=(0, 6), sticky="w")
+        seg = ctk.CTkSegmentedButton(
+            form, values=["Telegram", "ВКонтакте"], command=on_mode, height=34,
+            fg_color=C["card2"], selected_color=C["accent"], selected_hover_color=C["accent"],
+            unselected_color=C["card2"], unselected_hover_color=C["hover"],
+            text_color=C["text"], font=self.F("cond", 13),
+        )
+        seg.set("Telegram")
+        seg.grid(row=0, column=1, columnspan=2, sticky="ew", pady=(0, 6))
+
+        def clear_form():
+            acc_entry.delete(0, "end")
+            token_entry.delete(0, "end")
+            page_entry.delete(0, "end")
+            note_entry.delete(0, "end")
+            refresh()
 
         def add_account():
             acc = acc_entry.get().strip()
-            # убираем пробелы, переносы строк и невидимые символы, которые тянутся при копировании из Telegram
-            token = re.sub(r"[\s\u200b\u200c\u200d\ufeff\u00a0]+", "", token_entry.get())
+            # убираем пробелы, переносы строк и невидимые символы, которые тянутся при копировании
+            token = re.sub(_WS_RE, "", token_entry.get())
             note = note_entry.get().strip()
             if not re.match(r"^\d{1,3}$", acc):
                 self._msgbox("error", "Ошибка", "Номер аккаунта должен быть числом, например 9")
                 return
-            if not re.fullmatch(self.TOKEN_RE, token):
+            if mode["v"] == "ВКонтакте":
+                m = re.fullmatch(r"(vk1\.a\.[A-Za-z0-9_-]{50,300})(?:@(\d{1,12}))?", token)
+                if not m:
+                    self._msgbox("error", "Ошибка",
+                                 "Ключ сообщества похож на неверный.\n\nФормат: vk1.a.XXXX…\n"
+                                 "Берётся в сообществе: Управление → Работа с API → Ключи доступа.")
+                    return
+                key, peer_in = m.groups()
+                page = page_entry.get().strip()
+                if not page and not peer_in:
+                    self._msgbox("error", "Ошибка", "Укажите вашу страницу ВК: ник, id или ссылку.")
+                    return
+                if not page:                        # ключ уже вставлен вместе с @id
+                    self.add_local_account(user, acc, key + "@" + peer_in, note)
+                    clear_form()
+                    return
+                add_btn.configure(state="disabled", text="ПРОВЕРЯЮ…")
+
+                def work():
+                    peer, err = vk_resolve_peer(key, page)
+
+                    def done():
+                        try:
+                            add_btn.configure(state="normal", text=btn_text())
+                        except Exception:
+                            return                   # окно уже закрыли
+                        if err:
+                            self._msgbox("error", "ВКонтакте", err)
+                            return
+                        self.add_local_account(user, acc, "%s@%d" % (key, peer), note)
+                        clear_form()
+                    try:
+                        self.root.after(0, done)
+                    except Exception:
+                        pass
+                threading.Thread(target=work, daemon=True).start()
+                return
+            if not re.fullmatch(self.TOKEN_RE, token) or token.startswith("vk1."):
                 self._msgbox(
                     "error", "Ошибка",
                     "Токен бота похож на неверный.\n\nПример формата:\n1234567890:AAE..."
                 )
                 return
             self.add_local_account(user, acc, token, note)
-            acc_entry.delete(0, "end")
-            token_entry.delete(0, "end")
-            note_entry.delete(0, "end")
-            refresh()
+            clear_form()
 
         def import_clipboard():
             try:
@@ -3036,13 +3219,13 @@ class MEmuHudManager:
             refresh()
 
         btns = ctk.CTkFrame(form, fg_color="transparent")
-        btns.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        btns.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         btns.grid_columnconfigure(0, weight=1)
         btns.grid_columnconfigure(1, weight=1)
         self._btn_ghost(btns, "ИМПОРТ ИЗ БУФЕРА", import_clipboard, height=44).grid(
             row=0, column=0, sticky="ew", padx=(0, 6))
-        self._btn_primary(btns, "ДОБАВИТЬ ТОКЕН", add_account, height=41, size=15).grid(
-            row=0, column=1, sticky="ew", padx=(6, 0))
+        add_btn = self._btn_primary(btns, "ДОБАВИТЬ ТОКЕН TELEGRAM", add_account, height=41, size=14)
+        add_btn.grid(row=0, column=1, sticky="ew", padx=(6, 0))
 
         refresh()
 
@@ -3613,17 +3796,50 @@ class MEmuHudManager:
         C = self.C
         acc_nums = self.get_local_account_numbers(self.selected_code_name)
         acc_rows = max(1, (len(acc_nums) + 7) // 8)
-        DW, DH = 420, 268 + 48 * (acc_rows - 1)
+        DW, DH = 420, 360 + 48 * (acc_rows - 1)
         dialog, body = self._dialog(
             "Выбор аккаунта", DW, DH,
             sub=f"игрок: {self.selected_code_name or '—'} · {app_folder}",
             key="pick_account",
         )
 
+        transport = {"v": self.get_transport()}
+        status_lbl = ctk.CTkLabel(body, text="", font=self.F("body", 11), text_color=C["muted"])
+
+        def refresh_status():
+            chosen = acc_var.get()
+            tr = transport["v"]
+            name = "ВК" if tr == "vk" else "токен Telegram"
+            if not chosen:
+                status_lbl.configure(text="", text_color=C["muted"])
+            elif self.get_local_account_token(self.selected_code_name, chosen, tr):
+                status_lbl.configure(text=f"✓ {name} для #{chosen} есть", text_color=C["green"])
+            else:
+                status_lbl.configure(
+                    text=f"✗ для #{chosen} нет {'ключа ВК' if tr == 'vk' else 'токена Telegram'} — "
+                         f"добавьте в «Токены аккаунтов»", text_color=C["red"])
+
+        def on_transport(value):
+            transport["v"] = "vk" if value == "ВКонтакте" else "tg"
+            refresh_status()
+
+        ctk.CTkLabel(
+            body, text="КУДА ПРИХОДЯТ УВЕДОМЛЕНИЯ", font=self.F("cond", 14),
+            text_color=C["subtext"],
+        ).pack(pady=(18, 8))
+        tseg = ctk.CTkSegmentedButton(
+            body, values=["Telegram", "ВКонтакте"], command=on_transport, height=32,
+            fg_color=C["card2"], selected_color=C["accent"], selected_hover_color=C["accent"],
+            unselected_color=C["card2"], unselected_hover_color=C["hover"],
+            text_color=C["text"], font=self.F("cond", 14),
+        )
+        tseg.set("ВКонтакте" if transport["v"] == "vk" else "Telegram")
+        tseg.pack()
+
         ctk.CTkLabel(
             body, text="ВЫБЕРИТЕ НОМЕР АККАУНТА", font=self.F("cond", 14),
             text_color=C["subtext"],
-        ).pack(pady=(20, 10))
+        ).pack(pady=(18, 10))
 
         remembered = self.get_folder_account(app_folder)
         if remembered in acc_nums:
@@ -3639,6 +3855,7 @@ class MEmuHudManager:
 
         def select_acc(n):
             acc_var.set(n)
+            refresh_status()
             for num, btn in acc_buttons.items():
                 sel = (num == n)
                 btn.configure(
@@ -3675,11 +3892,20 @@ class MEmuHudManager:
             btn.grid(row=idx // 8, column=idx % 8, padx=3, pady=3)
             acc_buttons[n] = btn
 
+        status_lbl.pack(pady=(10, 0))
+        refresh_status()
+
         def on_start():
             chosen = acc_var.get()
             if not chosen:
                 self.log("[X] Ошибка: Номер аккаунта не выбран")
                 return
+            tr = transport["v"]
+            if not self.get_local_account_token(self.selected_code_name, chosen, tr):
+                self.log(f"[X] Для аккаунта #{chosen} нет {'ключа ВК' if tr == 'vk' else 'токена Telegram'} — "
+                         f"добавьте его в «Токены аккаунтов» или переключите вариант")
+                return
+            self.set_transport(tr)
             self.selected_account_number = chosen
             self.remember_folder_account(app_folder, chosen)
             dialog.destroy()
@@ -4459,13 +4685,15 @@ class MEmuHudManager:
             acc_num = self.selected_account_number or ''
             load_code = load_code.replace("const currentUser = '';", f"const currentUser = '{user_name}';")
             load_code = load_code.replace("const accountNumber = '';", f"const accountNumber = '{acc_num}';")
-            acc_token = self.get_local_account_token(user_name, acc_num) or ''
+            transport = self.get_transport()
+            tr_name = "ВКонтакте" if transport == "vk" else "Telegram"
+            acc_token = self.get_local_account_token(user_name, acc_num, transport) or ''
             if not re.fullmatch(self.TOKEN_RE, acc_token):
                 acc_token = ''
             if acc_token:
-                self.log(f"[√] Токен аккаунта #{acc_num} взят из локального хранилища")
+                self.log(f"[√] {tr_name}: ключ аккаунта #{acc_num} взят из локального хранилища")
             else:
-                self.log(f"[!] Локальный токен для аккаунта #{acc_num} не найден — добавьте его в «Токены аккаунтов»")
+                self.log(f"[!] {tr_name}: для аккаунта #{acc_num} нет ключа — добавьте его в «Токены аккаунтов»")
             load_code = load_code.replace("const accountToken = '';", f"const accountToken = '{acc_token}';")
             # Пароли автовхода: общий + персональные по нику. json.dumps даёт корректный JS-литерал
             # (экранирует кавычки, слэши и не-ASCII), поэтому любой пароль безопасен.
