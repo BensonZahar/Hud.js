@@ -183,7 +183,6 @@
     const queue = [];
     let updateSeq = 0, wake = [];
     let pendingPrompt = null;              // замена force_reply: следующее обычное сообщение = ответ
-    const events = new Map();              // id «callback_query» → данные message_event
     const chatId = () => Number((window.CHAT_IDS || [])[0]) || PEER;
 
     function push(update) {
@@ -195,11 +194,11 @@
     async function onButton(payload, userId, cmid, eventId) {
         if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch (e) { return; } }
         if (!payload) return;
+        // Крутилку на кнопке снимаем сразу: даже если дальше что-то сломается, она не зависнет
+        if (eventId) api('messages.sendMessageEventAnswer', { event_id: eventId, user_id: userId, peer_id: PEER })
+            .catch(e => log('ответ на нажатие:', e.message));
         const msg = cmid ? await recall(cmid) : byM.get(payload.m);
-        const answer = () => eventId && api('messages.sendMessageEventAnswer', { event_id: eventId, user_id: userId, peer_id: PEER }).catch(() => {});
-
         if (payload.d === undefined) {     // служебные кнопки самого VK.js
-            answer();
             if (!msg) return;
             if (payload.x) {
                 pendingPrompt = null;
@@ -212,8 +211,6 @@
         }
         pendingPrompt = null;
         const id = eventId || 'h' + updateSeq + '_' + Date.now();
-        if (eventId) events.set(id, { event_id: eventId, user_id: userId });
-        if (events.size > 100) events.delete(events.keys().next().value);
         push({
             callback_query: {
                 id, data: payload.d, from: { id: userId },
@@ -259,7 +256,7 @@
                 else if (u.type === 'message_event' && u.object.peer_id === PEER) {
                     await onButton(u.object.payload, u.object.user_id, u.object.conversation_message_id, u.object.event_id);
                 }
-            } catch (e) { log('событие:', e.message); }
+            } catch (e) { log('событие:', e.message); report(e.message); }
         }
     }
 
@@ -351,11 +348,7 @@
             await api('messages.delete', { peer_id: PEER, cmids: p.message_id, delete_for_all: 1 });
             return true;
         },
-        async answerCallbackQuery(p) {
-            const ev = events.get(p.callback_query_id);
-            if (ev) await api('messages.sendMessageEventAnswer', { event_id: ev.event_id, user_id: ev.user_id, peer_id: PEER });
-            return true;
-        },
+        async answerCallbackQuery() { return true; },   // уже ответили в onButton
         async sendChatAction() {
             await api('messages.setActivity', { peer_id: PEER, type: 'typing' });
             return true;
@@ -363,8 +356,9 @@
     };
 
     async function getUpdates(query) {
-        const q = new URLSearchParams(query || '');
-        const offset = Number(q.get('offset') || 0), wait = Number(q.get('timeout') || 0);
+        // URLSearchParams в движке игры (Cohtml) может не быть — разбираем строку сами
+        const num = name => Number((String(query || '').match(new RegExp('(?:^|&)' + name + '=(-?\\d+)')) || [])[1] || 0);
+        const offset = num('offset'), wait = num('timeout');
         if (offset < 0) return [];                       // «пропустить старое»: очередь и так только новая
         while (queue.length && queue[0].update_id < offset) queue.shift();
         if (!queue.length && wait) {
@@ -383,6 +377,16 @@
         if (handler) handler.call(xhr, {});
     }
 
+    let reportedAt = 0;
+    function report(what) {
+        if (!PEER || Date.now() - reportedAt < 10 * 60000) return;
+        reportedAt = Date.now();
+        api('messages.send', {
+            peer_id: PEER, random_id: Math.floor(Math.random() * 2e9),
+            message: '⚠️ VK: не получается принять команды: ' + String(what).slice(0, 200)
+        }).catch(e => log(e.message));
+    }
+
     async function handle(xhr, body) {
         const { token, method, query } = xhr.__hbVk;
         const [t, peer] = token.split('@');
@@ -398,6 +402,7 @@
         } catch (e) {
             if (e.message === 'network') return respond(xhr, 0);
             log(method + ':', e.code || '', e.message);
+            if (method === 'getUpdates') report(e.message);
             if (e.code === 6 || e.code === 9) return respond(xhr, 429, { ok: false, parameters: { retry_after: 2 } });
             respond(xhr, e.code === 5 ? 401 : 400, { ok: false, description: 'VK: ' + e.message });
         }
