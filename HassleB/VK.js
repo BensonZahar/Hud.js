@@ -227,6 +227,14 @@
         wake.splice(0).forEach(f => f());
     }
 
+    // Запрос ввода отработал (пришёл ответ или нажата другая кнопка) — убираем под ним «✖️ Отмена»
+    function closePrompt(cmid) {
+        const msg = byCmid.get(cmid);
+        if (!msg || !msg.markup || !msg.markup.force_reply) return;
+        msg.markup = null;
+        edit(msg).catch(e => log('кнопка отмены:', e.message));
+    }
+
     async function onButton(payload, userId, cmid, eventId) {
         if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch (e) { return; } }
         if (!payload) return;
@@ -245,6 +253,7 @@
             }
             return;
         }
+        if (pendingPrompt) closePrompt(pendingPrompt.cmid);
         pendingPrompt = null;
         const id = eventId || 'h' + updateSeq + '_' + Date.now();
         const message = { message_id: msg ? msg.cmid : 0, chat: { id: chatId() }, reply_markup: (msg && msg.markup) || undefined };
@@ -256,6 +265,9 @@
         } else message.text = msg ? msg.text : '';
         push({ callback_query: { id, data: payload.d, from: { id: userId }, message } });
     }
+
+    // Команды самого бота не считаются ответом на запрос ввода. Всё остальное с «/» (например /report) уходит в игровой чат, как в Telegram.
+    const BOT_CMD = /^\/(reload|dbg_on|dbg_off|p_on|p_off|soob_on|soob_off|mesto_on|mesto_off|list|register|start|afk_n\w*|chat\S+_\d+)(?![a-z_])/i;
 
     let toldIdAt = 0;
     async function onMessage(m) {
@@ -277,9 +289,11 @@
         const reply = m.reply_message;
         if (reply) {
             update.message.reply_to_message = { message_id: reply.conversation_message_id, text: reply.text };
-        } else if (pendingPrompt && text && text[0] !== '/' && Date.now() - pendingPrompt.at < 10 * 60000) {
+        } else if (pendingPrompt && text && !BOT_CMD.test(text) && Date.now() - pendingPrompt.at < 10 * 60000) {
             update.message.reply_to_message = { message_id: pendingPrompt.cmid, text: pendingPrompt.text };
         }
+        if (reply) closePrompt(reply.conversation_message_id);
+        if (pendingPrompt) closePrompt(pendingPrompt.cmid);
         pendingPrompt = null;
         push(update);
     }
@@ -360,7 +374,10 @@
         async sendMessage(p) {
             const markup = parseMarkup(p.reply_markup);
             const msg = await send(p.text, markup);
-            if (markup && markup.force_reply) pendingPrompt = { cmid: msg.cmid, text: msg.text, at: Date.now() };
+            if (markup && markup.force_reply) {
+                pendingPrompt = { cmid: msg.cmid, text: msg.text, at: Date.now() };
+                setTimeout(() => closePrompt(msg.cmid), 10 * 60000);   // через 10 минут запрос всё равно не действует
+            }
             return { message_id: msg.cmid, chat: { id: p.chat_id } };
         },
         async editMessageText(p) {
