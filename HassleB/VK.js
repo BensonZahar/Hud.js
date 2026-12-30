@@ -399,9 +399,9 @@
         async deleteMessage(p) {
             const drop = () => api('messages.delete', { peer_id: PEER, cmids: p.message_id, delete_for_all: 1 });
             // Пинги «АДМИН! ОТВЕТЬ!» в Telegram удаляются через 1.5 с. В ВК удаление, по-видимому, убирает и уведомление,
-            // поэтому держим их минуту, чтобы их было видно.
+            // поэтому держим их 10 секунд, чтобы их было видно.
             const msg = byCmid.get(p.message_id);
-            if (msg && msg.text.includes('АДМИН! ОТВЕТЬ')) setTimeout(() => drop().catch(e => log('удаление пинга:', e.message)), 60000);
+            if (msg && msg.text.includes('АДМИН! ОТВЕТЬ')) setTimeout(() => drop().catch(e => log('удаление пинга:', e.message)), 10000);
             else await drop();
             return true;
         },
