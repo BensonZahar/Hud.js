@@ -1859,6 +1859,7 @@ class MEmuHudManager:
         except Exception:
             pass
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.root.report_callback_exception = self._on_ui_error
 
         self._open_dialogs = []      # открытые диалоги (возвращаем их после разворачивания окна)
         self._dialog_by_key = {}
@@ -2897,6 +2898,23 @@ class MEmuHudManager:
         dlg.after(25, _fade)
         return dlg, body
 
+    def _on_ui_error(self, exc, value, tb):
+        """Ошибка в обработчике кнопки: в exe без консоли её не видно — показываем и пишем в ui_diag.log."""
+        import traceback
+        try:
+            base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            folder = os.path.join(base, "HassleBot")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "ui_diag.log"), "a", encoding="utf-8") as f:
+                f.write("".join(traceback.format_exception(exc, value, tb)) + "\n")
+        except Exception:
+            pass
+        try:
+            self.log(f"[X] Ошибка интерфейса: {exc.__name__}: {value}")
+            self._msgbox("error", "Ошибка", f"{exc.__name__}: {str(value)[:300]}")
+        except Exception:
+            pass
+
     def _msgbox(self, kind, title, text):
         C = self.C
         color = {"error": C["red"], "warning": C["accent"], "info": C["green"]}.get(kind, C["accent"])
@@ -3059,40 +3077,41 @@ class MEmuHudManager:
             for w in list_frame.winfo_children():
                 w.destroy()
             notes = self.get_local_user_config(user).get("NOTES", {})
-            accs = self.get_local_account_numbers(user)
+            kind = "vk" if mode["v"] == "ВКонтакте" else "tg"
+            tag = "ВК" if kind == "vk" else "TG"
+            accs = [a for a in self.get_local_account_numbers(user)
+                    if self.get_local_account_token(user, a, kind)]
             if not accs:
                 ctk.CTkLabel(
-                    list_frame, text="ЛОКАЛЬНЫЕ ТОКЕНЫ ЕЩЁ НЕ ДОБАВЛЕНЫ",
+                    list_frame,
+                    text="КЛЮЧИ ВК ЕЩЁ НЕ ДОБАВЛЕНЫ" if kind == "vk" else "ТОКЕНЫ TELEGRAM ЕЩЁ НЕ ДОБАВЛЕНЫ",
                     font=self.F("cond", 14), text_color=C["muted"],
                 ).pack(pady=18)
                 return
             for acc in accs:
                 note = notes.get(acc, "")
-                for kind, tag in (("tg", "TG"), ("vk", "ВК")):
-                    token = self.get_local_account_token(user, acc, kind)
-                    if not token:
-                        continue
-                    row = ctk.CTkFrame(list_frame, fg_color=C["card2"], corner_radius=8,
-                                       border_width=1, border_color=C["border"])
-                    row.pack(fill="x", pady=3, padx=2)
-                    row.grid_columnconfigure(1, weight=1)
-                    ctk.CTkLabel(
-                        row, text=f"#{acc}", font=self.F("condb", 16),
-                        text_color=C["accent2"], width=46,
-                    ).grid(row=0, column=0, padx=(10, 6), pady=8)
-                    txt = f"{tag} · " + mask_token(token)
-                    if note:
-                        txt += f"   ·   {note}"
-                    ctk.CTkLabel(
-                        row, text=txt, font=self.F("mono", 11),
-                        text_color=C["text"], anchor="w",
-                    ).grid(row=0, column=1, padx=6, pady=8, sticky="ew")
-                    ctk.CTkButton(
-                        row, text="✕", width=32, height=28, font=self.F("body", 11),
-                        fg_color="transparent", hover_color=C["red"],
-                        text_color=C["subtext"], corner_radius=6,
-                        command=lambda a=acc, k=kind: (self.delete_local_account(user, a, k), refresh()),
-                    ).grid(row=0, column=2, padx=(6, 10), pady=8)
+                token = self.get_local_account_token(user, acc, kind)
+                row = ctk.CTkFrame(list_frame, fg_color=C["card2"], corner_radius=8,
+                                   border_width=1, border_color=C["border"])
+                row.pack(fill="x", pady=3, padx=2)
+                row.grid_columnconfigure(1, weight=1)
+                ctk.CTkLabel(
+                    row, text=f"#{acc}", font=self.F("condb", 16),
+                    text_color=C["accent2"], width=46,
+                ).grid(row=0, column=0, padx=(10, 6), pady=8)
+                txt = f"{tag} · " + mask_token(token)
+                if note:
+                    txt += f"   ·   {note}"
+                ctk.CTkLabel(
+                    row, text=txt, font=self.F("mono", 11),
+                    text_color=C["text"], anchor="w",
+                ).grid(row=0, column=1, padx=6, pady=8, sticky="ew")
+                ctk.CTkButton(
+                    row, text="✕", width=32, height=28, font=self.F("body", 11),
+                    fg_color="transparent", hover_color=C["red"],
+                    text_color=C["subtext"], corner_radius=6,
+                    command=lambda a=acc, k=kind: (self.delete_local_account(user, a, k), refresh()),
+                ).grid(row=0, column=2, padx=(6, 10), pady=8)
 
         form = ctk.CTkFrame(body, fg_color="transparent")
         form.pack(fill="x", padx=16, pady=(6, 14))
@@ -3119,16 +3138,14 @@ class MEmuHudManager:
         def on_mode(value):
             mode["v"] = value
             vk = value == "ВКонтакте"
-            try:
-                add_btn.configure(text=btn_text())
-            except Exception:
-                pass
+            add_btn.configure(text=btn_text())
             token_entry.configure(placeholder_text=VK_HINT if vk else TG_HINT)
             note_entry.configure(placeholder_text=VK_NOTE if vk else TG_NOTE)
             if vk:
                 page_entry.grid()
             else:
                 page_entry.grid_remove()
+            refresh()
 
         ctk.CTkLabel(form, text="ДОБАВИТЬ В:", font=self.F("cond", 13), text_color=C["subtext"]).grid(
             row=0, column=0, padx=(0, 8), pady=(0, 6), sticky="w")
@@ -3224,8 +3241,9 @@ class MEmuHudManager:
         btns.grid_columnconfigure(1, weight=1)
         self._btn_ghost(btns, "ИМПОРТ ИЗ БУФЕРА", import_clipboard, height=44).grid(
             row=0, column=0, sticky="ew", padx=(0, 6))
-        add_btn = self._btn_primary(btns, "ДОБАВИТЬ ТОКЕН TELEGRAM", add_account, height=41, size=14)
-        add_btn.grid(row=0, column=1, sticky="ew", padx=(6, 0))
+        add_holder = self._btn_primary(btns, "ДОБАВИТЬ ТОКЕН TELEGRAM", add_account, height=41, size=14)
+        add_holder.grid(row=0, column=1, sticky="ew", padx=(6, 0))
+        add_btn = add_holder.btn          # сама кнопка: только у неё есть text= и state=
 
         refresh()
 
@@ -3807,17 +3825,27 @@ class MEmuHudManager:
         status_lbl = ctk.CTkLabel(body, text="", font=self.F("body", 11), text_color=C["muted"])
 
         def refresh_status():
-            chosen = acc_var.get()
             tr = transport["v"]
-            name = "ВК" if tr == "vk" else "токен Telegram"
-            if not chosen:
-                status_lbl.configure(text="", text_color=C["muted"])
-            elif self.get_local_account_token(self.selected_code_name, chosen, tr):
-                status_lbl.configure(text=f"✓ {name} для #{chosen} есть", text_color=C["green"])
+            vk = tr == "vk"
+            have = {}
+            for num, btn in acc_buttons.items():
+                have[num] = bool(self.get_local_account_token(self.selected_code_name, num, tr))
+                btn.configure(state="normal" if have[num] else "disabled")
+            chosen = acc_var.get()
+            if chosen and not have.get(chosen):       # у выбранного номера нет ключа этого вида
+                acc_var.set("")
+                for btn in acc_buttons.values():
+                    btn.configure(fg_color=C["card2"], text_color=C["subtext"], border_color=C["border2"])
+                chosen = ""
+            if chosen:
+                status_lbl.configure(text=f"✓ {'ключ ВК' if vk else 'токен Telegram'} для #{chosen} есть",
+                                     text_color=C["green"])
+            elif any(have.values()):
+                status_lbl.configure(text="Выберите аккаунт", text_color=C["muted"])
             else:
                 status_lbl.configure(
-                    text=f"✗ для #{chosen} нет {'ключа ВК' if tr == 'vk' else 'токена Telegram'} — "
-                         f"добавьте в «Токены аккаунтов»", text_color=C["red"])
+                    text=f"Нет {'ключей ВК' if vk else 'токенов Telegram'} — добавьте в «Токены аккаунтов»",
+                    text_color=C["red"])
 
         def on_transport(value):
             transport["v"] = "vk" if value == "ВКонтакте" else "tg"
