@@ -980,25 +980,22 @@ function setAutoDanceFast(on) {
 // заново открывает меню, чтобы статус Вкл/Выкл сразу обновился.
 // ════════════════════════════════════════════════════════════════════════
 // ════════════════════════════════════════════════════════════════════════
-// ЗИМА ИВЕНТ ТЕСТ — прохождение мини-игр зимнего ивента для их проверки.
-// «Проверить сейчас» открывает игру локально и проходит её; события этой игры
-// серверу НЕ уходят. Режимы «Обычный / Моментальный» действуют на игры,
-// открытые сервером.
+// ЗИМА ИВЕНТ ТЕСТ — прохождение мини-игр зимнего ивента.
+// Режимы «Обычный / Моментальный» действуют, когда игра открывается.
 // ════════════════════════════════════════════════════════════════════════
 var WT_GAMES = [
-    { id: 'FloorPuzzle',   name: 'Настил',   params: function () { return [_wtRnd(20)]; } },
-    { id: 'CassetteGame',  name: 'Кассета',  params: function () { return [1 + _wtRnd(5), 30]; } },
-    { id: 'PipesGame',     name: 'Трубы',    params: function () { return [1 + _wtRnd(5), 30]; } },
-    { id: 'RelayGame',     name: 'Реле',     params: function () { return [1 + _wtRnd(5), 30]; } },
-    { id: 'PrecisionGame', name: 'Точность', params: function () { return [0, 0, 1, 3]; } }
+    { id: 'FloorPuzzle',   name: 'Настил' },
+    { id: 'CassetteGame',  name: 'Кассета' },
+    { id: 'PipesGame',     name: 'Трубы' },
+    { id: 'RelayGame',     name: 'Реле' },
+    { id: 'PrecisionGame', name: 'Точность' }
 ];
 // mode: 0 выкл, 1 обычный, 2 моментальный
-var wt = { mode: {}, sel: 0, test: null, token: 0, ready: false, queue: false, mark: {} };
+var wt = { mode: {}, sel: 0, token: 0, mark: {} };
 
-function _wtRnd(n) { return Math.floor(Math.random() * n); }
 function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 // минимальная пауза — сколько занимает анимация самой игры; в обычном режиме добавляем «человеческую»
-function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + _wtRnd(450)); }
+function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + Math.floor(Math.random() * 450)); }
 function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
 function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
 
@@ -1277,47 +1274,6 @@ function _wtSolve(id, fast) {
     });
 }
 
-// Проверка: открыть игру локально, пройти, ничего не отправляя серверу. done(пройдено)
-function _wtTest(game, fast, params, done) {
-    done = done || function () {};
-    if (!wt.ready) { _gangNote('~r~Тест ещё не готов'); return done(false); }
-    if (wt.test || _wtOpen(game.id)) { _gangNote('~r~' + game.name + ': сначала закройте игру'); return done(false); }
-    var test = wt.test = { id: game.id, ok: false };
-    window.openInterface(game.id, JSON.stringify(params || game.params()));
-    setTimeout(function () { _wtSolve(game.id, fast); }, 900);
-    var started = Date.now();
-    (function watch() {
-        var open = _wtOpen(game.id);
-        if (test.ok && !test.okAt) test.okAt = Date.now();
-        // игры без закрытия по сигналу сервера закрываем сами через 2,5 с после победы
-        var linger = test.okAt && Date.now() - test.okAt > 2500;
-        if (!linger && (open || Date.now() - started < 1500) && Date.now() - started < 90000) { setTimeout(watch, 300); return; }
-        if (open) window.closeInterface(game.id);
-        wt.token++;
-        setTimeout(function () {
-            wt.test = null;
-            _gangNote('~w~' + game.name + '~n~' + (test.ok ? '~g~пройдено' : '~r~не пройдено'));
-            console.log('[WINTER-TEST] ' + game.id + ': ' + (test.ok ? 'пройдено' : 'не пройдено'));
-            done(test.ok);
-        }, 500);
-    })();
-}
-
-function _wtRunAll(fast) {
-    if (wt.queue) return;
-    wt.queue = true;
-    var i = 0, passed = 0;
-    (function next(ok) {
-        if (ok) passed++;
-        if (i >= WT_GAMES.length) {
-            wt.queue = false;
-            _gangNote('~w~Зима тест~n~~g~пройдено ' + passed + ' из ' + WT_GAMES.length);
-            return;
-        }
-        _wtTest(WT_GAMES[i++], fast, null, function (r) { setTimeout(function () { next(r); }, 1500); });
-    })();
-}
-
 // Моментальный режим для игры, открытой сервером: окно не открываем, сразу шлём «пройдено»
 function _wtInstant(id, params) {
     var p;
@@ -1341,30 +1297,15 @@ function _wtInstant(id, params) {
 _waitFor(function () {
     return typeof window.openInterface === 'function' && typeof window.sendClientEvent === 'function';
 }, function () {
-    ['sendClientEvent', 'sendClientEventHandle'].forEach(function (fn) {
-        var prev = window[fn];
-        if (typeof prev !== 'function') return;
-        window[fn] = function (event, a, b) {
-            // во время проверки события проверяемой игры не выпускаем на сервер
-            var name = typeof a === 'string' ? a : b;
-            if (wt.test && typeof name === 'string' && name.indexOf(wt.test.id + '_') === 0) {
-                if (/_On(Success|Complete|TimeEnd)$/.test(name)) wt.test.ok = true;
-                console.log('[WINTER-TEST] (не отправлено) ' + name);
-                return;
-            }
-            return prev.apply(this, arguments);
-        };
-    });
     var open = window.openInterface;
     window.openInterface = function (name, params) {
-        var mode = wt.test ? 0 : wt.mode[name];
+        var mode = wt.mode[name];
         if (mode === 2 && _wtInstant(name, params)) return Promise.resolve();
         if (WT_SOLVERS[name]) wt.mark[name] = _wtSeq;
         var result = open.apply(this, arguments);
         if (mode) setTimeout(function () { _wtSolve(name, false); }, 900);
         return result;
     };
-    wt.ready = true;
 });
 
 // ── пункты меню ──
@@ -1377,30 +1318,18 @@ function _wtMenuItems(page) {
             { id: 'wt_set_1', name: 'Обычный | ' + _gangState(m === 1) },
             { id: 'wt_set_2', name: 'Моментальный | ' + _gangState(m === 2) }
         ];
-        if (g.id === 'PrecisionGame') {
-            items.push({ id: 'wt_prec_0', name: 'Проверить сейчас: лёд' });
-            items.push({ id: 'wt_prec_1', name: 'Проверить сейчас: гвоздь' });
-            items.push({ id: 'wt_prec_2', name: 'Проверить сейчас: баланс' });
-        } else {
-            items.push({ id: 'wt_test_1', name: 'Проверить сейчас: обычный' });
-            items.push({ id: 'wt_test_2', name: 'Проверить сейчас: моментальный' });
-        }
         return items;
     }
     return WT_GAMES.map(function (g, i) { return { id: 'wt_game_' + i, name: g.name + ' | ' + _wtModeText(wt.mode[g.id]) }; }).concat([
         { id: 'wt_all_1', name: 'Все: обычный' },
         { id: 'wt_all_2', name: 'Все: моментальный' },
-        { id: 'wt_all_0', name: 'Все: выключить' },
-        { id: 'wt_run_1', name: 'Проверить все по очереди: обычный' },
-        { id: 'wt_run_2', name: 'Проверить все по очереди: моментальный' },
-        { id: 'wt_book', name: 'Книга выживания: открыть' }
+        { id: 'wt_all_0', name: 'Все: выключить' }
     ]);
 }
 
 function _wtSelect(id) {
     var parts = id.split('_'), kind = parts[1], v = Number(parts[2]);
     var show = function (page) { setTimeout(function () { _gangShowPage(page); }, 50); };
-    var later = function (fn) { setTimeout(fn, 400); };   // ждём закрытия диалога меню
     if (id === 'page_wt') return show('wt');
     if (kind === 'game') { wt.sel = v; return show('wtg'); }
     if (kind === 'set') {
@@ -1409,10 +1338,6 @@ function _wtSelect(id) {
         return show('wtg');
     }
     if (kind === 'all') { WT_GAMES.forEach(function (x) { wt.mode[x.id] = v; }); return show('wt'); }
-    if (kind === 'test') return later(function () { _wtTest(WT_GAMES[wt.sel], v === 2); });
-    if (kind === 'prec') return later(function () { _wtTest(WT_GAMES[wt.sel], false, [[0, 0, 1, 3], [1, 0, 1, 5], [2, 20, 1, 0]][v]); });
-    if (kind === 'run') return later(function () { _wtRunAll(v === 2); });
-    if (kind === 'book') return later(function () { window.openInterface('SurvivalEBook'); });
 }
 
 var GANG_MENU_ID = 677;
