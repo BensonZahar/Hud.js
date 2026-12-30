@@ -993,7 +993,7 @@ var WT_GAMES = [
     { id: 'PrecisionGame', name: 'Точность', params: function () { return [0, 0, 1, 3]; } }
 ];
 // mode: 0 выкл, 1 обычный, 2 моментальный
-var wt = { mode: {}, sel: 0, test: null, token: 0, ready: false, queue: false };
+var wt = { mode: {}, sel: 0, test: null, token: 0, ready: false, queue: false, mark: {} };
 
 function _wtRnd(n) { return Math.floor(Math.random() * n); }
 function _wtWait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -1002,17 +1002,45 @@ function _wtPause(fast, min) { return _wtWait(fast ? min : min + 350 + _wtRnd(45
 function _wtOpen(id) { try { return !!window.getInterfaceStatus(id); } catch (e) { return false; } }
 function _wtParams(id) { try { return window.component(id).open.params || []; } catch (e) { return []; } }
 
-function _wtMouse(target, type, x, y, button) {
-    var e = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button: button || 0 });
-    e.__wt = true;   // своё событие, чтобы отличать от настоящей мыши
-    target.dispatchEvent(e);
+// Интерфейс в UE-клиенте рисует Coherent Gameface: el.click() и new MouseEvent там ненадёжны.
+// Поэтому события не создаём, а вызываем обработчики самой игры напрямую.
+var _wtDocList = [], _wtSeq = 0;
+(function () {   // запоминаем подписки игры на document: до открытия интерфейса
+    var add = document.addEventListener, remove = document.removeEventListener;
+    document.addEventListener = function (type, fn) {
+        if (typeof fn === 'function' && /^(mouse|key)/.test(type) &&
+            !_wtDocList.some(function (l) { return l.type === type && l.fn === fn; })) {
+            _wtDocList.push({ type: type, fn: fn, seq: ++_wtSeq });
+        }
+        return add.apply(this, arguments);
+    };
+    document.removeEventListener = function (type, fn) {
+        _wtDocList = _wtDocList.filter(function (l) { return l.type !== type || l.fn !== fn; });
+        return remove.apply(this, arguments);
+    };
+})();
+function _wtEvent(type, target, props) {
+    var e = { type: type, target: target, currentTarget: target, button: 0, clientX: 0, clientY: 0, keyCode: 0, repeat: false,
+        preventDefault: function () {}, stopPropagation: function () {}, stopImmediatePropagation: function () {} };
+    for (var k in props) e[k] = props[k];
+    return e;
 }
-function _wtKey(type, keyCode, code) {
-    var e = new KeyboardEvent(type, { code: code, bubbles: true, cancelable: true });
-    Object.defineProperty(e, 'keyCode', { get: function () { return keyCode; } });
-    Object.defineProperty(e, 'which', { get: function () { return keyCode; } });
-    (document.body || document).dispatchEvent(e);
+// обработчик, который Vue повесил на элемент (@click, @mousedown)
+function _wtOn(el, type, props) {
+    var vei = el && el._vei;
+    if (el && !vei) Object.getOwnPropertySymbols(el).forEach(function (s) { if (String(s).indexOf('vei') > 0) vei = el[s]; });
+    var h = vei && vei['on' + type.charAt(0).toUpperCase() + type.slice(1)];
+    if (!h) throw new Error('нет обработчика ' + type);
+    var ev = _wtEvent(type, el, props);
+    [].concat(h.value || h).forEach(function (fn) { fn(ev); });
 }
+// подписки на document, появившиеся после отметки since
+function _wtDoc(type, props, since) {
+    var list = _wtDocList.filter(function (l) { return l.type === type && l.seq > (since || 0); });
+    list.forEach(function (l) { l.fn.call(document, _wtEvent(type, document.body, props)); });
+    return list.length;
+}
+function _wtKey(type, keyCode, since) { _wtDoc(type, { keyCode: keyCode, which: keyCode }, since); }
 function _wtCenter(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
 var WT_SOLVERS = {};
@@ -1020,7 +1048,7 @@ var WT_SOLVERS = {};
 // Реле: «выключи свет» 4×4 — перебираем все 65536 наборов нажатий, берём самый короткий
 WT_SOLVERS.RelayGame = async function (fast, alive) {
     var cells = document.querySelectorAll('.relay-game .relay-cell');
-    if (cells.length !== 16) return;
+    if (cells.length !== 16) throw new Error('не нашёл контакты');
     var need = 0, masks = [], best = -1, bestN = 99, i, m;
     for (i = 0; i < 16; i++) {
         var r = i >> 2, c = i & 3, k = 1 << i;
@@ -1039,20 +1067,28 @@ WT_SOLVERS.RelayGame = async function (fast, alive) {
     for (i = 0; i < 16 && best > 0; i++) {
         if (!(best & (1 << i))) continue;
         if (!alive()) return;
-        cells[i].click();
+        _wtOn(cells[i], 'click');
         await _wtPause(fast, 330);
     }
 };
 
+// начальные повороты труб по уровням (по 2 символа на клетку, второй — число четвертей)
+var WT_PIPES = ['..x1x1x3x0x1x2x0x1x1x3x0x0x1x0..',
+    '..x3x3x0x1x0x1x1x1x0x0x1x2x1x1..',
+    '..x1x0x1x2x0x3x0x1x0x3x1x2x1x1..',
+    '..x2x1x1x1x1x1x3x0x3x1x1x0x1x0..',
+    '..x1x1x2x1x3x1x1x2x0x3x2x1x2x1..'];
 // Трубы: ищем путь от входа (клетка 0) к выходу (15) и крутим только трубы на пути
 WT_SOLVERS.PipesGame = async function (fast, alive) {
     var board = document.querySelector('.pipes-game__board');
-    if (!board || board.children.length !== 16) return;
-    var cells = Array.prototype.map.call(board.children, function (el) {
+    if (!board || board.children.length !== 16) throw new Error('не нашёл трубы');
+    var level = WT_PIPES[Number(_wtParams('PipesGame')[0]) - 1] || WT_PIPES[0];
+    var cells = Array.prototype.map.call(board.children, function (el, i) {
         var face = el.querySelector('.pipe-cell__face');
         if (!face) return null;
-        var deg = /rotate\((-?\d+)deg/.exec(face.style.transform);
-        return { el: el, open: el.querySelector('.pipe-cell__image_curved') ? [3, 2] : [3, 1], turns: deg ? deg[1] / 90 : 0 };
+        // поворот берём из стиля, а если движок отдаёт его иначе — из раскладки уровня
+        var deg = /rotate\((-?\d+)deg/.exec(face.style.transform || face.getAttribute('style') || '');
+        return { el: el, open: el.querySelector('.pipe-cell__image_curved') ? [3, 2] : [3, 1], turns: deg ? deg[1] / 90 : Number(level[i * 2 + 1]) };
     });
     var step = [[-1, 0], [0, 1], [1, 0], [0, -1]], used = {};   // 0 вверх, 1 вправо, 2 вниз, 3 влево
     function path(from, dir) {
@@ -1075,7 +1111,7 @@ WT_SOLVERS.PipesGame = async function (fast, alive) {
     for (var i = 0; i < list.length; i++) {
         for (var n = 0; n < list[i].t; n++) {
             if (!alive()) return;
-            list[i].el.click();
+            _wtOn(list[i].el, 'click');
             await _wtPause(fast, 430);
         }
     }
@@ -1111,13 +1147,14 @@ WT_SOLVERS.CassetteGame = async function (fast, alive) {
         for (var k = 0; k < pieces.length; k++) if (pieces[k].id === id) { idx = k; break; }
         var board = document.querySelector('.cassette-game__board');
         var el = document.querySelectorAll('.cassette-game__board .cassette-piece')[idx];
-        if (!board || !el) return;
+        if (!board || !el) throw new Error('не нашёл зажимы');
         var p = pieces[idx], shift = (to - p.pos) * board.getBoundingClientRect().width / 8;
         if (!shift) continue;
         var a = _wtCenter(el), bx = a.x + (p.vert ? 0 : shift), by = a.y + (p.vert ? shift : 0);
-        _wtMouse(el, 'mousedown', a.x, a.y);
-        _wtMouse(document, 'mousemove', bx, by);
-        _wtMouse(document, 'mouseup', bx, by);
+        var since = wt.mark.CassetteGame;
+        _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y });
+        if (!_wtDoc('mousemove', { clientX: bx, clientY: by }, since)) throw new Error('не поймал перетаскивание');
+        _wtDoc('mouseup', { clientX: bx, clientY: by }, since);
         p.pos = to;
         await _wtPause(fast, 80);
     }
@@ -1164,46 +1201,38 @@ function _wtFloorLevel(v) { return WT_FLOOR[Number(v)] ? Number(v) : 0; }
 WT_SOLVERS.FloorPuzzle = async function (fast, alive) {
     var sol = _wtFloorSolve(WT_FLOOR[_wtFloorLevel(_wtParams('FloorPuzzle')[0])].split(' '));
     var els = document.querySelectorAll('.floor-puzzle .puzzle-piece');
-    if (!sol || els.length !== 4) return;
+    if (!sol || els.length !== 4) throw new Error('не нашёл детали');
     if (document.querySelector('.floor-puzzle .puzzle-piece_placed')) { _gangNote('~r~Настил: уберите детали~n~или откройте заново'); return; }
     // координаты из разметки самой игры (высота сцены 1080): поле и лоток с деталями
     var cfg = _isMobileClient()
         ? { x: 431, y: 251, size: 154, gap: 6, tx: 1263, ty: 239, tsize: 658 }
         : { x: 388, y: 324, size: 120, gap: 4, tx: 1028, ty: 312, tsize: 516 };
-    // пока собираем, нажатия настоящей мыши по пазлу игнорируем, чтобы не сбить деталь
-    var block = function (e) {
-        if (!e.__wt && e.target && e.target.closest && e.target.closest('.floor-puzzle__stage')) e.stopPropagation();
-    };
-    window.addEventListener('mousedown', block, true);
-    try {
-        for (var i = 0; i < 4; i++) {
-            var el = els[i], s = sol[i], a;
-            for (var n = 0; n < s.turns; n++) {
-                if (!alive()) return;
-                a = _wtCenter(el);
-                _wtMouse(el, 'mousedown', a.x, a.y, 2);   // правая кнопка — поворот
-                await _wtPause(fast, 260);
-            }
+    for (var i = 0; i < 4; i++) {
+        var el = els[i], s = sol[i], a;
+        for (var n = 0; n < s.turns; n++) {
             if (!alive()) return;
-            var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
-            var sx = stage.left + (cfg.tx + (i % 2 + 0.5) * cfg.tsize / 2) * scale;
-            var sy = stage.top + (cfg.ty + (Math.floor(i / 2) + 0.5) * cfg.tsize / 2) * scale;
-            var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
-            var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
-            // без пауз между тремя событиями: иначе движение настоящей мыши уводит деталь за курсором
-            _wtMouse(el, 'mousedown', sx, sy);
-            _wtMouse(document, 'mousemove', tx, ty);
-            _wtMouse(document, 'mouseup', tx, ty);
-            await _wtPause(fast, 450);
-            if (alive() && !el.classList.contains('puzzle-piece_placed')) {
-                _gangNote('~r~Настил: деталь не встала');
-                console.warn('[WINTER-TEST] деталь ' + (i + 1) + ' не встала, окно ' + window.innerWidth + 'x' + window.innerHeight +
-                    ', сцена ' + JSON.stringify([stage.left, stage.top, stage.width, stage.height]));
-                return;
-            }
+            a = _wtCenter(el);
+            _wtOn(el, 'mousedown', { clientX: a.x, clientY: a.y, button: 2 });   // правая кнопка — поворот
+            await _wtPause(fast, 260);
         }
-    } finally {
-        window.removeEventListener('mousedown', block, true);
+        if (!alive()) return;
+        var stage = document.querySelector('.floor-puzzle__stage').getBoundingClientRect(), scale = stage.height / 1080, step = cfg.size + cfg.gap;
+        var sx = stage.left + (cfg.tx + (i % 2 + 0.5) * cfg.tsize / 2) * scale;
+        var sy = stage.top + (cfg.ty + (Math.floor(i / 2) + 0.5) * cfg.tsize / 2) * scale;
+        var tx = stage.left + (cfg.x + s.col * step + (s.w * step - cfg.gap) / 2) * scale;
+        var ty = stage.top + (cfg.y + s.row * step + (s.h * step - cfg.gap) / 2) * scale;
+        // без пауз между тремя событиями: иначе движение настоящей мыши уводит деталь за курсором
+        var since = _wtSeq;   // игра подпишется на движение и отпускание внутри mousedown
+        _wtOn(el, 'mousedown', { clientX: sx, clientY: sy });
+        if (!_wtDoc('mousemove', { clientX: tx, clientY: ty }, since)) throw new Error('не поймал перетаскивание');
+        _wtDoc('mouseup', { clientX: tx, clientY: ty }, since);
+        await _wtPause(fast, 450);
+        if (alive() && !el.classList.contains('puzzle-piece_placed')) {
+            _gangNote('~r~Настил: деталь не встала');
+            console.warn('[WINTER-TEST] деталь ' + (i + 1) + ' не встала, окно ' + window.innerWidth + 'x' + window.innerHeight +
+                ', сцена ' + JSON.stringify([stage.left, stage.top, stage.width, stage.height]));
+            return;
+        }
     }
 };
 
@@ -1214,9 +1243,9 @@ WT_SOLVERS.PrecisionGame = function (fast, alive) {
         var armed = true, last = 0, held = 0;
         function hold(k) {
             if (k === held) return;
-            if (held) _wtKey('keyup', held, held === 81 ? 'KeyQ' : 'KeyE');
+            if (held) _wtKey('keyup', held, wt.mark.PrecisionGame);
             held = k;
-            if (held) _wtKey('keydown', held, held === 81 ? 'KeyQ' : 'KeyE');
+            if (held) _wtKey('keydown', held, wt.mark.PrecisionGame);
         }
         (function frame() {
             if (!alive()) { hold(0); done(); return; }
@@ -1230,7 +1259,7 @@ WT_SOLVERS.PrecisionGame = function (fast, alive) {
                     armed = true;
                 } else if (armed && Math.abs(d) < zone * 0.7) {
                     armed = false;
-                    if (fast || Math.random() < 0.6) { _wtKey('keydown', 32, 'Space'); _wtKey('keyup', 32, 'Space'); }
+                    if (fast || Math.random() < 0.6) { _wtKey('keydown', 32, wt.mark.PrecisionGame); _wtKey('keyup', 32, wt.mark.PrecisionGame); }
                 }
                 last = d;
             }
@@ -1242,7 +1271,10 @@ WT_SOLVERS.PrecisionGame = function (fast, alive) {
 function _wtSolve(id, fast) {
     var token = ++wt.token;
     var alive = function () { return token === wt.token && _wtOpen(id); };
-    return WT_SOLVERS[id](fast, alive).catch(function (e) { console.warn('[WINTER-TEST] ' + id + ': ' + e.message); });
+    return WT_SOLVERS[id](fast, alive).catch(function (e) {
+        console.warn('[WINTER-TEST] ' + id + ': ' + e.message);
+        _gangNote('~r~Зима тест: ' + id + '~n~' + String(e.message).replace(/[\x27"]/g, ''));
+    });
 }
 
 // Проверка: открыть игру локально, пройти, ничего не отправляя серверу. done(пройдено)
@@ -1301,6 +1333,7 @@ function _wtInstant(id, params) {
         var send = window.sendClientEventHandle || window.sendClientEvent;
         send.apply(window, [window.gm.EVENT_EXECUTE_PUBLIC, event].concat(extra));
         console.log('[WINTER-TEST] ' + event + ' отправлен');
+        _gangNote('~w~' + id + '~n~~g~пройдено моментально');
     }, 0);
     return true;
 }
@@ -1326,6 +1359,7 @@ _waitFor(function () {
     window.openInterface = function (name, params) {
         var mode = wt.test ? 0 : wt.mode[name];
         if (mode === 2 && _wtInstant(name, params)) return Promise.resolve();
+        if (WT_SOLVERS[name]) wt.mark[name] = _wtSeq;
         var result = open.apply(this, arguments);
         if (mode) setTimeout(function () { _wtSolve(name, false); }, 900);
         return result;
