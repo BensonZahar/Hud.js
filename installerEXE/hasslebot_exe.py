@@ -2043,7 +2043,7 @@ class MEmuHudManager:
             return True
         return False
 
-    TOKEN_RE = r"\d{8,10}:[A-Za-z0-9_-]{30,70}"
+    TOKEN_RE = r"(?:\d{8,10}:[A-Za-z0-9_-]{30,70}|vk1\.a\.[A-Za-z0-9_-]{50,300}(?:@\d{1,12})?)"
 
     def import_accounts_from_text(self, user, text):
         """Разбирает текст вида  1: 123456789:AAE...  /  '1': '123456789:AAE...'  /  1 123456789:AAE...

@@ -1,0 +1,426 @@
+// VK.js — тестовый транспорт «ВКонтакте вместо Telegram».
+// Подключается из Load.js ТОЛЬКО если токен аккаунта начинается с "vk1.".
+// Перехватывает XHR на api.telegram.org и переводит их в VK API, поэтому Code.js / Code2.js / Code3.js не меняются.
+// Токен в лончере: vk1.a.XXXX@123456789  (после @ — peer_id того, кто управляет ботом).
+// Без @peer_id сообщество просто ответит вам вашим ID и ничего выполнять не будет.
+(function () {
+    if (window.__hbVk) return;
+
+    const V = '5.199';
+    const TG_RE = /^https:\/\/api\.telegram\.org\/bot(vk1\.[^\/]+)\/(\w+)(?:\?(.*))?$/;
+    const log = (...a) => console.log('[VK]', ...a);
+
+    const P = XMLHttpRequest.prototype;
+    const orig = { open: P.open, send: P.send, header: P.setRequestHeader, abort: P.abort, getHeader: P.getResponseHeader };
+
+    let TOKEN = '', PEER = 0, GROUP = 0;
+    let ready = null;          // промис инициализации
+    let useXhr = false;        // api.vk.com через XHR (если webview не проверяет CORS), иначе JSONP
+    let historyMode = false;   // long poll недоступен — читаем историю, кнопки обычные (text)
+
+    // ── Транспорт ──────────────────────────────────────────────
+    function http(method, url, body, timeout) {
+        return new Promise((resolve, reject) => {
+            const x = new XMLHttpRequest();
+            orig.open.call(x, method, url, true);
+            if (body) orig.header.call(x, 'Content-Type', 'application/x-www-form-urlencoded');
+            x.timeout = timeout || 15000;
+            x.onload = () => { try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(e); } };
+            x.onerror = x.ontimeout = () => reject(new Error('network'));
+            orig.send.call(x, body || null);
+        });
+    }
+
+    let cbSeq = 0;
+    function jsonp(url) {
+        return new Promise((resolve, reject) => {
+            const name = '__vkcb' + (++cbSeq) + '_' + Date.now();
+            const s = document.createElement('script');
+            const done = () => { clearTimeout(timer); s.remove(); window[name] = () => {}; setTimeout(() => delete window[name], 60000); };
+            const timer = setTimeout(() => { done(); reject(new Error('network')); }, 15000);
+            window[name] = data => { done(); resolve(data); };
+            s.onerror = () => { done(); reject(new Error('network')); };
+            s.src = url + '&callback=' + name;
+            (document.head || document.documentElement).appendChild(s);
+        });
+    }
+
+    function encode(params) {
+        return Object.keys(params).filter(k => params[k] !== undefined && params[k] !== null)
+            .map(k => k + '=' + encodeURIComponent(params[k])).join('&');
+    }
+
+    async function api(method, params) {
+        const body = encode(Object.assign({}, params, { access_token: TOKEN, v: V }));
+        const url = 'https://api.vk.com/method/' + method;
+        const data = useXhr ? await http('POST', url, body) : await jsonp(url + '?' + body);
+        if (data.error) {
+            const e = new Error(data.error.error_msg);
+            e.code = data.error.error_code;
+            throw e;
+        }
+        return data.response;
+    }
+
+    // ── Текст и клавиатуры ─────────────────────────────────────
+    function plain(html) {
+        return String(html == null ? '' : html)
+            .replace(/<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')
+            .replace(/<\/?(b|i|u|s|code|pre|a|tg-spoiler|blockquote|em|strong)(\s[^>]*)?>/gi, '')
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    }
+
+    // JSONP — это GET, длинный URL сервер не примет: режем по длине в закодированном виде
+    function chunks(text) {
+        const limit = useXhr ? 12000 * 6 : 6000;
+        const out = [];
+        let cur = '', len = 0;
+        for (const ch of text) {
+            const n = encodeURIComponent(ch).length;
+            if (len + n > limit || cur.length >= 4000) { out.push(cur); cur = ''; len = 0; }
+            cur += ch; len += n;
+        }
+        out.push(cur || ' ');
+        return out;
+    }
+
+    const COLORS = { primary: 'primary', success: 'positive', danger: 'negative' };
+    function button(b, m) {
+        const label = Array.from(String(b.text)).slice(0, 40).join('');
+        const link = b.url || (b.web_app && b.web_app.url);
+        if (link) return { action: { type: 'open_link', link, label } };
+        const payload = b._pg !== undefined ? { pg: b._pg, m } : b._cancel ? { x: 1, m } : { d: b.callback_data, m };
+        return {
+            action: { type: historyMode ? 'text' : 'callback', label, payload: JSON.stringify(payload) },
+            color: COLORS[b.style] || 'secondary'
+        };
+    }
+
+    // Лимит inline-клавиатуры VK: 6 рядов, 5 кнопок в ряду, 10 кнопок всего. Большие меню листаются.
+    function paginate(rows) {
+        let norm = [];
+        rows.forEach(r => { for (let i = 0; i < r.length; i += 5) norm.push(r.slice(i, i + 5)); });
+        const count = a => a.reduce((n, r) => n + r.length, 0);
+        if (norm.length <= 6 && count(norm) <= 10) return [norm];
+        const last = norm[norm.length - 1];
+        const back = last.length === 1 && /назад/i.test(last[0].text) ? norm.pop() : null;
+        const maxButtons = back ? 7 : 8, maxRows = back ? 4 : 5;
+        const pages = [];
+        let page = [];
+        norm.forEach(r => {
+            if (page.length && (page.length >= maxRows || count(page) + r.length > maxButtons)) { pages.push(page); page = []; }
+            page.push(r);
+        });
+        if (page.length) pages.push(page);
+        const total = pages.length;
+        return pages.map((p, i) => {
+            const nav = [
+                { text: '◀️ ' + ((i - 1 + total) % total + 1) + '/' + total, _pg: (i - 1 + total) % total },
+                { text: ((i + 1) % total + 1) + '/' + total + ' ▶️', _pg: (i + 1) % total }
+            ];
+            return p.concat([nav], back ? [back] : []);
+        });
+    }
+
+    function keyboard(msg) {
+        const mk = msg.markup;
+        let rows = (mk && mk.inline_keyboard) || [];
+        if (mk && mk.force_reply) rows = [[{ text: '✖️ Отмена', _cancel: true }]];
+        const pages = paginate(rows.filter(r => r.length));
+        msg.page = Math.min(msg.page || 0, pages.length - 1);
+        return JSON.stringify({ inline: true, buttons: pages[msg.page].map(r => r.map(b => button(b, msg.m))) });
+    }
+
+    // ── Память об отправленных сообщениях (VK не умеет менять только кнопки) ──
+    const byCmid = new Map(), byM = new Map();
+    let mSeq = Date.now() % 1000000;
+    function remember(msg) {
+        byM.set(msg.m, msg);
+        if (msg.cmid) byCmid.set(msg.cmid, msg);
+        while (byM.size > 300) {
+            const old = byM.values().next().value;
+            byM.delete(old.m); byCmid.delete(old.cmid);
+        }
+    }
+    async function recall(cmid) {
+        if (byCmid.has(cmid)) return byCmid.get(cmid);
+        const msg = { m: ++mSeq, cmid, text: '', markup: null };
+        try {
+            const r = await api('messages.getByConversationMessageId', { peer_id: PEER, conversation_message_ids: cmid });
+            if (r.items[0]) msg.text = r.items[0].text;
+        } catch (e) { log('не удалось прочитать сообщение:', e.message); }
+        remember(msg);
+        return msg;
+    }
+
+    async function send(text, markup) {
+        const msg = { m: ++mSeq, cmid: 0, text: '', markup };
+        const parts = chunks(plain(text));
+        for (let i = 0; i < parts.length; i++) {
+            const last = i === parts.length - 1;
+            msg.text = parts[i];
+            const r = await api('messages.send', {
+                peer_ids: PEER, message: parts[i], random_id: Math.floor(Math.random() * 2e9),
+                keyboard: last && markup ? keyboard(msg) : undefined,
+                disable_mentions: 1, dont_parse_links: 1
+            });
+            if (r[0].error) throw new Error(r[0].error.description || 'send error');
+            msg.cmid = r[0].conversation_message_id;
+        }
+        remember(msg);
+        return msg;
+    }
+
+    function edit(msg) {
+        return api('messages.edit', {
+            peer_id: PEER, conversation_message_id: msg.cmid, message: msg.text || ' ',
+            keyboard: msg.markup ? keyboard(msg) : JSON.stringify({ inline: true, buttons: [] }),
+            dont_parse_links: 1
+        });
+    }
+
+    // ── Входящие события → «updates» в формате Telegram ────────
+    const queue = [];
+    let updateSeq = 0, wake = [];
+    let pendingPrompt = null;              // замена force_reply: следующее обычное сообщение = ответ
+    const events = new Map();              // id «callback_query» → данные message_event
+    const chatId = () => Number((window.CHAT_IDS || [])[0]) || PEER;
+
+    function push(update) {
+        update.update_id = ++updateSeq;
+        queue.push(update);
+        wake.splice(0).forEach(f => f());
+    }
+
+    async function onButton(payload, userId, cmid, eventId) {
+        if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch (e) { return; } }
+        if (!payload) return;
+        const msg = cmid ? await recall(cmid) : byM.get(payload.m);
+        const answer = () => eventId && api('messages.sendMessageEventAnswer', { event_id: eventId, user_id: userId, peer_id: PEER }).catch(() => {});
+
+        if (payload.d === undefined) {     // служебные кнопки самого VK.js
+            answer();
+            if (!msg) return;
+            if (payload.x) {
+                pendingPrompt = null;
+                await api('messages.delete', { peer_id: PEER, cmids: msg.cmid, delete_for_all: 1 }).catch(() => {});
+            } else if (payload.pg !== undefined && msg.markup) {
+                msg.page = payload.pg;
+                await edit(msg).catch(e => log('листание:', e.message));
+            }
+            return;
+        }
+        pendingPrompt = null;
+        const id = eventId || 'h' + updateSeq + '_' + Date.now();
+        if (eventId) events.set(id, { event_id: eventId, user_id: userId });
+        if (events.size > 100) events.delete(events.keys().next().value);
+        push({
+            callback_query: {
+                id, data: payload.d, from: { id: userId },
+                message: {
+                    message_id: msg ? msg.cmid : 0, chat: { id: chatId() },
+                    text: msg ? msg.text : '', reply_markup: (msg && msg.markup) || undefined
+                }
+            }
+        });
+    }
+
+    let toldIdAt = 0;
+    async function onMessage(m) {
+        if (m.out || m.from_id < 0) return;
+        if (!PEER || m.peer_id !== PEER) {
+            if (!PEER && Date.now() - toldIdAt > 3000) {
+                toldIdAt = Date.now();
+                api('messages.send', {
+                    peer_id: m.peer_id, random_id: Math.floor(Math.random() * 2e9),
+                    message: 'Ваш peer_id: ' + m.peer_id + '\nДобавьте его к токену в лончере: токен@' + m.peer_id + ' и переустановите код.'
+                }).catch(e => log(e.message));
+            }
+            return;
+        }
+        if (m.payload) return onButton(m.payload, m.from_id, 0, null);
+
+        const text = String(m.text || '').replace(/^\[club\d+\|[^\]]*\][\s,]*/, '');
+        const update = { message: { message_id: m.conversation_message_id, chat: { id: chatId() }, from: { id: m.from_id, is_bot: false }, text } };
+        const reply = m.reply_message;
+        if (reply) {
+            update.message.reply_to_message = { message_id: reply.conversation_message_id, text: reply.text };
+        } else if (pendingPrompt && text && text[0] !== '/' && Date.now() - pendingPrompt.at < 10 * 60000) {
+            update.message.reply_to_message = { message_id: pendingPrompt.cmid, text: pendingPrompt.text };
+        }
+        pendingPrompt = null;
+        push(update);
+    }
+
+    async function onEvents(list) {
+        for (const u of list) {
+            try {
+                if (u.type === 'message_new') await onMessage(u.object.message);
+                else if (u.type === 'message_event' && u.object.peer_id === PEER) {
+                    await onButton(u.object.payload, u.object.user_id, u.object.conversation_message_id, u.object.event_id);
+                }
+            } catch (e) { log('событие:', e.message); }
+        }
+    }
+
+    // ── Long Poll ──────────────────────────────────────────────
+    let lp = null;
+    const getLp = async () => { lp = await api('groups.getLongPollServer', { group_id: GROUP }); };
+    async function lpOnce(wait) {
+        const r = await http('GET', lp.server + '?act=a_check&key=' + lp.key + '&ts=' + lp.ts + '&wait=' + wait, null, (wait + 10) * 1000);
+        if (r.failed === 1) lp.ts = r.ts;
+        else if (r.failed) await getLp();
+        else { lp.ts = r.ts; await onEvents(r.updates || []); }
+    }
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    async function lpLoop() {
+        for (;;) {
+            try { await lpOnce(25); }
+            catch (e) { log('long poll:', e.message); await sleep(3000); try { await getLp(); } catch (e2) {} }
+        }
+    }
+
+    // Запасной режим: читаем диалог через api (JSONP)
+    async function historyLoop() {
+        let lastCmid = -1;
+        const startedAt = Math.floor(Date.now() / 1000);
+        for (;;) {
+            try {
+                if (PEER) {
+                    const items = (await api('messages.getHistory', { peer_id: PEER, count: 20 })).items.reverse();
+                    const fresh = items.filter(m => lastCmid < 0 ? m.date >= startedAt : m.conversation_message_id > lastCmid);
+                    if (items.length) lastCmid = items[items.length - 1].conversation_message_id;
+                    else lastCmid = 0;
+                    for (const m of fresh) await onMessage(m);
+                } else {
+                    const r = await api('messages.getConversations', { count: 5 });
+                    for (const c of r.items) if (c.last_message.date >= startedAt) await onMessage(c.last_message);
+                }
+            } catch (e) { log('история:', e.message); await sleep(3000); }
+            await sleep(1500);
+        }
+    }
+
+    async function init() {
+        try {
+            const probe = await http('GET', 'https://api.vk.com/method/groups.getById?' + encode({ access_token: TOKEN, v: V }), null, 7000);
+            useXhr = !!probe;
+        } catch (e) { useXhr = false; }
+        const g = await api('groups.getById', {});
+        GROUP = (g.groups || g)[0].id;
+        try {
+            await api('groups.setLongPollSettings', { group_id: GROUP, enabled: 1, api_version: V, message_new: 1, message_event: 1 });
+        } catch (e) { log('Long Poll включите вручную в настройках сообщества (' + e.message + ')'); }
+        await getLp();
+        try { await lpOnce(1); }
+        catch (e) {
+            try { await sleep(1000); await lpOnce(1); }
+            catch (e2) { historyMode = true; }
+        }
+        log('подключено: сообщество ' + GROUP + ', api=' + (useXhr ? 'xhr' : 'jsonp') + ', события=' + (historyMode ? 'история' : 'long poll'));
+        if (historyMode) historyLoop(); else lpLoop();
+    }
+    const ensureReady = () => ready || (ready = init().catch(e => { ready = null; throw e; }));
+
+    // ── Методы Telegram ────────────────────────────────────────
+    const parseMarkup = m => !m ? null : typeof m === 'string' ? JSON.parse(m) : m;
+    const methods = {
+        async sendMessage(p) {
+            const markup = parseMarkup(p.reply_markup);
+            const msg = await send(p.text, markup);
+            if (markup && markup.force_reply) pendingPrompt = { cmid: msg.cmid, text: msg.text, at: Date.now() };
+            return { message_id: msg.cmid, chat: { id: p.chat_id } };
+        },
+        async editMessageText(p) {
+            const msg = await recall(p.message_id);
+            msg.text = chunks(plain(p.text !== undefined ? p.text : p.caption))[0];
+            msg.markup = parseMarkup(p.reply_markup);
+            msg.page = 0;
+            await edit(msg);
+            return true;
+        },
+        editMessageCaption(p) { return methods.editMessageText(p); },
+        async editMessageReplyMarkup(p) {
+            const msg = await recall(p.message_id);
+            msg.markup = parseMarkup(p.reply_markup);
+            msg.page = 0;
+            await edit(msg);
+            return true;
+        },
+        async deleteMessage(p) {
+            await api('messages.delete', { peer_id: PEER, cmids: p.message_id, delete_for_all: 1 });
+            return true;
+        },
+        async answerCallbackQuery(p) {
+            const ev = events.get(p.callback_query_id);
+            if (ev) await api('messages.sendMessageEventAnswer', { event_id: ev.event_id, user_id: ev.user_id, peer_id: PEER });
+            return true;
+        },
+        async sendChatAction() {
+            await api('messages.setActivity', { peer_id: PEER, type: 'typing' });
+            return true;
+        }
+    };
+
+    async function getUpdates(query) {
+        const q = new URLSearchParams(query || '');
+        const offset = Number(q.get('offset') || 0), wait = Number(q.get('timeout') || 0);
+        if (offset < 0) return [];                       // «пропустить старое»: очередь и так только новая
+        while (queue.length && queue[0].update_id < offset) queue.shift();
+        if (!queue.length && wait) {
+            await new Promise(resolve => { wake.push(resolve); setTimeout(resolve, wait * 1000); });
+        }
+        return queue.slice();
+    }
+
+    // ── Перехват XHR ───────────────────────────────────────────
+    function respond(xhr, status, data) {
+        if (xhr.__hbVk.aborted) return;
+        const set = (k, v) => Object.defineProperty(xhr, k, { value: v, configurable: true });
+        set('readyState', 4); set('status', status); set('responseText', status ? JSON.stringify(data) : '');
+        const handler = status ? xhr.onload : xhr.onerror;
+        if (xhr.onreadystatechange) xhr.onreadystatechange();
+        if (handler) handler.call(xhr, {});
+    }
+
+    async function handle(xhr, body) {
+        const { token, method, query } = xhr.__hbVk;
+        const [t, peer] = token.split('@');
+        TOKEN = t; PEER = Number(peer) || 0;
+        try {
+            await ensureReady();
+            let result;
+            if (method === 'getUpdates') result = await getUpdates(query);
+            else if (!methods[method]) return respond(xhr, 400, { ok: false, description: 'VK: метод ' + method + ' не поддерживается' });
+            else if (!PEER) return respond(xhr, 400, { ok: false, description: 'VK: не задан peer_id (токен@peer_id)' });
+            else result = await methods[method](body ? JSON.parse(body) : {});
+            respond(xhr, 200, { ok: true, result });
+        } catch (e) {
+            if (e.message === 'network') return respond(xhr, 0);
+            log(method + ':', e.code || '', e.message);
+            if (e.code === 6 || e.code === 9) return respond(xhr, 429, { ok: false, parameters: { retry_after: 2 } });
+            respond(xhr, e.code === 5 ? 401 : 400, { ok: false, description: 'VK: ' + e.message });
+        }
+    }
+
+    P.open = function (method, url) {
+        const u = String(url);
+        const tg = u.match(TG_RE);
+        // Моды клиента (скрин/голос) сами шлют в Telegram: VK-токен туда отдавать нельзя
+        const mod = /^http:\/\/127\.0\.0\.1[:\/].*[?&]k=vk1\./.test(u);
+        if (tg) this.__hbVk = { token: decodeURIComponent(tg[1]), method: tg[2], query: tg[3] };
+        else if (mod) this.__hbVk = { mod: true };
+        else { this.__hbVk = null; return orig.open.apply(this, arguments); }
+    };
+    P.setRequestHeader = function () { if (!this.__hbVk) return orig.header.apply(this, arguments); };
+    P.getResponseHeader = function () { return this.__hbVk ? null : orig.getHeader.apply(this, arguments); };
+    P.abort = function () { if (!this.__hbVk) return orig.abort.apply(this, arguments); this.__hbVk.aborted = true; };
+    P.send = function (body) {
+        if (!this.__hbVk) return orig.send.apply(this, arguments);
+        if (this.__hbVk.mod) setTimeout(() => respond(this, 200, { ok: false, err: 'скрин и голос в VK пока не поддерживаются' }), 0);
+        else handle(this, body);
+    };
+
+    window.__hbVk = { version: 1 };
+    log('перехват Telegram API включён');
+})();
