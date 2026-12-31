@@ -5,13 +5,16 @@
 // Команды и кнопки принимаются только от владельца бота.
 // Боту в Discord нужен переключатель «Message Content Intent» (Бот → Privileged Gateway Intents), если используется канал сервера.
 // Скрины и голос (моды клиента) пока не поддерживаются.
+// Сообщения идут в формате Components V2 (до 40 компонентов вместо 5 рядов кнопок), поэтому меню Telegram помещаются целиком.
 (function () {
     if (window.__hbDs) return;
 
     const API = 'https://discord.com/api/v10';
     const TG_RE = /^https:\/\/api\.telegram\.org\/bot(ds\.[^\/]+)\/(\w+)(?:\?(.*))?$/;
     const MOD_RE = /^http:\/\/127\.0\.0\.1:\d+\/(?:screen|voice)\//;
-    const SILENT = 4096, NO_EMBEDS = 4;
+    const SILENT = 4096, NO_EMBEDS = 4, V2 = 32768;
+    const MAX_V2 = 3900, MAX_V1 = 1900;     // текст в Components V2 — до 4000 знаков, в обычном сообщении — до 2000
+    let SPACERS = true;                      // пустые кнопки-подложки для креста движения (отключаются сами, если Discord их не примет)
     const log = (...a) => console.log('[DS]', ...a);
 
     const P = XMLHttpRequest.prototype;
@@ -33,6 +36,7 @@
                 if (x.status >= 200 && x.status < 300) return resolve(data);
                 const err = new Error(data.message || 'HTTP ' + x.status);
                 err.status = x.status; err.code = data.code; err.retry = data.retry_after;
+                err.detail = data.errors ? JSON.stringify(data.errors).slice(0, 300) : '';
                 reject(err);
             };
             x.onerror = x.ontimeout = () => reject(new Error('network'));
@@ -71,12 +75,13 @@
     // обратно в обычный текст — для сообщений, которых нет в памяти (отправлены до перезапуска игры)
     const unmd = s => String(s || '').replace(/^> /gm, '').replace(/\\(.)|\*\*|~~|\|\||```\n?|`/g, (m, c) => c || '');
 
-    function split(text) {
+    function split(text, max) {
+        max = max || MAX_V2;
         const out = [];
         let rest = text;
-        while (rest.length > 1900) {
-            let cut = rest.lastIndexOf('\n', 1900);
-            if (cut < 500) cut = 1900;
+        while (rest.length > max) {
+            let cut = rest.lastIndexOf('\n', max);
+            if (cut < max / 4) cut = max;
             out.push(rest.slice(0, cut));
             rest = rest.slice(cut).replace(/^\n/, '');
         }
@@ -92,7 +97,7 @@
         if (!n) {
             n = ++msgSeq;
             byId.set(id, n);
-            cache.set(n, { num: n, id, text: '', markup: null, page: 0 });
+            cache.set(n, { num: n, id, text: '', md: '', markup: null, page: 0, v2: true });
             if (cache.size > 500) {
                 const old = cache.keys().next().value;
                 byId.delete(cache.get(old).id);
@@ -102,33 +107,102 @@
         return cache.get(n);
     }
 
-    // ── Кнопки: у Discord максимум 5 рядов по 5, большие меню листаются ──
-    function components(msg) {
+    // ── Кнопки ──
+    // Сообщения уходят в формате Components V2: до 40 компонентов (текст + ряды + кнопки), а не 5 рядов,
+    // поэтому меню Telegram помещаются целиком и в том же порядке. Если не помещается (длинные списки) — листается.
+    // Сообщения, отправленные до обновления (v2 === false), остаются на старой схеме: 5 рядов.
+    const cd = b => String(b.callback_data || '');
+    // примерная ширина подписи в «em»: эмодзи шире букв
+    const emWidth = s => Array.from(String(s)).reduce((w, ch) => w + (/[\u200b-\u200d\ufe00-\ufe0f]/.test(ch) ? 0 : /\s/.test(ch) ? 0.3 : ch.codePointAt(0) > 0x2000 ? 1.2 : 0.6), 0);
+    const FILL = '\u3164';                   // «пустая» буква: единственный способ сделать кнопку без видимой подписи
+    let usedSpacer = false;
+
+    // Крест движения (вперёд сверху по центру, влево/назад/вправо под ним) и ряд «прыжок/удар/сесть».
+    // У Discord кнопки не растягиваются на всю ширину, как в Telegram, поэтому одиночные кнопки жмутся влево.
+    function arrange(rows) {
+        const kinds = { f: /^move_forward_/, l: /^move_left_/, r: /^move_right_/, b: /^move_back_/,
+                        j: /^move_jump_/, p: /^move_punch_/, s: /^move_(?:sit|stand)_/ };
+        const got = {};
+        rows.forEach(r => r.forEach(b => { for (const k in kinds) if (!got[k] && kinds[k].test(cd(b))) got[k] = b; }));
+        if (!(got.f && got.l && got.r && got.b)) return rows;
+        const acts = got.j && got.p && got.s ? [got.j, got.p, got.s] : [];
+        const mine = new Set([got.f, got.l, got.r, got.b].concat(acts));
+        const out = [];
+        rows.forEach(r => {
+            const keep = r.filter(b => !mine.has(b));
+            if (r.includes(got.f)) {
+                out.push([{ spacer: emWidth(got.l.text) }, got.f, { spacer: emWidth(got.r.text) }], [got.l, got.b, got.r]);
+                if (acts.length) out.push(acts);
+            }
+            if (keep.length) out.push(keep);
+        });
+        return out;
+    }
+
+    function layout(msg) {
         const m = msg.markup;
-        if (!m) return [];
-        if (m.force_reply) return [{ type: 1, components: [{ type: 2, style: 4, label: '✖️ Отмена', custom_id: 'x' }] }];
+        if (!m || m.force_reply) return [];
         let rows = [];
-        (m.inline_keyboard || []).forEach(r => { for (let i = 0; i < r.length; i += 5) rows.push(r.slice(i, i + 5)); });
-        if (rows.length > 5) {
-            const pages = Math.ceil(rows.length / 4);
-            msg.page = ((msg.page % pages) + pages) % pages;
-            rows = rows.slice(msg.page * 4, msg.page * 4 + 4).concat([[
-                { text: '◀️', pg: msg.page - 1 }, { text: (msg.page + 1) + '/' + pages, off: true }, { text: '▶️', pg: msg.page + 1 }
-            ]]);
-        }
-        let n = 0;
-        return rows.filter(r => r.length).map(r => ({
+        arrange(m.inline_keyboard || []).forEach(r => { for (let i = 0; i < r.length; i += 5) rows.push(r.slice(i, i + 5)); });
+        rows = rows.filter(r => r.length);
+        const v2 = msg.v2 !== false;
+        const cost = r => v2 ? 1 + r.length : 1;          // в V2 считаются и ряды, и кнопки
+        const budget = v2 ? 39 : 5;                        // 40 минус текстовый блок
+        if (rows.reduce((n, r) => n + cost(r), 0) <= budget) { msg.page = 0; return rows; }
+        const room = budget - (v2 ? 4 : 1);                // место под ряд «◀️ 1/3 ▶️»
+        const pages = [];
+        let cur = [], used = 0;
+        rows.forEach(r => {
+            if (cur.length && used + cost(r) > room) { pages.push(cur); cur = []; used = 0; }
+            cur.push(r); used += cost(r);
+        });
+        if (cur.length) pages.push(cur);
+        msg.page = ((msg.page % pages.length) + pages.length) % pages.length;
+        return pages[msg.page].concat([[
+            { text: '◀️', pg: msg.page - 1 }, { text: (msg.page + 1) + '/' + pages.length, off: true }, { text: '▶️', pg: msg.page + 1 }
+        ]]);
+    }
+
+    function components(msg) {
+        usedSpacer = false;
+        if (msg.markup && msg.markup.force_reply) return [{ type: 1, components: [{ type: 2, style: 4, label: '✖️ Отмена', custom_id: 'x' }] }];
+        let n = 0, k = 0;
+        return layout(msg).map(r => ({
             type: 1,
             components: r.map(b => {
-                const label = Array.from(String(b.text)).slice(0, 80).join('');
+                if (b.spacer !== undefined) {
+                    if (!SPACERS) return null;
+                    usedSpacer = true;
+                    return { type: 2, style: 2, label: FILL.repeat(Math.max(1, Math.round(b.spacer))), custom_id: 's' + (++k), disabled: true };
+                }
+                const label = Array.from(String(b.text)).slice(0, 80).join('') || '\u200b';
                 const link = b.url || (b.web_app && b.web_app.url);
                 if (link) return { type: 2, style: 5, label, url: link };
                 n++;
-                const style = /^✅/.test(label) ? 3 : /^(❌|✖|🚫|🔴)/.test(label) ? 4 : 2;
+                // цвет: как задан кнопке в боте (success/danger/primary), иначе по значку в начале подписи
+                const style = { primary: 1, success: 3, danger: 4 }[b.style] || (/^✅/.test(label) ? 3 : /^(❌|✖|🚫|🔴)/.test(label) ? 4 : 2);
                 const custom_id = b.off ? 'o' + n : b.pg !== undefined ? 'p' + n + '|' + b.pg : ('d' + n + '|' + (b.callback_data || '')).slice(0, 100);
                 return { type: 2, style, label, custom_id, disabled: !!b.off };
-            })
-        }));
+            }).filter(Boolean)
+        })).filter(r => r.components.length);
+    }
+
+    // тело запроса: V2 — текст внутри компонентов, обычное — текст в content
+    function payload(msg, flags) {
+        const rows = components(msg);
+        if (msg.v2 === false) return { content: msg.md || '\u200b', components: rows };
+        return { flags: V2 | (flags || 0), components: [{ type: 10, content: msg.md || '\u200b' }].concat(rows) };
+    }
+    async function deliver(method, path, msg, flags) {
+        const go = () => http(method, path, Object.assign(payload(msg, flags), { allowed_mentions: { parse: [] } }));
+        try { return await go(); }
+        catch (e) {
+            // если Discord не принял пустые кнопки — дальше работаем без них (крест превращается в обычные ряды)
+            if (!(SPACERS && usedSpacer && e.status === 400 && e.code === 50035)) throw e;
+            SPACERS = false;
+            log('Discord не принял кнопки-подложки, выключаю их:', e.detail);
+            return go();
+        }
     }
     // клавиатура Discord → telegram-клавиатура (Code.js читает её для «Назад»)
     function fromComponents(rows) {
@@ -144,22 +218,17 @@
         let msg = null;
         for (let i = 0; i < parts.length; i++) {
             const last = i === parts.length - 1;
-            const draft = { markup: last ? markup : null, page: 0 };
-            const r = await http('POST', '/channels/' + CHANNEL + '/messages', {
-                content: parts[i], components: components(draft),
-                flags: (silent ? SILENT : 0) | NO_EMBEDS,
-                allowed_mentions: { parse: [] }          // @everyone из игрового чата никого не пингует
-            });
+            const draft = { markup: last ? markup : null, page: 0, md: parts[i], v2: true };
+            const r = await deliver('POST', '/channels/' + CHANNEL + '/messages', draft, silent ? SILENT : 0);
             if (last) {
                 msg = entry(r.id);
-                msg.text = plain(text); msg.markup = markup; msg.page = draft.page;
+                msg.text = plain(text); msg.md = parts[i]; msg.markup = markup; msg.page = draft.page; msg.v2 = true;
             }
         }
         return msg;
     }
 
-    const patch = (msg, body) => http('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id,
-        Object.assign({ allowed_mentions: { parse: [] } }, body));
+    const edit = msg => deliver('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id, msg);
     const remove = msg => http('DELETE', '/channels/' + CHANNEL + '/messages/' + msg.id);
     function known(num) {
         const msg = cache.get(Number(num));
@@ -184,7 +253,7 @@
     function closePrompt(msg) {
         if (!msg || !msg.markup || !msg.markup.force_reply) return;
         msg.markup = null;
-        patch(msg, { components: [] }).catch(e => log('кнопка отмены:', e.message));
+        edit(msg).catch(e => log('кнопка отмены:', e.message));
     }
     function dropPrompt() {
         if (pendingPrompt) closePrompt(pendingPrompt);
@@ -202,13 +271,16 @@
 
         const msg = entry(d.message.id);
         if (!msg.text && !msg.markup) {
-            msg.text = unmd(d.message.content);
+            msg.v2 = ((d.message.flags || 0) & V2) !== 0;
+            msg.md = msg.v2 ? (d.message.components || []).filter(c => c.type === 10).map(c => c.content).join('\n') : (d.message.content || '');
+            msg.text = unmd(msg.md);
             msg.markup = fromComponents(d.message.components);
         }
         const id = String(d.data.custom_id);
         const arg = id.slice(id.indexOf('|') + 1);
         if (id === 'x') { pendingPrompt = null; return remove(msg); }
-        if (id[0] === 'p') { msg.page = Number(arg); return patch(msg, { components: components(msg) }); }
+        if (id[0] === 'p') { msg.page = Number(arg); return edit(msg); }
+        if (id[0] === 's' || id[0] === 'o') return;
         dropPrompt();
         push({ callback_query: { id: d.id, data: arg, from: { id: chatId() }, message: {
             message_id: msg.num, chat: { id: chatId() }, text: msg.text, reply_markup: msg.markup || undefined
@@ -315,9 +387,10 @@
             const msg = known(p.message_id);
             const html = p.text !== undefined ? p.text : p.caption;
             msg.text = plain(html);
+            msg.md = split(md(html), msg.v2 === false ? MAX_V1 : MAX_V2)[0];
             msg.markup = parseMarkup(p.reply_markup);
             msg.page = 0;
-            await patch(msg, { content: split(md(html))[0], components: components(msg) });
+            await edit(msg);
             return true;
         },
         editMessageCaption(p) { return methods.editMessageText(p); },
@@ -325,7 +398,7 @@
             const msg = known(p.message_id);
             msg.markup = parseMarkup(p.reply_markup);
             msg.page = 0;
-            await patch(msg, { components: components(msg) });
+            await edit(msg);
             return true;
         },
         async deleteMessage(p) {
