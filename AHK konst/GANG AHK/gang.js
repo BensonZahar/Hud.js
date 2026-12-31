@@ -1813,11 +1813,11 @@ _gangDialogIntercept = function (args) {
 // (по старому моду банкомат открывается входом в пикап, а не клавишей).
 // 01.01.2027 1:01 — перевод х2 проверен и исправлен, диалог переделан на нашем клиенте.
 // Повтор из окна суммы и чтение балансов добавлены после этой отметки, в игре ещё не проверены.
-// Перед переводом в консоль пишутся наличные (из HUD) и банковский счёт (пункт «Баланс» банкомата).
+// Перед переводом в консоль пишутся наличные (из HUD) и банковский счёт (из клиента, player/bankMoney).
 // После второго перевода выключается сам. Пункт виден и работает только у ATM_NICK.
 (function () {
 var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_COUNT = 2, ATM_TIMEOUT = 10000;
-// step: '' ждём банкомат | 'bal' ждём баланс | 'back' ждём меню после баланса | 'menu' ждём окно счёта | 'acc' ждём окно суммы | 'sum' ждём итог
+// step: '' ждём банкомат | 'menu' ждём окно счёта | 'acc' ждём окно суммы | 'sum' ждём итог
 var atm = { enabled: false, step: '', sentAt: 0, startAt: 0, timer: null, times: null, done: [] };
 
 function isMe() {
@@ -1828,6 +1828,14 @@ function log(t) { console.log('[ATM-TEST] ' + t); }
 // Наличные — то, что сейчас показывает HUD
 function cash() {
     try { return window.getInterface('Hud').info.money; } catch (e) { return null; }
+}
+// Банковский счёт: сервер сам присылает его клиенту при входе и при каждом изменении
+function bank() {
+    try { return window.App.$store.getters['player/bankMoney']; } catch (e) { return null; }
+}
+function logBalances() {
+    log('перед переводом ' + (atm.done.length + 1) + ' | наличные: ' + money(cash()) +
+        ' | банковский счёт: ' + money(bank()));
 }
 // Номер пункта в меню банкомата (мод нумерует пункты: «7. Безналичный перевод»)
 function itemIndex(list, name) {
@@ -1894,6 +1902,7 @@ function finish(nextId) {
         if (nextId !== undefined) {
             atm.times = {};
             atm.startAt = Date.now();
+            logBalances();
             answer('sum', nextId, -1, ATM_SUM);
         }
         return;
@@ -1916,25 +1925,12 @@ function handle(info, list) {
     if (id >= 666 && id <= 698) return false;
 
     if (title === 'Банкомат' && style === 2) {
-        if (atm.step && atm.step !== 'back') { fail('сервер вернул меню банкомата'); return false; }
-        // Сразу после открытия сначала смотрим баланс, потом переводим
-        if (!atm.step) {
-            var bal = itemIndex(list, 'Баланс банковского счета');
-            if (bal !== -1) return answer('bal', id, bal, '');
-            log('нет пункта баланса | наличные: ' + money(cash()));
-        }
+        if (atm.step) { fail('сервер вернул меню банкомата'); return false; }
         var index = itemIndex(list, 'Безналичный перевод');
         if (index === -1) { fail('нет пункта перевода'); return false; }
         atm.startAt = Date.now();
         atm.times = {};
         return answer('menu', id, index, '');
-    }
-    if (title === 'Баланс счета' && atm.step === 'bal') {
-        var bank = rub(list, 'счету');
-        log('перед переводом ' + (atm.done.length + 1) + ' | наличные: ' + money(cash()) +
-            ' | банковский счёт: ' + money(bank));
-        if (bank === null) log('текст окна баланса: ' + list);
-        return answer('back', id, -1, '');   // «Назад» → снова меню банкомата
     }
     if (title === 'Безналичный перевод') {
         // Окно счёта и окно суммы называются одинаково — различаем по кнопке
@@ -1943,6 +1939,7 @@ function handle(info, list) {
         if (atm.step === 'acc' && button === 'Перевести') {
             if (String(list).indexOf('№' + ATM_ACCOUNT) === -1) { fail('в окне суммы другой счёт'); return false; }
             lap('поиск счёта');
+            logBalances();
             return answer('sum', id, -1, ATM_SUM);
         }
         if (atm.step) fail('сервер не принял ввод, смотри чат');
@@ -1955,7 +1952,8 @@ function handle(info, list) {
             return atm.enabled;   // после последнего перевода окно остаётся игроку
         }
         // Обычное итоговое окно: не показываем и сами жмём «Ок»
-        log('после перевода на банковском счёте: ' + money(rub(list, 'Остаток на Вашем счету')));
+        log('после перевода на банковском счёте: ' + money(bank()) +
+            ' | в окне сервера: ' + money(rub(list, 'Остаток на Вашем счету')));
         finish();
         return ack(id);
     }
@@ -1974,7 +1972,7 @@ _waitFor(function () { return typeof window.addDialogInQueue === 'function'; }, 
 var origItems = _gangMenuItems, origSelect = _gangMenuSelect;
 _gangMenuItems = function () {
     var items = origItems.apply(this, arguments);
-    if (_gangPage === 'main' && isMe()) items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТТ | ' + _gangState(atm.enabled) });
+    if (_gangPage === 'main' && isMe()) items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТТ3 | ' + _gangState(atm.enabled) });
     return items;
 };
 _gangMenuSelect = function (index) {
