@@ -1806,68 +1806,110 @@ _gangDialogIntercept = function (args) {
 // ==================== ЗИМА ИВЕНТ — END ====================
 
 // ==================== ТЕСТ БАНКОМАТ — BEGIN ====================
-// Вкл в меню АХК: при открытии банкомата сразу выбирается «Безналичный перевод».
-// Пункт виден и работает только у ATM_NICK. Мод не меняется: отвечаем на его же диалог.
+// Тест: два перевода по ATM_SUM на счёт ATM_ACCOUNT с замером задержек сервера.
+// Вкл в меню АХК → открыть банкомат → перевод проходит сам → открыть банкомат ещё раз.
+// После второго перевода выключается сам. Пункт виден и работает только у ATM_NICK.
 (function () {
-var ATM_NICK = 'Deni_Unreal';
-var atm = { enabled: false, pending: 0, skip: 0, inTransfer: false };
+var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_COUNT = 2, ATM_TIMEOUT = 10000;
+// step: '' ждём банкомат | 'menu' ждём окно счёта | 'acc' ждём окно суммы | 'sum' ждём итог
+var atm = { enabled: false, step: '', sentAt: 0, startAt: 0, timer: null, times: null, done: [] };
 
 function isMe() {
     try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
 }
 function clean(t) { return String(t || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '').trim(); }
+function log(t) { console.log('[ATM-TEST] ' + t); }
 
-// true = диалог банкомата обработан сами, окно не показываем
-function handle(info, list) {
-    var p;
-    try { p = JSON.parse(String(info).trim()); } catch (e) { return false; }
-    var id = parseInt(p[0], 10), style = parseInt(p[1], 10), title = clean(p[2]);
-    // id у всех диалогов мода одинаковый (номер слота, обычно 0), поэтому помним, какое окно открыто сейчас
-    atm.inTransfer = title === 'Безналичный перевод';
-    if (atm.inTransfer) { atm.pending = 0; return false; }
-    if (title !== 'Банкомат' || style !== 2 || !atm.enabled || !isMe()) return false;
-
-    var now = Date.now();
-    // Нажали «Отмена» в переводе — показываем обычное меню банкомата, иначе из него не выйти
-    if (now - atm.skip < 3000) { atm.skip = 0; return false; }
-    // Сервер вернул меню вместо перевода (например, уровень меньше 2) — тоже показываем как есть
-    if (now - atm.pending < 5000) { atm.pending = 0; return false; }
-
-    // Мод нумерует пункты: «7. Безналичный перевод» — номер перед сравнением убираем
-    var index = String(list || '').split(/<n>|\n/)
-        .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
-        .indexOf('Безналичный перевод');
-    if (index === -1) { console.warn('[ATM-TEST] пункт перевода не найден: ' + list); return false; }
-    console.log('[ATM-TEST] выбираю «Безналичный перевод», строка ' + index);
-
-    atm.pending = now;
+function off() {
+    clearTimeout(atm.timer);
+    atm.enabled = false;
+    atm.step = '';
+}
+function fail(why) {
+    off();
+    log('СТОП: ' + why + ' | успешных переводов: ' + atm.done.length);
+    _gangNote('~r~Тест банкомат остановлен~n~~w~' + why);
+}
+// Ответ на диалог мода и запуск таймера следующего шага
+function answer(step, id, listitem, text) {
+    atm.step = step;
+    clearTimeout(atm.timer);
+    atm.timer = setTimeout(function () { fail('нет ответа на шаге ' + step + ', смотри чат'); }, ATM_TIMEOUT);
     setTimeout(function () {
+        atm.sentAt = Date.now();
         var send = window.sendClientEventHandle || window.sendClientEvent;
-        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, index, '');
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, listitem, text);
     }, 0);
     return true;
 }
+function lap(name) {
+    var ms = Date.now() - atm.sentAt;
+    atm.times[name] = ms;
+    log('перевод ' + (atm.done.length + 1) + ', ' + name + ': ' + ms + ' мс');
+}
+function finish() {
+    clearTimeout(atm.timer);
+    lap('проведение');
+    atm.times.total = Date.now() - atm.startAt;
+    atm.times.endAt = Date.now();
+    atm.done.push(atm.times);
+    atm.step = '';
+    var n = atm.done.length;
+    log('перевод ' + n + ' готов за ' + atm.times.total + ' мс');
+    if (n < ATM_COUNT) {
+        _gangNote('~g~Перевод ' + n + ': ' + atm.times.total + ' мс~n~~w~Открой банкомат ещё раз');
+        return;
+    }
+    var a = atm.done[0], b = atm.done[1];
+    off();
+    log('ИТОГ: 1-й ' + a.total + ' мс, 2-й ' + b.total + ' мс, между ними ' + (b.endAt - b.total - a.endAt) + ' мс');
+    log('по шагам 1-й: ' + JSON.stringify(a) + ' | 2-й: ' + JSON.stringify(b));
+    _gangNote('~g~Тест готов~n~~w~1-й: ' + a.total + ' мс~n~2-й: ' + b.total + ' мс');
+}
 
-_waitFor(function () {
-    return typeof window.addDialogInQueue === 'function' && typeof window.sendClientEvent === 'function';
-}, function () {
+// true = диалог обработали сами, окно не показываем
+function handle(info, list) {
+    if (!atm.enabled || !isMe()) return false;
+    var p;
+    try { p = JSON.parse(String(info).trim()); } catch (e) { return false; }
+    var id = parseInt(p[0], 10), style = parseInt(p[1], 10), title = clean(p[2]);
+    // Свои меню АХК не трогаем
+    if (id >= 666 && id <= 698) return false;
+
+    if (title === 'Банкомат' && style === 2) {
+        if (atm.step) { fail('сервер вернул меню банкомата'); return false; }
+        // Мод нумерует пункты: «7. Безналичный перевод»
+        var index = String(list || '').split(/<n>|\n/)
+            .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
+            .indexOf('Безналичный перевод');
+        if (index === -1) { fail('нет пункта перевода'); return false; }
+        atm.startAt = Date.now();
+        atm.times = {};
+        return answer('menu', id, index, '');
+    }
+    if (title === 'Безналичный перевод') {
+        // Окно счёта и окно суммы называются одинаково — различаем по кнопке
+        var button = clean(p[4]);
+        if (atm.step === 'menu' && button === 'Далее') { lap('окно счёта'); return answer('acc', id, -1, ATM_ACCOUNT); }
+        if (atm.step === 'acc' && button === 'Перевести') {
+            if (String(list).indexOf('№' + ATM_ACCOUNT) === -1) { fail('в окне суммы другой счёт'); return false; }
+            lap('поиск счёта');
+            return answer('sum', id, -1, ATM_SUM);
+        }
+        if (atm.step) fail('сервер не принял ввод, смотри чат');
+        return false;
+    }
+    // Итоговое окно показываем как есть
+    if (title === 'Перевод завершен' && atm.step === 'sum') finish();
+    return false;
+}
+
+_waitFor(function () { return typeof window.addDialogInQueue === 'function'; }, function () {
     var add = window.addDialogInQueue;
     window.addDialogInQueue = function (info, list) {
         if (handle(info, list)) return;
         return add.apply(this, arguments);
     };
-    // Ловим «Отмена» в окнах перевода
-    ['sendClientEvent', 'sendClientEventHandle'].forEach(function (fn) {
-        var prev = window[fn];
-        if (typeof prev !== 'function') return;
-        window[fn] = function (event, name, id, button) {
-            if (name === 'OnDialogResponse' && atm.inTransfer) {
-                if (Number(button) !== 1) atm.skip = Date.now();
-                atm.inTransfer = false;
-            }
-            return prev.apply(this, arguments);
-        };
-    });
 });
 
 // ── пункт меню ──
@@ -1881,9 +1923,11 @@ _gangMenuSelect = function (index) {
     var it = _shownGangItems[index];
     if (!it || it.id !== 'testatm') return origSelect.apply(this, arguments);
     if (!isMe()) return;
-    atm.enabled = !atm.enabled;
-    atm.pending = atm.skip = 0;
-    _gangNote('~w~Тест банкомат~n~' + (atm.enabled ? '~g~Вкл' : '~r~Выкл'));
+    var on = !atm.enabled;
+    off();
+    atm.enabled = on;
+    if (on) atm.done = [];
+    _gangNote('~w~Тест банкомат~n~' + (on ? '~g~Вкл~n~~w~Открой банкомат' : '~r~Выкл'));
     setTimeout(function () { _gangShowPage('main'); }, 50);
 };
 })();
