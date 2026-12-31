@@ -4,14 +4,15 @@
 // Токен в лончере: ds.ТОКЕН_БОТА@ID_КАНАЛА. Без @ID — личные сообщения владельцу бота.
 // Команды и кнопки принимаются только от владельца бота.
 // Боту в Discord нужен переключатель «Message Content Intent» (Бот → Privileged Gateway Intents), если используется канал сервера.
-// Скрины и голос (моды клиента) пока не поддерживаются.
+// Скрины и голос шлют сами моды клиента (hm_ds.h): нужна сборка, у которой в статусе есть "ds":1.
+// Боту в канале нужны права «Прикреплять файлы» и «Отправлять голосовые сообщения».
 // Сообщения идут в формате Components V2 (до 40 компонентов вместо 5 рядов кнопок), поэтому меню Telegram помещаются целиком.
 (function () {
     if (window.__hbDs) return;
 
     const API = 'https://discord.com/api/v10';
     const TG_RE = /^https:\/\/api\.telegram\.org\/bot(ds\.[^\/]+)\/(\w+)(?:\?(.*))?$/;
-    const MOD_RE = /^http:\/\/127\.0\.0\.1:\d+\/(?:screen|voice)\//;
+    const MOD_RE = /^(http:\/\/127\.0\.0\.1:\d+\/(?:screen|voice))\/(tg|cfg|tgstatus)(?:\?(.*))?$/;
     const SILENT = 4096, NO_EMBEDS = 4, V2 = 32768;
     const MAX_V2 = 3900, MAX_V1 = 1900;     // текст в Components V2 — до 4000 знаков, в обычном сообщении — до 2000
     let SPACERS = true;                      // пустые кнопки-подложки для креста движения (отключаются сами, если Discord их не примет)
@@ -190,7 +191,7 @@
     // тело запроса: V2 — текст внутри компонентов, обычное — текст в content
     function payload(msg, flags) {
         const rows = components(msg);
-        if (msg.v2 === false) return { content: msg.md || '\u200b', components: rows };
+        if (msg.v2 === false) return msg.md ? { content: msg.md, components: rows } : { components: rows };   // без content подпись под фото не меняется
         return { flags: V2 | (flags || 0), components: [{ type: 10, content: msg.md || '\u200b' }].concat(rows) };
     }
     async function deliver(method, path, msg, flags) {
@@ -228,7 +229,7 @@
         return msg;
     }
 
-    const edit = msg => deliver('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id, msg);
+    const edit = msg => { msg.mod = false; return deliver('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id, msg); };
     const remove = msg => http('DELETE', '/channels/' + CHANNEL + '/messages/' + msg.id);
     function known(num) {
         const msg = cache.get(Number(num));
@@ -270,7 +271,11 @@
         answer({ type: 6 });
 
         const msg = entry(d.message.id);
-        if (!msg.text && !msg.markup) {
+        const file = (d.message.attachments || [])[0];
+        if (file) msg.kind = /^image\//.test(file.content_type || '') ? 'photo' : 'file';
+        // сообщение прислал или изменил мод (скрин, подпись голосового) — берём то, что сейчас в Discord
+        if (msg.mod || (!msg.text && !msg.markup)) {
+            msg.mod = false;
             msg.v2 = ((d.message.flags || 0) & V2) !== 0;
             msg.md = msg.v2 ? (d.message.components || []).filter(c => c.type === 10).map(c => c.content).join('\n') : (d.message.content || '');
             msg.text = unmd(msg.md);
@@ -282,9 +287,11 @@
         if (id[0] === 'p') { msg.page = Number(arg); return edit(msg); }
         if (id[0] === 's' || id[0] === 'o') return;
         dropPrompt();
-        push({ callback_query: { id: d.id, data: arg, from: { id: chatId() }, message: {
-            message_id: msg.num, chat: { id: chatId() }, text: msg.text, reply_markup: msg.markup || undefined
-        } } });
+        const message = { message_id: msg.num, chat: { id: chatId() }, reply_markup: msg.markup || undefined };
+        // как в Telegram: у фото подпись (caption), а не текст — по message.photo Screen.js заменяет картинку на месте
+        if (msg.kind === 'photo') { message.photo = [{}]; message.caption = msg.text; }
+        else message.text = msg.text;
+        push({ callback_query: { id: d.id, data: arg, from: { id: chatId() }, message } });
     }
 
     let toldIntent = false;
@@ -426,6 +433,69 @@
         return queue.slice();
     }
 
+    // ── Моды скрина и голоса ───────────────────────────────────
+    // Токен отдаём только моду, который умеет Discord ("ds":1): старая сборка отправила бы его на серверы Telegram.
+    const dsMods = {};
+    function local(url, timeout) {
+        return new Promise((resolve, reject) => {
+            const x = new XMLHttpRequest();
+            orig.open.call(x, 'GET', url, true);
+            x.timeout = timeout;
+            x.onload = () => { try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(new Error('мод ответил не JSON')); } };
+            x.onerror = x.ontimeout = () => reject(new Error('мод не отвечает'));
+            orig.send.call(x, null);
+        });
+    }
+    // клавиатура Telegram → {"components":[…]}, мод вставляет это в сообщение как есть
+    function modKeyboard(markup) {
+        const rows = components({ markup, page: 0, v2: false });
+        return rows.length ? JSON.stringify({ components: rows }) : '';
+    }
+    async function modQuery(query) {
+        const parts = query.split('&').map(p => {
+            const i = p.indexOf('=');
+            return [p.slice(0, i), decodeURIComponent(p.slice(i + 1))];
+        });
+        const key = parts.find(p => p[0] === 'k');
+        if (key && !TOKEN) [TOKEN, TARGET = ''] = key[1].slice(3).split('@');
+        if (key) await ensureReady();                   // моду нужен готовый ID канала (в том числе для личных сообщений)
+        const out = [];
+        parts.forEach(([name, value]) => {
+            if (name === 'k') value = 'ds.' + TOKEN + '@' + CHANNEL;
+            else if ((name === 'kb' || name === 'kbp') && value) value = modKeyboard(JSON.parse(value));
+            else if (name === 'm') {                    // номер сообщения → настоящий ID Discord
+                const msg = cache.get(Number(value));
+                if (msg) out.push('dsm=' + msg.id);
+            }
+            out.push(name + '=' + encodeURIComponent(value));
+        });
+        return out.join('&');
+    }
+    async function handleMod(xhr) {
+        const [, base, action, query] = xhr.__hbDs.mod;
+        const reply = data => respond(xhr, 200, data);
+        try {
+            if (action === 'tgstatus') {
+                const st = await local(base + '/tgstatus', 2000);
+                if (st.dsmid) {                         // мод отправил фото: выдаём скрипту обычный номер сообщения
+                    const msg = entry(st.dsmid);
+                    if (st.state === 2) { msg.kind = 'photo'; msg.mod = true; msg.v2 = false; msg.page = 0; }
+                    st.mid = msg.num;
+                }
+                return reply(st);
+            }
+            if (!dsMods[base]) {
+                const st = await local(base + '/status', 2000);
+                if (st.ds !== 1) return reply({ ok: false, err: 'клиент старый: для Discord нужна новая сборка модов (соберите и перезапустите игру)' });
+                dsMods[base] = true;
+            }
+            reply(await local(base + '/' + action + '?' + await modQuery(query || ''), 5000));
+        } catch (e) {
+            log('мод:', e.message);
+            respond(xhr, 0);
+        }
+    }
+
     // ── Перехват XHR ───────────────────────────────────────────
     function respond(xhr, status, data) {
         if (xhr.__hbDs.aborted) return;
@@ -459,16 +529,19 @@
         const u = String(url);
         const tg = u.match(TG_RE);
         if (tg) this.__hbDs = { token: decodeURIComponent(tg[1]), method: tg[2], query: tg[3] };
-        // моды скрина и голоса умеют только Telegram и VK: токен Discord им не отдаём, иначе он уйдёт на чужой сервер
-        else if (MOD_RE.test(u) && /[?&]k=ds\./.test(u)) this.__hbDs = { mod: true };
-        else { this.__hbDs = null; return orig.open.apply(this, arguments); }
+        else {
+            const mm = u.match(MOD_RE);
+            // моды: всё, где есть наш токен или кнопки, и статус отправки снимка (в нём ID сообщения Discord)
+            if (mm && (/(^|&)(k=ds\.|kbp?=)/.test(mm[3] || '') || (mm[2] === 'tgstatus' && /\/screen$/.test(mm[1])))) this.__hbDs = { mod: mm };
+            else { this.__hbDs = null; return orig.open.apply(this, arguments); }
+        }
     };
     P.setRequestHeader = function () { if (!this.__hbDs) return orig.header.apply(this, arguments); };
     P.getResponseHeader = function () { return this.__hbDs ? null : orig.getHeader.apply(this, arguments); };
     P.abort = function () { if (!this.__hbDs) return orig.abort.apply(this, arguments); this.__hbDs.aborted = true; };
     P.send = function (body) {
         if (!this.__hbDs) return orig.send.apply(this, arguments);
-        if (this.__hbDs.mod) setTimeout(() => respond(this, 200, { ok: false, err: 'Discord: скрины и голос пока не поддерживаются' }), 0);
+        if (this.__hbDs.mod) handleMod(this);
         else handle(this, body);
     };
 
