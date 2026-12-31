@@ -1810,13 +1810,17 @@ _gangDialogIntercept = function (args) {
 //   • перевод 1 руб на счёт ATM_ACCOUNT с замером задержек сервера;
 //   • перевод всего: наличные кладутся на банковский счёт, затем весь счёт уходит на ATM_ACCOUNT
 //     (сначала окно подтверждения с суммой и комиссией).
-// Вкл в меню → открыть банкомат → всё проходит само, после одного перевода режим выключается.
+// Вкл в меню → открыть банкомат → всё проходит само, после одного перевода режим выключается,
+// и банкомат открывается снова сам (OnInteractionsClick — то же, что клик по «Использовать банкомат»).
 // Балансы пишутся в консоль: наличные из HUD, банковский счёт из клиента (player/bankMoney).
 // 01.01.2027 1:01 — перевод х2 проверен и исправлен, диалог переделан на нашем клиенте.
 // 01.01.2027 — двойной перевод убран: в конечном итоге осталось починить один.
 // Перевод всего добавлен после этих отметок, в игре ещё не проверен.
+// Автооткрытие банкомата после перевода: команда OnInteractionsClick 413 проверена вручную в консоли
+// (sendClientKeyEvent('Alt') на этом клиенте не работает — нет обработчика), в самом тесте ещё не проверено.
 (function () {
 var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_TIMEOUT = 10000, ATM_ASK_ID = 697;
+var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 413, ATM_OPEN_DELAY = 500;
 // mode: 'one' 1 руб | 'all' всё
 // step: '' ждём банкомат | 'put' список сумм | 'putsum' ввод суммы | 'dep' меню после пополнения |
 //       'menu' окно счёта | 'acc' окно суммы | 'sum' итог
@@ -1890,12 +1894,30 @@ function ack(id) {
     }, 0);
     return true;
 }
+// То же действие, что клик по подсказке у банкомата; номер берём из самой подсказки
+function openAtm() {
+    var type = ATM_ACTION_TYPE;
+    try {
+        window.App.components.Interactions.open.params.forEach(function (row) {
+            if (row[1] === ATM_ACTION) type = row[0];
+        });
+    } catch (e) {}
+    log('открываю банкомат (действие ' + type + ')');
+    try {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnInteractionsClick', type);
+    } catch (e) {
+        log('не удалось открыть банкомат: ' + e.message);
+    }
+}
 function finish() {
     lap('проведение');
     atm.times.total = Date.now() - atm.startAt;
     off();
     log('ИТОГ: перевод за ' + atm.times.total + ' мс | ' + JSON.stringify(atm.times));
     _gangNote('~g~Тест готов~n~~w~Перевод: ' + atm.times.total + ' мс');
+    // Итоговое окно закроется ответом ack() сразу, банкомат открываем чуть позже
+    setTimeout(openAtm, ATM_OPEN_DELAY);
 }
 function toTransfer(id, list) {
     var index = itemIndex(list, 'Безналичный перевод');
