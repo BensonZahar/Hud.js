@@ -1817,6 +1817,7 @@ _gangDialogIntercept = function (args) {
 // 01.01.2027 — двойной перевод убран: в конечном итоге осталось починить один.
 // Перевод всего добавлен после этих отметок, в игре ещё не проверен.
 // Третья кнопка «АВТО-ALT»: перевод 1 руб, банкомат открывается сам, как только у него появляется подсказка ALT.
+// Четвёртая кнопка — то же самое, но «перевод всего» (сначала окно подтверждения).
 // Подсказку ловим по событию (Vue-наблюдатель за Interactions + хук openInterface), без опроса по таймеру.
 // Автооткрытие банкомата после перевода: команда OnInteractionsClick 413 проверена вручную в консоли
 // (sendClientKeyEvent('Alt') на этом клиенте не работает — нет обработчика), в самом тесте ещё не проверено.
@@ -1826,7 +1827,7 @@ var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 
 // mode: 'one' 1 руб | 'all' всё
 // step: '' ждём банкомат | 'put' список сумм | 'putsum' ввод суммы | 'dep' меню после пополнения |
 //       'menu' окно счёта | 'acc' окно суммы | 'sum' итог
-var atm = { enabled: false, auto: false, unwatch: null, openedAt: 0, asking: false, mode: 'one', step: '', sentAt: 0, startAt: 0, timer: null, times: null };
+var atm = { enabled: false, auto: false, unwatch: null, openedAt: 0, asking: false, askAuto: false, mode: 'one', step: '', sentAt: 0, startAt: 0, timer: null, times: null };
 
 function isMe() {
     try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
@@ -2048,20 +2049,23 @@ function arm(mode, auto) {
         atm.timer = setTimeout(function () {
             if (!atm.step) { off(); log('авто-ALT: банкомат не появился за ' + ATM_AUTO_WAIT / 1000 + ' с, выключено'); _gangNote('~r~Авто-ALT выключен~n~~w~Банкомат не найден'); }
         }, ATM_AUTO_WAIT);
-        _gangNote('~w~Тест банкомат АВТО-ALT~n~~g~Вкл~n~~w~Подойди к банкомату');
+        _gangNote('~w~Тест банкомат АВТО-ALT' + (mode === 'all' ? ' (всё)' : '') + '~n~~g~Вкл~n~~w~Подойди к банкомату');
         return;
     }
     _gangNote('~w~Тест банкомат~n~~g~Вкл~n~~w~Открой банкомат');
 }
 // Подтверждение перед переводом всех денег
-function askAll() {
+function askAll(auto) {
     var c = Number(cash()) || 0, b = Number(bank()) || 0, total = c + b;
     if (!(total > 0)) { _gangNote('~r~Переводить нечего'); return; }
     atm.asking = true;
+    atm.askAuto = !!auto;
     window.addDialogInQueue('[' + ATM_ASK_ID + ',0,"Перевод всего","","Перевести всё","Отмена",0,0]',
         'Наличные: ' + c + ' руб<n>На банковском счёте: ' + b + ' руб<n><n>' +
         'Всё (' + total + ' руб) уйдёт на счёт №' + ATM_ACCOUNT + '.<n>' +
-        'Комиссия банка: ' + fee(total) + ' руб.<n><n>Отменить перевод будет нельзя.', 0);
+        'Комиссия банка: ' + fee(total) + ' руб.<n><n>' +
+        (auto ? 'Перевод начнётся сам, как только подойдёшь к банкомату (сумма возьмётся на тот момент).<n><n>' : '') +
+        'Отменить перевод будет нельзя.', 0);
 }
 
 // ── пункты меню ──
@@ -2071,22 +2075,23 @@ _gangMenuItems = function () {
     if (_gangPage === 'main' && isMe()) {
         items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТТ | ' + _gangState(atm.enabled && atm.mode === 'one' && !atm.auto) });
         items.push({ id: 'testatmauto', name: 'ТЕСТ БАНКОМАТ АВТО-ALT 1р | ' + _gangState(atm.enabled && atm.auto) });
-        items.push({ id: 'testatmall', name: 'ТЕСТ БАНКОМАТ ПЕРЕВОД ВСЕГО | ' + _gangState(atm.enabled && atm.mode === 'all') });
+        items.push({ id: 'testatmall', name: 'ТЕСТ БАНКОМАТ ПЕРЕВОД ВСЕГО | ' + _gangState(atm.enabled && atm.mode === 'all' && !atm.auto) });
+        items.push({ id: 'testatmallauto', name: 'ТЕСТ БАНКОМАТ АВТО-ALT ПЕРЕВОД ВСЕГО | ' + _gangState(atm.enabled && atm.mode === 'all' && atm.auto) });
     }
     return items;
 };
 _gangMenuSelect = function (index) {
     var it = _shownGangItems[index];
-    if (!it || (it.id !== 'testatm' && it.id !== 'testatmall' && it.id !== 'testatmauto')) return origSelect.apply(this, arguments);
+    if (!it || ['testatm', 'testatmall', 'testatmauto', 'testatmallauto'].indexOf(it.id) === -1) return origSelect.apply(this, arguments);
     if (!isMe()) return;
-    var auto = it.id === 'testatmauto';
-    var mode = it.id === 'testatmall' ? 'all' : 'one';
+    var auto = it.id === 'testatmauto' || it.id === 'testatmallauto';
+    var mode = it.id === 'testatmall' || it.id === 'testatmallauto' ? 'all' : 'one';
     if (atm.enabled && atm.mode === mode && atm.auto === auto) {
         off();
         _gangNote('~w~Тест банкомат~n~~r~Выкл');
     } else if (mode === 'all') {
         off();
-        setTimeout(askAll, 50);   // после закрытия меню
+        setTimeout(function () { askAll(auto); }, 50);   // после закрытия меню
         return;
     } else if (auto) {
         // меню не возвращаем: подсказка у банкомата должна остаться без диалога поверх
@@ -2100,7 +2105,7 @@ _gangMenuSelect = function (index) {
 _gangDialogIntercept = function (args) {
     if (atm.asking && args && args[0] === 'OnDialogResponse' && parseInt(args[1], 10) === ATM_ASK_ID) {
         atm.asking = false;
-        if (parseInt(args[2], 10) === 1 && isMe()) arm('all');
+        if (parseInt(args[2], 10) === 1 && isMe()) arm('all', atm.askAuto);
         else _gangNote('~w~Перевод всего~n~~r~Отменён');
         return true;
     }
