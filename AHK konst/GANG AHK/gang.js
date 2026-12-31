@@ -1818,17 +1818,39 @@ _gangDialogIntercept = function (args) {
 // Перевод всего добавлен после этих отметок, в игре ещё не проверен.
 // Третья кнопка «АВТО-ALT»: перевод 1 руб, банкомат открывается сам, как только у него появляется подсказка ALT.
 // Четвёртая кнопка — то же самое, но «перевод всего» (сначала окно подтверждения).
+// Пятый пункт меню — «Повторное открытие банкомата»: если выключить, после перевода банкомат не открывается ни в одном режиме.
+// Настройка запоминается (localStorage), по умолчанию включено.
+// GameText от проверок банкомата выключены по умолчанию (шестой пункт меню включает их обратно, выбор запоминается).
+// Всё то же самое пишется в консоль строками [ATM-TEST]. Ошибки теста тоже только в консоли, пока GameText выключен.
+// 01.01.2027 — найден баг с повторной отправкой в клиенте, уже исправлено by konst.
+// Шестой режим — «ДВОЙНОЙ ПЕРЕВОД 1р»: после первого перевода итоговое окно закрывается, банкомат открывается снова и идёт второй перевод 1 руб.
+// По старому моду клик по подсказке разрешён не чаще раза в секунду (INTERACTIONS_COLDDOWN_CLICK +1 с), поэтому между
+// кликами выдерживаем ATM_CLICK_GAP. Если подсказка после первого использования пропала, второй перевод стартует, когда она вернётся.
 // Подсказку ловим по событию (Vue-наблюдатель за Interactions + хук openInterface), без опроса по таймеру.
 // Автооткрытие банкомата после перевода: команда OnInteractionsClick 413 проверена вручную в консоли
 // (sendClientKeyEvent('Alt') на этом клиенте не работает — нет обработчика), в самом тесте ещё не проверено.
 (function () {
 var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_TIMEOUT = 10000, ATM_ASK_ID = 697;
-var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 413, ATM_OPEN_DELAY = 500, ATM_AUTO_WAIT = 60000, ATM_REOPEN = 3000;
+var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 413, ATM_OPEN_DELAY = 500, ATM_AUTO_WAIT = 60000, ATM_REOPEN = 3000, ATM_CLICK_GAP = 1100;
 // mode: 'one' 1 руб | 'all' всё
 // step: '' ждём банкомат | 'put' список сумм | 'putsum' ввод суммы | 'dep' меню после пополнения |
 //       'menu' окно счёта | 'acc' окно суммы | 'sum' итог
-var atm = { enabled: false, auto: false, unwatch: null, openedAt: 0, asking: false, askAuto: false, mode: 'one', step: '', sentAt: 0, startAt: 0, timer: null, times: null };
+var atm = { runs: 1, count: 0, results: [], clickAt: 0, holdUntil: 0, notes: loadFlag('gangAtmNotes', false), reopen: loadReopen(), enabled: false, auto: false, unwatch: null, openedAt: 0, asking: false, askAuto: false, mode: 'one', step: '', sentAt: 0, startAt: 0, timer: null, times: null };
 
+// Повторное открытие банкомата после перевода: вкл по умолчанию, выбор запоминается
+function loadFlag(key, def) {
+    try {
+        var v = window.localStorage.getItem(key);
+        return v === null ? def : v === '1';
+    } catch (e) { return def; }
+}
+function saveFlag(key, on) {
+    try { window.localStorage.setItem(key, on ? '1' : '0'); } catch (e) {}
+}
+function loadReopen() { return loadFlag('gangAtmReopen', true); }
+function saveReopen(on) { saveFlag('gangAtmReopen', on); }
+// GameText от тестов банкомата: показываем, только если включён пункт меню
+function atmNote(text) { if (atm.notes) _gangNote(text); }
 function isMe() {
     try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
 }
@@ -1867,12 +1889,15 @@ function off() {
     if (atm.unwatch) { try { atm.unwatch(); } catch (e) {} atm.unwatch = null; }
     atm.enabled = false;
     atm.auto = false;
+    atm.runs = 1;
+    atm.count = 0;
+    atm.results = [];
     atm.step = '';
 }
 function fail(why) {
     off();
     log('СТОП: ' + why + ' | ' + balances());
-    _gangNote('~r~Тест банкомат остановлен~n~~w~' + why);
+    atmNote('~r~Тест банкомат остановлен~n~~w~' + why);
 }
 // Ответ на диалог мода и запуск таймера следующего шага
 function answer(step, id, listitem, text) {
@@ -1908,6 +1933,9 @@ function openAtm() {
         });
     } catch (e) {}
     log('открываю банкомат (действие ' + type + ')');
+    if (!atmPrompt()) log('подсказки у банкомата сейчас нет — сервер, скорее всего, клик не примет (подсказка вернётся, если отойти и подойти)');
+    atm.clickAt = Date.now();
+    atm.holdUntil = atm.clickAt + ATM_CLICK_GAP;   // сервер не принимает клики чаще раза в секунду
     try {
         var send = window.sendClientEventHandle || window.sendClientEvent;
         send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnInteractionsClick', type);
@@ -1926,6 +1954,7 @@ function atmPrompt() {
 // Авто-ALT: ждём подсказку и открываем банкомат; дальше диалоги ведёт handle()
 function autoWatch() {
     if (!atm.enabled || !atm.auto || atm.step || !isMe()) return;
+    if (Date.now() < atm.holdUntil) return;
     if (!atmPrompt() || Date.now() - atm.openedAt < ATM_REOPEN) return;
     atm.openedAt = Date.now();
     log('подсказка у банкомата появилась');
@@ -1954,14 +1983,49 @@ _waitFor(function () { return typeof window.openInterface === 'function'; }, fun
         return result;
     };
 });
+// Ждём банкомат не дольше минуты, иначе выключаемся, чтобы не висеть включённым
+function waitAtm() {
+    clearTimeout(atm.timer);
+    atm.timer = setTimeout(function () {
+        if (!atm.step) { off(); log('авто-ALT: банкомат не появился за ' + ATM_AUTO_WAIT / 1000 + ' с, выключено'); atmNote('~r~Авто-ALT выключен~n~~w~Банкомат не найден'); }
+    }, ATM_AUTO_WAIT);
+}
+// Пауза после последнего клика, чтобы повторное открытие не упёрлось в запрет «слишком часто»
+function reopenDelay() { return Math.max(ATM_OPEN_DELAY, atm.holdUntil - Date.now()); }
+// Двойной режим: между переводами открываем банкомат заново
+function nextTransfer() {
+    atm.step = '';
+    var first = atm.results[0];
+    var wait = Math.max(0, atm.holdUntil - Date.now(), first.startAt + ATM_CLICK_GAP - Date.now());
+    waitAtm();
+    log('перевод ' + atm.count + ' из ' + atm.runs + ' готов, открою банкомат ещё раз через ' + wait + ' мс');
+    setTimeout(function () {
+        if (!atm.enabled || atm.step) return;
+        atm.openedAt = 0;
+        if (atmPrompt()) { autoWatch(); return; }
+        log('подсказка у банкомата пропала после первого использования: отойди и подойди снова, второй перевод пойдёт сам');
+        atmNote('~w~Двойной перевод~n~~w~Отойди от банкомата и подойди снова');
+    }, wait);
+}
 function finish() {
     lap('проведение');
     atm.times.total = Date.now() - atm.startAt;
+    atm.results.push({ total: atm.times.total, times: atm.times, startAt: atm.startAt, endAt: Date.now() });
+    atm.count++;
+    if (atm.count < atm.runs) { nextTransfer(); return; }
+    var all = atm.results.slice();
     off();
-    log('ИТОГ: перевод за ' + atm.times.total + ' мс | ' + JSON.stringify(atm.times));
-    _gangNote('~g~Тест готов~n~~w~Перевод: ' + atm.times.total + ' мс');
+    if (all.length > 1) {
+        log('ИТОГ: ' + all.map(function (r, i) { return (i + 1) + '-й ' + r.total + ' мс'; }).join(', ') +
+            ', между ними ' + (all[1].startAt - all[0].endAt) + ' мс (в паузу входит ожидание клика ' + ATM_CLICK_GAP + ' мс)');
+        log('по шагам: ' + all.map(function (r, i) { return (i + 1) + '-й ' + JSON.stringify(r.times); }).join(' | '));
+        atmNote('~g~Тест готов~n~~w~1-й: ' + all[0].total + ' мс~n~2-й: ' + all[1].total + ' мс');
+    } else {
+        log('ИТОГ: перевод за ' + all[0].total + ' мс | ' + JSON.stringify(all[0].times));
+        atmNote('~g~Тест готов~n~~w~Перевод: ' + all[0].total + ' мс');
+    }
     // Итоговое окно закроется ответом ack() сразу, банкомат открываем чуть позже
-    setTimeout(openAtm, ATM_OPEN_DELAY);
+    if (atm.reopen) setTimeout(openAtm, reopenDelay());
 }
 function toTransfer(id, list) {
     var index = itemIndex(list, 'Безналичный перевод');
@@ -2036,28 +2100,26 @@ _waitFor(function () { return typeof window.addDialogInQueue === 'function'; }, 
     };
 });
 
-function arm(mode, auto) {
+function arm(mode, auto, runs) {
     off();
     atm.mode = mode;
     atm.enabled = true;
     atm.auto = !!auto;
+    atm.runs = runs || 1;
     if (atm.auto) {
         atm.openedAt = 0;
         watchPrompt();
         autoWatch();   // подсказка уже на экране — открываем сразу
-        // Не нашли банкомат за минуту — выключаемся, чтобы не висеть включённым
-        atm.timer = setTimeout(function () {
-            if (!atm.step) { off(); log('авто-ALT: банкомат не появился за ' + ATM_AUTO_WAIT / 1000 + ' с, выключено'); _gangNote('~r~Авто-ALT выключен~n~~w~Банкомат не найден'); }
-        }, ATM_AUTO_WAIT);
-        _gangNote('~w~Тест банкомат АВТО-ALT' + (mode === 'all' ? ' (всё)' : '') + '~n~~g~Вкл~n~~w~Подойди к банкомату');
+        if (!atm.step) waitAtm();   // если autoWatch уже открыл банкомат, таймер ответа на шаге не трогаем
+        atmNote('~w~Тест банкомат АВТО-ALT' + (mode === 'all' ? ' (всё)' : atm.runs > 1 ? ' (двойной)' : '') + '~n~~g~Вкл~n~~w~Подойди к банкомату');
         return;
     }
-    _gangNote('~w~Тест банкомат~n~~g~Вкл~n~~w~Открой банкомат');
+    atmNote('~w~Тест банкомат~n~~g~Вкл~n~~w~Открой банкомат');
 }
 // Подтверждение перед переводом всех денег
 function askAll(auto) {
     var c = Number(cash()) || 0, b = Number(bank()) || 0, total = c + b;
-    if (!(total > 0)) { _gangNote('~r~Переводить нечего'); return; }
+    if (!(total > 0)) { atmNote('~r~Переводить нечего'); return; }
     atm.asking = true;
     atm.askAuto = !!auto;
     window.addDialogInQueue('[' + ATM_ASK_ID + ',0,"Перевод всего","","Перевести всё","Отмена",0,0]',
@@ -2074,28 +2136,48 @@ _gangMenuItems = function () {
     var items = origItems.apply(this, arguments);
     if (_gangPage === 'main' && isMe()) {
         items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТТ | ' + _gangState(atm.enabled && atm.mode === 'one' && !atm.auto) });
-        items.push({ id: 'testatmauto', name: 'ТЕСТ БАНКОМАТ АВТО-ALT 1р | ' + _gangState(atm.enabled && atm.auto) });
+        items.push({ id: 'testatmauto', name: 'ТЕСТ БАНКОМАТ АВТО-ALT 1р | ' + _gangState(atm.enabled && atm.auto && atm.mode === 'one' && atm.runs === 1) });
+        items.push({ id: 'testatmdouble', name: 'ТЕСТ БАНКОМАТ ДВОЙНОЙ ПЕРЕВОД 1р | ' + _gangState(atm.enabled && atm.runs === 2) });
         items.push({ id: 'testatmall', name: 'ТЕСТ БАНКОМАТ ПЕРЕВОД ВСЕГО | ' + _gangState(atm.enabled && atm.mode === 'all' && !atm.auto) });
         items.push({ id: 'testatmallauto', name: 'ТЕСТ БАНКОМАТ АВТО-ALT ПЕРЕВОД ВСЕГО | ' + _gangState(atm.enabled && atm.mode === 'all' && atm.auto) });
+        items.push({ id: 'testatmnotes', name: 'ТЕСТ БАНКОМАТ GAMETEXT | ' + _gangState(atm.notes) });
+        items.push({ id: 'testatmreopen', name: 'ТЕСТ БАНКОМАТ ПОВТОРНОЕ ОТКРЫТИЕ | ' + _gangState(atm.reopen) });
     }
     return items;
 };
 _gangMenuSelect = function (index) {
     var it = _shownGangItems[index];
-    if (!it || ['testatm', 'testatmall', 'testatmauto', 'testatmallauto'].indexOf(it.id) === -1) return origSelect.apply(this, arguments);
+    if (!it || ['testatm', 'testatmall', 'testatmauto', 'testatmallauto', 'testatmdouble', 'testatmreopen', 'testatmnotes'].indexOf(it.id) === -1) return origSelect.apply(this, arguments);
     if (!isMe()) return;
-    var auto = it.id === 'testatmauto' || it.id === 'testatmallauto';
+    if (it.id === 'testatmnotes') {
+        atm.notes = !atm.notes;
+        saveFlag('gangAtmNotes', atm.notes);
+        log('GameText тестов банкомата: ' + (atm.notes ? 'вкл' : 'выкл'));
+        atmNote('~w~GameText тестов банкомата~n~~g~Вкл');
+        setTimeout(function () { _gangShowPage('main'); }, 50);
+        return;
+    }
+    if (it.id === 'testatmreopen') {
+        atm.reopen = !atm.reopen;
+        saveReopen(atm.reopen);
+        log('повторное открытие банкомата: ' + (atm.reopen ? 'вкл' : 'выкл'));
+        atmNote('~w~Повторное открытие банкомата~n~' + (atm.reopen ? '~g~Вкл' : '~r~Выкл'));
+        setTimeout(function () { _gangShowPage('main'); }, 50);
+        return;
+    }
+    var auto = it.id === 'testatmauto' || it.id === 'testatmallauto' || it.id === 'testatmdouble';
     var mode = it.id === 'testatmall' || it.id === 'testatmallauto' ? 'all' : 'one';
-    if (atm.enabled && atm.mode === mode && atm.auto === auto) {
+    var runs = it.id === 'testatmdouble' ? 2 : 1;
+    if (atm.enabled && atm.mode === mode && atm.auto === auto && atm.runs === runs) {
         off();
-        _gangNote('~w~Тест банкомат~n~~r~Выкл');
+        atmNote('~w~Тест банкомат~n~~r~Выкл');
     } else if (mode === 'all') {
         off();
         setTimeout(function () { askAll(auto); }, 50);   // после закрытия меню
         return;
     } else if (auto) {
         // меню не возвращаем: подсказка у банкомата должна остаться без диалога поверх
-        arm('one', true);
+        arm('one', true, runs);
         return;
     } else {
         arm('one');
@@ -2106,7 +2188,7 @@ _gangDialogIntercept = function (args) {
     if (atm.asking && args && args[0] === 'OnDialogResponse' && parseInt(args[1], 10) === ATM_ASK_ID) {
         atm.asking = false;
         if (parseInt(args[2], 10) === 1 && isMe()) arm('all', atm.askAuto);
-        else _gangNote('~w~Перевод всего~n~~r~Отменён');
+        else atmNote('~w~Перевод всего~n~~r~Отменён');
         return true;
     }
     return origDialog.apply(this, arguments);
