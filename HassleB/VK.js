@@ -186,7 +186,7 @@
         return msg;
     }
 
-    async function send(text, markup) {
+    async function send(text, markup, silent) {
         const msg = { m: ++mSeq, cmid: 0, text: '', markup };
         const parts = chunks(plain(text));
         for (let i = 0; i < parts.length; i++) {
@@ -195,7 +195,8 @@
             const r = await api('messages.send', {
                 peer_ids: PEER, message: parts[i], random_id: Math.floor(Math.random() * 2e9),
                 keyboard: last && markup ? keyboard(msg) : undefined,
-                disable_mentions: 1, dont_parse_links: 1
+                disable_mentions: 1, dont_parse_links: 1,
+                silent: silent ? 1 : undefined      // в документации messages.send параметра нет — пробный (у сообщений VK есть поле is_silent)
             });
             if (r[0].error) throw new Error(r[0].error.description || 'send error');
             msg.cmid = r[0].conversation_message_id;
@@ -235,9 +236,24 @@
         edit(msg).catch(e => log('кнопка отмены:', e.message));
     }
 
+    // VK не даёт изменить слишком старое сообщение (ошибка 909), и меню на нём «не нажимается».
+    // Тогда присылаем меню новым сообщением — но только в ответ на нажатие, чтобы фоновые обновления не плодили копии.
+    let pressed = { cmid: 0, at: 0 };
+    const moved = new Map();               // старое сообщение → новое, которое его заменило
+    const actual = cmid => moved.get(cmid) || cmid;
+    async function editOrResend(msg) {
+        try { await edit(msg); }
+        catch (e) {
+            if (e.code !== 909 || !msg.markup || pressed.cmid !== msg.cmid || Date.now() - pressed.at > 30000) throw e;
+            const fresh = await send(msg.text, msg.markup);
+            moved.set(msg.cmid, fresh.cmid);
+        }
+    }
+
     async function onButton(payload, userId, cmid, eventId) {
         if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch (e) { return; } }
         if (!payload) return;
+        if (cmid) pressed = { cmid, at: Date.now() };
         // Крутилку на кнопке снимаем сразу: даже если дальше что-то сломается, она не зависнет
         if (eventId) api('messages.sendMessageEventAnswer', { event_id: eventId, user_id: userId, peer_id: PEER })
             .catch(e => log('ответ на нажатие:', e.message));
@@ -249,7 +265,7 @@
                 await api('messages.delete', { peer_id: PEER, cmids: msg.cmid, delete_for_all: 1 }).catch(() => {});
             } else if (payload.pg !== undefined && msg.markup) {
                 msg.page = payload.pg;
-                await edit(msg).catch(e => log('листание:', e.message));
+                await editOrResend(msg).catch(e => log('листание:', e.message));
             }
             return;
         }
@@ -373,7 +389,7 @@
     const methods = {
         async sendMessage(p) {
             const markup = parseMarkup(p.reply_markup);
-            const msg = await send(p.text, markup);
+            const msg = await send(p.text, markup, p.disable_notification);
             if (markup && markup.force_reply) {
                 pendingPrompt = { cmid: msg.cmid, text: msg.text, at: Date.now() };
                 setTimeout(() => closePrompt(msg.cmid), 10 * 60000);   // через 10 минут запрос всё равно не действует
@@ -381,27 +397,27 @@
             return { message_id: msg.cmid, chat: { id: p.chat_id } };
         },
         async editMessageText(p) {
-            const msg = await recall(p.message_id);
+            const msg = await recall(actual(p.message_id));
             msg.text = chunks(plain(p.text !== undefined ? p.text : p.caption))[0];
             msg.markup = parseMarkup(p.reply_markup);
             msg.page = 0;
-            await edit(msg);
+            await editOrResend(msg);
             return true;
         },
         editMessageCaption(p) { return methods.editMessageText(p); },
         async editMessageReplyMarkup(p) {
-            const msg = await recall(p.message_id);
+            const msg = await recall(actual(p.message_id));
             msg.markup = parseMarkup(p.reply_markup);
             msg.page = 0;
-            await edit(msg);
+            await editOrResend(msg);
             return true;
         },
         async deleteMessage(p) {
             const drop = () => api('messages.delete', { peer_id: PEER, cmids: p.message_id, delete_for_all: 1 });
             // Пинги «АДМИН! ОТВЕТЬ!» в Telegram удаляются через 1.5 с. В ВК удаление, по-видимому, убирает и уведомление,
-            // поэтому держим их 10 секунд, чтобы их было видно.
+            // поэтому держим их 15 секунд, чтобы их было видно.
             const msg = byCmid.get(p.message_id);
-            if (msg && msg.text.includes('АДМИН! ОТВЕТЬ')) setTimeout(() => drop().catch(e => log('удаление пинга:', e.message)), 10000);
+            if (msg && msg.text.includes('АДМИН! ОТВЕТЬ')) setTimeout(() => drop().catch(e => log('удаление пинга:', e.message)), 15000);
             else await drop();
             return true;
         },
