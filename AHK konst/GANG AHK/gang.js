@@ -1805,6 +1805,81 @@ _gangDialogIntercept = function (args) {
 })();
 // ==================== ЗИМА ИВЕНТ — END ====================
 
+// ==================== ТЕСТ БАНКОМАТ — BEGIN ====================
+// Вкл в меню АХК: при открытии банкомата сразу выбирается «Безналичный перевод».
+// Пункт виден и работает только у ATM_NICK. Мод не меняется: отвечаем на его же диалог.
+(function () {
+var ATM_NICK = 'Deni_Unreal';
+var atm = { enabled: false, pending: 0, skip: 0, transferIds: {} };
+
+function isMe() {
+    try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
+}
+function clean(t) { return String(t || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '').trim(); }
+
+// true = диалог банкомата обработан сами, окно не показываем
+function handle(info, list) {
+    var p;
+    try { p = JSON.parse(String(info).trim()); } catch (e) { return false; }
+    var id = parseInt(p[0], 10), style = parseInt(p[1], 10), title = clean(p[2]);
+    if (title === 'Безналичный перевод') { atm.transferIds[id] = true; atm.pending = 0; return false; }
+    if (title !== 'Банкомат' || style !== 2 || !atm.enabled || !isMe()) return false;
+
+    var now = Date.now();
+    // Нажали «Отмена» в переводе — показываем обычное меню банкомата, иначе из него не выйти
+    if (now - atm.skip < 3000) { atm.skip = 0; return false; }
+    // Сервер вернул меню вместо перевода (например, уровень меньше 2) — тоже показываем как есть
+    if (now - atm.pending < 5000) { atm.pending = 0; return false; }
+
+    var index = String(list || '').split(/<n>|\n/).map(clean).indexOf('Безналичный перевод');
+    if (index === -1) return false;
+
+    atm.pending = now;
+    setTimeout(function () {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, index, '');
+    }, 0);
+    return true;
+}
+
+_waitFor(function () {
+    return typeof window.addDialogInQueue === 'function' && typeof window.sendClientEvent === 'function';
+}, function () {
+    var add = window.addDialogInQueue;
+    window.addDialogInQueue = function (info, list) {
+        if (handle(info, list)) return;
+        return add.apply(this, arguments);
+    };
+    // Ловим «Отмена» в окнах перевода
+    ['sendClientEvent', 'sendClientEventHandle'].forEach(function (fn) {
+        var prev = window[fn];
+        if (typeof prev !== 'function') return;
+        window[fn] = function (event, name, id, button) {
+            if (name === 'OnDialogResponse' && atm.transferIds[id] && Number(button) !== 1) atm.skip = Date.now();
+            return prev.apply(this, arguments);
+        };
+    });
+});
+
+// ── пункт меню ──
+var origItems = _gangMenuItems, origSelect = _gangMenuSelect;
+_gangMenuItems = function () {
+    var items = origItems.apply(this, arguments);
+    if (_gangPage === 'main' && isMe()) items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТ | ' + _gangState(atm.enabled) });
+    return items;
+};
+_gangMenuSelect = function (index) {
+    var it = _shownGangItems[index];
+    if (!it || it.id !== 'testatm') return origSelect.apply(this, arguments);
+    if (!isMe()) return;
+    atm.enabled = !atm.enabled;
+    atm.pending = atm.skip = 0;
+    _gangNote('~w~Тест банкомат~n~' + (atm.enabled ? '~g~Вкл' : '~r~Выкл'));
+    setTimeout(function () { _gangShowPage('main'); }, 50);
+};
+})();
+// ==================== ТЕСТ БАНКОМАТ — END ====================
+
 }); // ← конец обёртки проверки ника
 
 // ==================== НИКИ ПОВЕРХ МЕНЮ АХК (Hassle Unreal) ====================
