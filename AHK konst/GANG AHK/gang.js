@@ -1847,6 +1847,20 @@ function lap(name) {
     atm.times[name] = ms;
     log('перевод ' + (atm.done.length + 1) + ', ' + name + ': ' + ms + ' мс');
 }
+// Молча жмём «Ок» на диалоге — окно игроку не показываем и не ждём его клика
+function ack(id) {
+    setTimeout(function () {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, -1, '');
+    }, 0);
+    return true;
+}
+// Ставим таймаут ожидания следующего диалога, сами ничего не отправляя
+function waitNext(step) {
+    atm.step = step;
+    clearTimeout(atm.timer);
+    atm.timer = setTimeout(function () { fail('нет ответа на шаге ' + (step || 'банкомат') + ', смотри чат'); }, ATM_TIMEOUT);
+}
 function finish() {
     clearTimeout(atm.timer);
     lap('проведение');
@@ -1899,8 +1913,13 @@ function handle(info, list) {
         if (atm.step) fail('сервер не принял ввод, смотри чат');
         return false;
     }
-    // Итоговое окно показываем как есть
-    if (title === 'Перевод завершен' && atm.step === 'sum') finish();
+    // Итоговое окно не показываем и сами жмём «Ок» — банкомат не закрывается, сессия идёт дальше сама
+    if (title === 'Перевод завершен' && atm.step === 'sum') {
+        finish();
+        if (!atm.enabled) return ack(id); // тест готов — просто гасим последнее окно
+        waitNext(''); // ждём, что сервер сам вернёт меню «Банкомат» для следующего перевода
+        return ack(id);
+    }
     return false;
 }
 
