@@ -1807,7 +1807,8 @@ _gangDialogIntercept = function (args) {
 
 // ==================== ТЕСТ БАНКОМАТ — BEGIN ====================
 // Тест: два перевода по ATM_SUM на счёт ATM_ACCOUNT с замером задержек сервера.
-// Вкл в меню АХК → открыть банкомат → перевод проходит сам → открыть банкомат ещё раз.
+// Вкл в меню АХК → открыть банкомат один раз → оба перевода проходят сами подряд, банкомат не закрывается
+// (сервер после перевода сам шлёт то же окно суммы на тот же счёт — ShowPlayerATMTransfer).
 // После второго перевода выключается сам. Пункт виден и работает только у ATM_NICK.
 (function () {
 var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_COUNT = 2, ATM_TIMEOUT = 10000;
@@ -1867,13 +1868,17 @@ function finish() {
     atm.times.total = Date.now() - atm.startAt;
     atm.times.endAt = Date.now();
     atm.done.push(atm.times);
-    atm.step = '';
     var n = atm.done.length;
     log('перевод ' + n + ' готов за ' + atm.times.total + ' мс');
     if (n < ATM_COUNT) {
-        _gangNote('~g~Перевод ' + n + ': ' + atm.times.total + ' мс~n~~w~Открой банкомат ещё раз');
+        _gangNote('~g~Перевод ' + n + ': ' + atm.times.total + ' мс~n~~w~Следующий перевод пойдёт сам, банкомат не закрывается');
+        // сервер сам пришлёт окно «Безналичный перевод» (сумма) на тот же счёт — ждём именно его
+        atm.startAt = Date.now();
+        atm.times = {};
+        waitNext('acc');
         return;
     }
+    atm.step = '';
     var a = atm.done[0], b = atm.done[1];
     off();
     log('ИТОГ: 1-й ' + a.total + ' мс, 2-й ' + b.total + ' мс, между ними ' + (b.endAt - b.total - a.endAt) + ' мс');
@@ -1913,11 +1918,10 @@ function handle(info, list) {
         if (atm.step) fail('сервер не принял ввод, смотри чат');
         return false;
     }
-    // Итоговое окно не показываем и сами жмём «Ок» — банкомат не закрывается, сессия идёт дальше сама
+    // Итоговое окно декоративное (сервер шлёт его с INVALID_DIALOG_ID, ответ на него ни на что не влияет) —
+    // не показываем игроку и сами жмём «Ок», банкомат при этом не закрывается
     if (title === 'Перевод завершен' && atm.step === 'sum') {
         finish();
-        if (!atm.enabled) return ack(id); // тест готов — просто гасим последнее окно
-        waitNext(''); // ждём, что сервер сам вернёт меню «Банкомат» для следующего перевода
         return ack(id);
     }
     return false;
@@ -1935,7 +1939,7 @@ _waitFor(function () { return typeof window.addDialogInQueue === 'function'; }, 
 var origItems = _gangMenuItems, origSelect = _gangMenuSelect;
 _gangMenuItems = function () {
     var items = origItems.apply(this, arguments);
-    if (_gangPage === 'main' && isMe()) items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТ | ' + _gangState(atm.enabled) });
+    if (_gangPage === 'main' && isMe()) items.push({ id: 'testatm', name: 'ТЕСТ БАНКОМАТТ | ' + _gangState(atm.enabled) });
     return items;
 };
 _gangMenuSelect = function (index) {
