@@ -24,7 +24,19 @@
     let TOKEN = '', TARGET = '', CHANNEL = '', OWNER = '';
     let ready = null;
 
-    function http(method, path, body) {
+    // Лимит Discord (429) пережидаем здесь: если отдать его в Code.js, тот замораживает ВСЕ запросы бота
+    async function http(method, path, body) {
+        for (let attempt = 0; ; attempt++) {
+            try { return await request(method, path, body); }
+            catch (e) {
+                if (e.status !== 429 || attempt >= 4) throw e;
+                log('лимит Discord, жду', e.retry, 'с:', method, path.replace(/\/interactions\/.*/, '/interactions/…'));
+                await new Promise(r => setTimeout(r, Math.min((Number(e.retry) || 1) * 1000 + 100, 15000)));
+            }
+        }
+    }
+
+    function request(method, path, body) {
         return new Promise((resolve, reject) => {
             const x = new XMLHttpRequest();
             orig.open.call(x, method, API + path, true);
@@ -105,7 +117,13 @@
                 cache.delete(old);
             }
         }
-        return cache.get(n);
+        return touch(cache.get(n));
+    }
+    // переносим в конец очереди на вытеснение: основное сообщение не должно выпадать из-за тысячи уведомлений
+    function touch(msg) {
+        cache.delete(msg.num);
+        cache.set(msg.num, msg);
+        return msg;
     }
 
     // ── Кнопки ──
@@ -229,12 +247,19 @@
         return msg;
     }
 
-    const edit = msg => { msg.mod = false; return deliver('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id, msg); };
+    function edit(msg) {
+        msg.mod = false;
+        const ver = msg.ver = (msg.ver || 0) + 1;
+        const next = (msg.chain || Promise.resolve()).catch(() => {}).then(() =>
+            ver === msg.ver ? deliver('PATCH', '/channels/' + CHANNEL + '/messages/' + msg.id, msg) : null);
+        msg.chain = next;
+        return next;
+    }
     const remove = msg => http('DELETE', '/channels/' + CHANNEL + '/messages/' + msg.id);
     function known(num) {
         const msg = cache.get(Number(num));
         if (!msg) throw new Error('сообщение не найдено');
-        return msg;
+        return touch(msg);
     }
 
     // ── Входящие события → «updates» в формате Telegram ────────
@@ -379,6 +404,8 @@
 
     // ── Методы Telegram ────────────────────────────────────────
     const parseMarkup = m => !m ? null : typeof m === 'string' ? JSON.parse(m) : m;
+    const longLink = m => ((parseMarkup(m) || {}).inline_keyboard || []).some(r => r.some(b =>
+        String(b.url || (b.web_app && b.web_app.url) || '').length > 512));
     const methods = {
         async sendMessage(p) {
             const markup = parseMarkup(p.reply_markup);
@@ -515,7 +542,13 @@
             let result;
             if (method === 'getUpdates') result = await getUpdates(query);
             else if (!methods[method]) return respond(xhr, 400, { ok: false, description: 'Discord: метод ' + method + ' не поддерживается' });
-            else result = await methods[method](body ? JSON.parse(body) : {});
+            else {
+                const p = body ? JSON.parse(body) : {};
+                // Discord не принимает в кнопке ссылку длиннее 512 знаков и отклоняет всё сообщение целиком. Отвечаем той же
+                // ошибкой кнопки, что и Telegram: мини-аппы (MiniApp/*.js) по ней возвращают обычную callback-кнопку
+                if (longLink(p.reply_markup)) return respond(xhr, 400, { ok: false, description: 'Discord: BUTTON_URL_INVALID (ссылка длиннее 512 знаков)' });
+                result = await methods[method](p);
+            }
             respond(xhr, 200, { ok: true, result });
         } catch (e) {
             if (e.message === 'network') return respond(xhr, 0);

@@ -4568,7 +4568,8 @@ function sendWelcomeMessage(editOnly = false, keepMenu = false) {
             debugLog(`[WELCOME] Чат ${chatId}: welcome ещё не отправлен, пропускаем обновление`);
         } else if (globalState.welcomeSending[chatId]) {
             // Уже летит запрос на отправку — не дублируем
-            debugLog(`[WELCOME] Чат ${chatId}: отправка уже в процессе, пропускаем`);
+            (globalState.welcomeStale = globalState.welcomeStale || {})[chatId] = true; // перерисуем после отправки
+            debugLog(`[WELCOME] Чат ${chatId}: отправка уже в процессе, обновлю после неё`);
         } else {
             // Первый запуск: ставим флаг и отправляем
             globalState.welcomeSending[chatId] = true;
@@ -4584,6 +4585,10 @@ function sendWelcomeMessage(editOnly = false, keepMenu = false) {
                     globalState.welcomeMessageIds[chatId] = data.result.message_id;
                     globalState.lastWelcomeMessageId = data.result.message_id;
                     debugLog(`[WELCOME] Отправлено в чат ${chatId}, ID: ${data.result.message_id}`);
+                    if (globalState.welcomeStale && globalState.welcomeStale[chatId]) {
+                        globalState.welcomeStale[chatId] = false;
+                        sendWelcomeMessage(true, true);
+                    }
                 }
             }, () => {
                 // На ошибке сети — снимаем флаг, следующий вызов попробует снова
