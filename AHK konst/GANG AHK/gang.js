@@ -1810,7 +1810,7 @@ _gangDialogIntercept = function (args) {
 // Пункт виден и работает только у ATM_NICK. Мод не меняется: отвечаем на его же диалог.
 (function () {
 var ATM_NICK = 'Deni_Unreal';
-var atm = { enabled: false, pending: 0, skip: 0, transferIds: {} };
+var atm = { enabled: false, pending: 0, skip: 0, inTransfer: false };
 
 function isMe() {
     try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
@@ -1822,7 +1822,9 @@ function handle(info, list) {
     var p;
     try { p = JSON.parse(String(info).trim()); } catch (e) { return false; }
     var id = parseInt(p[0], 10), style = parseInt(p[1], 10), title = clean(p[2]);
-    if (title === 'Безналичный перевод') { atm.transferIds[id] = true; atm.pending = 0; return false; }
+    // id у всех диалогов мода одинаковый (номер слота, обычно 0), поэтому помним, какое окно открыто сейчас
+    atm.inTransfer = title === 'Безналичный перевод';
+    if (atm.inTransfer) { atm.pending = 0; return false; }
     if (title !== 'Банкомат' || style !== 2 || !atm.enabled || !isMe()) return false;
 
     var now = Date.now();
@@ -1831,8 +1833,12 @@ function handle(info, list) {
     // Сервер вернул меню вместо перевода (например, уровень меньше 2) — тоже показываем как есть
     if (now - atm.pending < 5000) { atm.pending = 0; return false; }
 
-    var index = String(list || '').split(/<n>|\n/).map(clean).indexOf('Безналичный перевод');
-    if (index === -1) return false;
+    // Мод нумерует пункты: «7. Безналичный перевод» — номер перед сравнением убираем
+    var index = String(list || '').split(/<n>|\n/)
+        .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
+        .indexOf('Безналичный перевод');
+    if (index === -1) { console.warn('[ATM-TEST] пункт перевода не найден: ' + list); return false; }
+    console.log('[ATM-TEST] выбираю «Безналичный перевод», строка ' + index);
 
     atm.pending = now;
     setTimeout(function () {
@@ -1855,7 +1861,10 @@ _waitFor(function () {
         var prev = window[fn];
         if (typeof prev !== 'function') return;
         window[fn] = function (event, name, id, button) {
-            if (name === 'OnDialogResponse' && atm.transferIds[id] && Number(button) !== 1) atm.skip = Date.now();
+            if (name === 'OnDialogResponse' && atm.inTransfer) {
+                if (Number(button) !== 1) atm.skip = Date.now();
+                atm.inTransfer = false;
+            }
             return prev.apply(this, arguments);
         };
     });
