@@ -114,7 +114,7 @@ try { (function () {
     function appUrl(snapOnly) {   // snapOnly — без ключа k: страница не ходит в Firebase, показывает только снимок из ссылки
         // w — ключ отправки (строка ввода в мини-аппе); в снимке (snapOnly) его нет — там писать некуда
         const base = APP_URL + (APP_URL.indexOf('?') === -1 ? '?' : '&') + (snapOnly ? '' : 'k=' + chatKey() + '&w=' + sendKey() + '&') + 'n=' + encodeURIComponent(who()) + '&s=';
-        const now = Date.now(), room = URL_MAX - base.length, head = Math.round(now / 1000) + '|' + TZ() + '\n';
+        const now = Date.now(), room = (/^ds\./.test(config.botToken) ? 512 : URL_MAX) - base.length, head = Math.round(now / 1000) + '|' + TZ() + '\n';
         let used = packStr(head).length;
         const pick = [];
         for (let i = buf.length - 1; i >= 0; i--) {   // с самых свежих

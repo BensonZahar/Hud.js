@@ -163,6 +163,8 @@ try { (function () {
             url = base + b64url(JSON.stringify(d));
             if (url.length <= URL_MAX) break;
         }
+        // Discord: ссылка в кнопке не длиннее 512 знаков. Без снимка — страница сама берёт данные по ключу k
+        if (/^ds\./.test(config.botToken) && url.length > 512) return APP_URL + '?k=' + statsKey();
         return url;
     }
 
