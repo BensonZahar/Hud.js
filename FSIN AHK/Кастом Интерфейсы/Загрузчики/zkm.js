@@ -83,6 +83,8 @@ var _LAW_DOC_FILES = ['koap', 'uk', 'proc', 'kto', 'euss', 'euvs', 'zot'];
 // Новые законы (гостайна, терроризм, проверки, неприкосновенность, иерархия) есть только в папке сервера 12.
 // На других серверах не запрашиваем, иначе 404 + повторы задержат загрузку всех законов.
 if (_SERVER_ID === 12) _LAW_DOC_FILES = _LAW_DOC_FILES.concat(['gostayna', 'terror', 'kontrol', 'neprik', 'ierarhiya']);
+// КТО на сервере 12 отключён: не скачиваем. Вернуть — убрать эту строку.
+if (_SERVER_ID === 12) _LAW_DOC_FILES = _LAW_DOC_FILES.filter(function(id) { return id !== 'kto'; });
 
 if (!window.__prefetch_zkm_lawdocs && !window.__prefetch_zkm_lawdocs_promise) {
     window.__prefetch_zkm_lawdocs_promise = Promise.all(_LAW_DOC_FILES.map(function(id) {

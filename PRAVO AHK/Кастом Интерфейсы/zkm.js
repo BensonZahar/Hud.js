@@ -247,7 +247,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_proc",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="proc"}]),
 								onClick:$event=>$options.selectLawDoc("proc")
 							},"Проц.",10,["onClick"]),
-							createBaseVNode("div",{
+							_lawServerId()===12?createCommentVNode("",true):createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_kto",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="kto"}]),
 								onClick:$event=>$options.selectLawDoc("kto")
 							},"КТО",10,["onClick"]),
@@ -558,7 +558,8 @@ const LAW_DOC_META=[
 	{id:"koap",title:"КоАП"},
 	{id:"uk",  title:"УК"},
 	{id:"proc",title:"Процессуальный кодекс"},
-	{id:"kto", title:"Закон о КТО"},
+	// КТО отключён на 12 сервере (темы нет на форуме). Вернуть — убрать hideOn.
+	{id:"kto", title:"Закон о КТО",hideOn:[12]},
 	{id:"euss",title:"ЕУСС"},
 	{id:"euvs",title:"ЕУВС"},
 	{id:"zot", title:"Закон о ЗОТ"},
@@ -589,7 +590,7 @@ function loadAllLawData(){
 		}
 		prefetched=prefetched||{};
 		const _srv=_lawServerId();
-		const metas=LAW_DOC_META.filter(m=>!m.servers||m.servers.includes(_srv));
+		const metas=LAW_DOC_META.filter(m=>(!m.servers||m.servers.includes(_srv))&&!(m.hideOn&&m.hideOn.includes(_srv)));
 		const parsedDocs=await Promise.all(metas.map(async(meta)=>{
 			let raw=prefetched[meta.id];
 			if(!raw)raw=await _xhrGetLaws(_GH_BASE_LAWS_12+meta.id+".json",0);
