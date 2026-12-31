@@ -1807,12 +1807,17 @@ _gangDialogIntercept = function (args) {
 
 // ==================== ТЕСТ БАНКОМАТ — BEGIN ====================
 // Тест: два перевода по ATM_SUM на счёт ATM_ACCOUNT с замером задержек сервера.
-// Вкл в меню АХК → открыть банкомат один раз → оба перевода проходят сами подряд, банкомат не закрывается
-// (сервер после перевода сам шлёт то же окно суммы на тот же счёт — ShowPlayerATMTransfer).
+// Вкл в меню АХК → открыть банкомат. Если сервер после перевода на тестовый счёт присылает
+// окно суммы с заголовком «Перевод завершен», второй перевод идёт из него сам.
+// Если приходит обычное итоговое окно — отойди от банкомата и подойди снова
+// (по старому моду банкомат открывается входом в пикап, а не клавишей).
+// 01.01.2027 1:01 — перевод х2 проверен и исправлен, диалог переделан на нашем клиенте.
+// Повтор из окна суммы и чтение балансов добавлены после этой отметки, в игре ещё не проверены.
+// Перед переводом в консоль пишутся наличные (из HUD) и банковский счёт (пункт «Баланс» банкомата).
 // После второго перевода выключается сам. Пункт виден и работает только у ATM_NICK.
 (function () {
 var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '247975', ATM_SUM = '1', ATM_COUNT = 2, ATM_TIMEOUT = 10000;
-// step: '' ждём банкомат | 'menu' ждём окно счёта | 'acc' ждём окно суммы | 'sum' ждём итог
+// step: '' ждём банкомат | 'bal' ждём баланс | 'back' ждём меню после баланса | 'menu' ждём окно счёта | 'acc' ждём окно суммы | 'sum' ждём итог
 var atm = { enabled: false, step: '', sentAt: 0, startAt: 0, timer: null, times: null, done: [] };
 
 function isMe() {
@@ -1820,6 +1825,23 @@ function isMe() {
 }
 function clean(t) { return String(t || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '').trim(); }
 function log(t) { console.log('[ATM-TEST] ' + t); }
+// Наличные — то, что сейчас показывает HUD
+function cash() {
+    try { return window.getInterface('Hud').info.money; } catch (e) { return null; }
+}
+// Номер пункта в меню банкомата (мод нумерует пункты: «7. Безналичный перевод»)
+function itemIndex(list, name) {
+    return String(list || '').split(/<n>|\n/)
+        .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
+        .indexOf(name);
+}
+// Сумма в рублях после подписи: «… счету 1.234.567 руб» → 1234567
+function rub(text, label) {
+    var m = String(text || '').replace(/\{[A-Fa-f0-9]{6}\}|<t>|<n>/g, ' ')
+        .match(new RegExp(label + '[\\s:]*(-?\\d[\\d\\s.,]*)руб', 'i'));
+    return m ? Number(m[1].replace(/[\s.,]/g, '')) : null;
+}
+function money(v) { return v === null || v === undefined ? 'не прочитано' : v + ' руб'; }
 
 function off() {
     clearTimeout(atm.timer);
@@ -1856,13 +1878,8 @@ function ack(id) {
     }, 0);
     return true;
 }
-// Ставим таймаут ожидания следующего диалога, сами ничего не отправляя
-function waitNext(step) {
-    atm.step = step;
-    clearTimeout(atm.timer);
-    atm.timer = setTimeout(function () { fail('нет ответа на шаге ' + (step || 'банкомат') + ', смотри чат'); }, ATM_TIMEOUT);
-}
-function finish() {
+// nextId — окно суммы, если сервер прислал его вместо итогового
+function finish(nextId) {
     clearTimeout(atm.timer);
     lap('проведение');
     atm.times.total = Date.now() - atm.startAt;
@@ -1871,11 +1888,14 @@ function finish() {
     var n = atm.done.length;
     log('перевод ' + n + ' готов за ' + atm.times.total + ' мс');
     if (n < ATM_COUNT) {
-        _gangNote('~g~Перевод ' + n + ': ' + atm.times.total + ' мс~n~~w~Следующий перевод пойдёт сам, банкомат не закрывается');
-        // сервер сам пришлёт окно «Безналичный перевод» (сумма) на тот же счёт — ждём именно его
-        atm.startAt = Date.now();
-        atm.times = {};
-        waitNext('acc');
+        _gangNote('~g~Перевод ' + n + ': ' + atm.times.total + ' мс~n~~w~' +
+            (nextId === undefined ? 'Отойди от банкомата и подойди снова' : 'Второй идёт из того же окна'));
+        atm.step = '';
+        if (nextId !== undefined) {
+            atm.times = {};
+            atm.startAt = Date.now();
+            answer('sum', nextId, -1, ATM_SUM);
+        }
         return;
     }
     atm.step = '';
@@ -1896,15 +1916,25 @@ function handle(info, list) {
     if (id >= 666 && id <= 698) return false;
 
     if (title === 'Банкомат' && style === 2) {
-        if (atm.step) { fail('сервер вернул меню банкомата'); return false; }
-        // Мод нумерует пункты: «7. Безналичный перевод»
-        var index = String(list || '').split(/<n>|\n/)
-            .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
-            .indexOf('Безналичный перевод');
+        if (atm.step && atm.step !== 'back') { fail('сервер вернул меню банкомата'); return false; }
+        // Сразу после открытия сначала смотрим баланс, потом переводим
+        if (!atm.step) {
+            var bal = itemIndex(list, 'Баланс банковского счета');
+            if (bal !== -1) return answer('bal', id, bal, '');
+            log('нет пункта баланса | наличные: ' + money(cash()));
+        }
+        var index = itemIndex(list, 'Безналичный перевод');
         if (index === -1) { fail('нет пункта перевода'); return false; }
         atm.startAt = Date.now();
         atm.times = {};
         return answer('menu', id, index, '');
+    }
+    if (title === 'Баланс счета' && atm.step === 'bal') {
+        var bank = rub(list, 'счету');
+        log('перед переводом ' + (atm.done.length + 1) + ' | наличные: ' + money(cash()) +
+            ' | банковский счёт: ' + money(bank));
+        if (bank === null) log('текст окна баланса: ' + list);
+        return answer('back', id, -1, '');   // «Назад» → снова меню банкомата
     }
     if (title === 'Безналичный перевод') {
         // Окно счёта и окно суммы называются одинаково — различаем по кнопке
@@ -1918,9 +1948,14 @@ function handle(info, list) {
         if (atm.step) fail('сервер не принял ввод, смотри чат');
         return false;
     }
-    // Итоговое окно декоративное (сервер шлёт его с INVALID_DIALOG_ID, ответ на него ни на что не влияет) —
-    // не показываем игроку и сами жмём «Ок», банкомат при этом не закрывается
     if (title === 'Перевод завершен' && atm.step === 'sum') {
+        // Кнопка «Перевести» = это новое окно суммы, отвечаем прямо из него
+        if (clean(p[4]) === 'Перевести') {
+            finish(id);
+            return atm.enabled;   // после последнего перевода окно остаётся игроку
+        }
+        // Обычное итоговое окно: не показываем и сами жмём «Ок»
+        log('после перевода на банковском счёте: ' + money(rub(list, 'Остаток на Вашем счету')));
         finish();
         return ack(id);
     }
