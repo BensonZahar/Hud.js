@@ -1953,14 +1953,14 @@ class MEmuHudManager:
                     continue
                 token = self.get_local_account_token(self.selected_code_name, acc, self.get_transport()) or ""
                 if not re.fullmatch(self.TOKEN_RE, token):
-                    self.log(f"[!] {f}: нет {'ключа ВК' if self.get_transport() == 'vk' else 'токена Telegram'} "
+                    self.log(f"[!] {f}: нет {self.TRANSPORTS[self.get_transport()][1]} "
                              f"для аккаунта #{acc} — пропуск")
                     continue
                 plan.append((f, acc))
             if not plan:
                 self.log("[X] Нечего вставлять: ни для одной папки нет запомненного номера с токеном")
                 return
-            self.log(f"[i] Уведомления: {'ВКонтакте' if self.get_transport() == 'vk' else 'Telegram'} "
+            self.log(f"[i] Уведомления: {self.TRANSPORTS[self.get_transport()][0]} "
                      f"(меняется в окне выбора аккаунта)")
             prev = self.selected_account_number
             try:
@@ -2021,6 +2021,17 @@ class MEmuHudManager:
             return {}
         return self.local_accounts.get("users", {}).get(user, {})
 
+    # куда приходят уведомления: код → (название, что хранится, ключ в файле)
+    TRANSPORTS = {
+        "tg": ("Telegram", "токена Telegram", "BOT_TOKENS"),
+        "vk": ("ВКонтакте", "ключа ВК", "VK_TOKENS"),
+        "ds": ("Discord", "токена Discord", "DS_TOKENS"),
+    }
+    DS_RE = r"[A-Za-z0-9_-]{23,30}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,45}"
+
+    def _transport_of(self, token):
+        return "vk" if self._is_vk_token(token) else "ds" if str(token or "").startswith("ds.") else "tg"
+
     @staticmethod
     def _is_vk_token(token):
         return str(token or "").startswith("vk1.")
@@ -2037,26 +2048,25 @@ class MEmuHudManager:
             print(f"Миграция ВК-ключей не удалась: {e}")
 
     def get_transport(self):
-        """'tg' или 'vk' — куда приходят уведомления у вставляемого кода (запоминается)."""
-        return "vk" if self.local_accounts.get("TRANSPORT") == "vk" else "tg"
+        """'tg', 'vk' или 'ds' — куда приходят уведомления у вставляемого кода (запоминается)."""
+        value = self.local_accounts.get("TRANSPORT")
+        return value if value in self.TRANSPORTS else "tg"
 
     def set_transport(self, value):
-        value = "vk" if value == "vk" else "tg"
+        value = value if value in self.TRANSPORTS else "tg"
         if self.local_accounts.get("TRANSPORT") != value:
             self.local_accounts["TRANSPORT"] = value
             self.save_local_accounts()
 
     def get_local_account_token(self, user, account_number, transport=None):
-        """transport: 'tg' | 'vk' | None (любой: сначала Telegram, потом ВК)."""
+        """transport: 'tg' | 'vk' | 'ds' | None (любой: Telegram, ВК, Discord)."""
         cfg = self.get_local_user_config(user)
         acc = str(account_number)
-        tg = (cfg.get("BOT_TOKENS", {}) or {}).get(acc) or ""
-        vk = (cfg.get("VK_TOKENS", {}) or {}).get(acc) or ""
-        if transport == "vk":
-            return vk or None
-        if transport == "tg":
-            return tg or None
-        return tg or vk or None
+        for kind in ((transport,) if transport else self.TRANSPORTS):
+            token = (cfg.get(self.TRANSPORTS[kind][2], {}) or {}).get(acc)
+            if token:
+                return token
+        return None
 
     def add_local_account(self, user, account_number, token, note=""):
         if not user:
@@ -2067,7 +2077,7 @@ class MEmuHudManager:
         acc = str(account_number).strip()
         token = token.strip()
         # ключ ВК и токен Telegram хранятся отдельно: добавление одного не затирает другой
-        user_cfg.setdefault("VK_TOKENS" if self._is_vk_token(token) else "BOT_TOKENS", {})[acc] = token
+        user_cfg.setdefault(self.TRANSPORTS[self._transport_of(token)][2], {})[acc] = token
         if note:
             notes[acc] = note
         else:
@@ -2077,12 +2087,12 @@ class MEmuHudManager:
         return True
 
     def delete_local_account(self, user, account_number, kind=None):
-        """kind: 'tg' | 'vk' | None (удалить всё по номеру)."""
+        """kind: 'tg' | 'vk' | 'ds' | None (удалить всё по номеру)."""
         cfg = self.get_local_user_config(user)
         if not cfg:
             return False
         acc = str(account_number)
-        for key, k in (("BOT_TOKENS", "tg"), ("VK_TOKENS", "vk")):
+        for k, (_, _, key) in self.TRANSPORTS.items():
             if kind in (None, k):
                 (cfg.get(key, {}) or {}).pop(acc, None)
         if not self.get_local_account_token(user, acc):
@@ -2101,7 +2111,9 @@ class MEmuHudManager:
     def get_local_account_numbers(self, user):
         """Отсортированный список номеров аккаунтов, у которых есть хотя бы один токен (Telegram или ВК)."""
         cfg = self.get_local_user_config(user)
-        keys = set((cfg.get("BOT_TOKENS", {}) or {}).keys()) | set((cfg.get("VK_TOKENS", {}) or {}).keys())
+        keys = set()
+        for _, _, key in self.TRANSPORTS.values():
+            keys |= set((cfg.get(key, {}) or {}).keys())
         return sorted((str(k) for k in keys if str(k).isdigit()), key=int)
 
     # ── Пароли автовхода: общий + персональные по нику (хранятся там же, в accounts.sec) ──
@@ -2148,7 +2160,7 @@ class MEmuHudManager:
             return True
         return False
 
-    TOKEN_RE = r"(?:\d{8,10}:[A-Za-z0-9_-]{30,70}|vk1\.a\.[A-Za-z0-9_-]{50,300}(?:@\d{1,12})?)"
+    TOKEN_RE = r"(?:\d{8,10}:[A-Za-z0-9_-]{30,70}|vk1\.a\.[A-Za-z0-9_-]{50,300}(?:@\d{1,12})?|ds\.[A-Za-z0-9_-]{23,30}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,45}(?:@\d{15,22})?)"
 
     def import_accounts_from_text(self, user, text):
         """Разбирает текст вида  1: 123456789:AAE...  /  '1': '123456789:AAE...'  /  1 123456789:AAE...
@@ -3069,6 +3081,8 @@ class MEmuHudManager:
                 return "***"
             if token.startswith("vk1."):
                 return ("VK · id" + token.split("@")[1]) if "@" in token else "VK · страница не указана"
+            if token.startswith("ds."):
+                return "канал " + token.split("@")[1] if "@" in token else "личные сообщения"
             if ":" in token:
                 return token.split(":")[0] + ":***"
             return "***"
@@ -3077,14 +3091,15 @@ class MEmuHudManager:
             for w in list_frame.winfo_children():
                 w.destroy()
             notes = self.get_local_user_config(user).get("NOTES", {})
-            kind = "vk" if mode["v"] == "ВКонтакте" else "tg"
-            tag = "ВК" if kind == "vk" else "TG"
+            kind = {"ВКонтакте": "vk", "Discord": "ds"}.get(mode["v"], "tg")
+            tag = {"tg": "TG", "vk": "ВК", "ds": "DS"}[kind]
             accs = [a for a in self.get_local_account_numbers(user)
                     if self.get_local_account_token(user, a, kind)]
             if not accs:
                 ctk.CTkLabel(
                     list_frame,
-                    text="КЛЮЧИ ВК ЕЩЁ НЕ ДОБАВЛЕНЫ" if kind == "vk" else "ТОКЕНЫ TELEGRAM ЕЩЁ НЕ ДОБАВЛЕНЫ",
+                    text={"tg": "ТОКЕНЫ TELEGRAM ЕЩЁ НЕ ДОБАВЛЕНЫ", "vk": "КЛЮЧИ ВК ЕЩЁ НЕ ДОБАВЛЕНЫ",
+                          "ds": "ТОКЕНЫ DISCORD ЕЩЁ НЕ ДОБАВЛЕНЫ"}[kind],
                     font=self.F("cond", 14), text_color=C["muted"],
                 ).pack(pady=18)
                 return
@@ -3133,15 +3148,23 @@ class MEmuHudManager:
         note_entry.grid(row=4, column=0, columnspan=3, sticky="ew", pady=4)
 
         def btn_text():
-            return "ДОБАВИТЬ КЛЮЧ ВК" if mode["v"] == "ВКонтакте" else "ДОБАВИТЬ ТОКЕН TELEGRAM"
+            return {"ВКонтакте": "ДОБАВИТЬ КЛЮЧ ВК", "Discord": "ДОБАВИТЬ БОТА DISCORD"}.get(
+                mode["v"], "ДОБАВИТЬ ТОКЕН TELEGRAM")
 
         def on_mode(value):
             mode["v"] = value
-            vk = value == "ВКонтакте"
+            token_hint, extra_hint, note_hint = {
+                "ВКонтакте": (VK_HINT, "Ваша страница ВК: ник (pelsak), id или ссылка vk.com/…", VK_NOTE),
+                "Discord": ("Токен бота Discord (раздел Bot на discord.com/developers)",
+                            "ID канала для этого аккаунта (пусто — личные сообщения)",
+                            "Комментарий, например название канала"),
+            }.get(value, (TG_HINT, "", TG_NOTE))
             add_btn.configure(text=btn_text())
-            token_entry.configure(placeholder_text=VK_HINT if vk else TG_HINT)
-            note_entry.configure(placeholder_text=VK_NOTE if vk else TG_NOTE)
-            if vk:
+            token_entry.configure(placeholder_text=token_hint)
+            note_entry.configure(placeholder_text=note_hint)
+            page_entry.delete(0, "end")          # страница ВК и ID канала — разные вещи
+            if extra_hint:
+                page_entry.configure(placeholder_text=extra_hint)
                 page_entry.grid()
             else:
                 page_entry.grid_remove()
@@ -3150,7 +3173,7 @@ class MEmuHudManager:
         ctk.CTkLabel(form, text="ДОБАВИТЬ В:", font=self.F("cond", 13), text_color=C["subtext"]).grid(
             row=0, column=0, padx=(0, 8), pady=(0, 6), sticky="w")
         seg = ctk.CTkSegmentedButton(
-            form, values=["Telegram", "ВКонтакте"], command=on_mode, height=34,
+            form, values=["Telegram", "ВКонтакте", "Discord"], command=on_mode, height=34,
             fg_color=C["card2"], selected_color=C["accent"], selected_hover_color=C["accent"],
             unselected_color=C["card2"], unselected_hover_color=C["hover"],
             text_color=C["text"], font=self.F("cond", 13),
@@ -3210,7 +3233,22 @@ class MEmuHudManager:
                         pass
                 threading.Thread(target=work, daemon=True).start()
                 return
-            if not re.fullmatch(self.TOKEN_RE, token) or token.startswith("vk1."):
+            if mode["v"] == "Discord":
+                channel = re.sub(_WS_RE, "", page_entry.get())
+                if not re.fullmatch(self.DS_RE, token):
+                    self._msgbox("error", "Discord",
+                                 "Токен бота Discord похож на неверный.\n\n"
+                                 "discord.com/developers → ваше приложение → Bot → Reset Token.")
+                    return
+                if channel and not re.fullmatch(r"\d{15,22}", channel):
+                    self._msgbox("error", "Discord",
+                                 "ID канала — это длинное число.\n\n"
+                                 "Включите «Режим разработчика», затем правой кнопкой по каналу → «Копировать ID».")
+                    return
+                self.add_local_account(user, acc, "ds." + token + ("@" + channel if channel else ""), note)
+                clear_form()
+                return
+            if not re.fullmatch(self.TOKEN_RE, token) or self._transport_of(token) != "tg":
                 self._msgbox(
                     "error", "Ошибка",
                     "Токен бота похож на неверный.\n\nПример формата:\n1234567890:AAE..."
@@ -3826,29 +3864,34 @@ class MEmuHudManager:
 
         def refresh_status():
             tr = transport["v"]
-            vk = tr == "vk"
-            have = {}
-            for num, btn in acc_buttons.items():
-                have[num] = bool(self.get_local_account_token(self.selected_code_name, num, tr))
-                btn.configure(state="normal" if have[num] else "disabled")
+            what = {"tg": "токен Telegram", "vk": "ключ ВК", "ds": "токен Discord"}[tr]
+            have = [n for n in acc_buttons
+                    if self.get_local_account_token(self.selected_code_name, n, tr)]
+            # показываем только номера, у которых есть ключ выбранного мессенджера
+            for btn in acc_buttons.values():
+                btn.grid_forget()
+            for i, n in enumerate(have):
+                acc_buttons[n].grid(row=i // 8, column=i % 8, padx=3, pady=3)
+            if acc_buttons and not have:
+                grid.configure(height=1)              # пустая рамка сама не сжимается
             chosen = acc_var.get()
-            if chosen and not have.get(chosen):       # у выбранного номера нет ключа этого вида
+            if chosen and chosen not in have:         # у выбранного номера нет ключа этого вида
                 acc_var.set("")
                 for btn in acc_buttons.values():
                     btn.configure(fg_color=C["card2"], text_color=C["subtext"], border_color=C["border2"])
                 chosen = ""
             if chosen:
-                status_lbl.configure(text=f"✓ {'ключ ВК' if vk else 'токен Telegram'} для #{chosen} есть",
+                status_lbl.configure(text=f"✓ {what} для #{chosen} есть",
                                      text_color=C["green"])
-            elif any(have.values()):
+            elif have:
                 status_lbl.configure(text="Выберите аккаунт", text_color=C["muted"])
             else:
                 status_lbl.configure(
-                    text=f"Нет {'ключей ВК' if vk else 'токенов Telegram'} — добавьте в «Токены аккаунтов»",
+                    text=f"Нет {self.TRANSPORTS[tr][1]} — добавьте в «Токены аккаунтов»",
                     text_color=C["red"])
 
         def on_transport(value):
-            transport["v"] = "vk" if value == "ВКонтакте" else "tg"
+            transport["v"] = {"ВКонтакте": "vk", "Discord": "ds"}.get(value, "tg")
             refresh_status()
 
         ctk.CTkLabel(
@@ -3856,12 +3899,12 @@ class MEmuHudManager:
             text_color=C["subtext"],
         ).pack(pady=(18, 8))
         tseg = ctk.CTkSegmentedButton(
-            body, values=["Telegram", "ВКонтакте"], command=on_transport, height=32,
+            body, values=["Telegram", "ВКонтакте", "Discord"], command=on_transport, height=32,
             fg_color=C["card2"], selected_color=C["accent"], selected_hover_color=C["accent"],
             unselected_color=C["card2"], unselected_hover_color=C["hover"],
             text_color=C["text"], font=self.F("cond", 14),
         )
-        tseg.set("ВКонтакте" if transport["v"] == "vk" else "Telegram")
+        tseg.set(self.TRANSPORTS[transport["v"]][0])
         tseg.pack()
 
         ctk.CTkLabel(
@@ -3930,7 +3973,7 @@ class MEmuHudManager:
                 return
             tr = transport["v"]
             if not self.get_local_account_token(self.selected_code_name, chosen, tr):
-                self.log(f"[X] Для аккаунта #{chosen} нет {'ключа ВК' if tr == 'vk' else 'токена Telegram'} — "
+                self.log(f"[X] Для аккаунта #{chosen} нет {self.TRANSPORTS[tr][1]} — "
                          f"добавьте его в «Токены аккаунтов» или переключите вариант")
                 return
             self.set_transport(tr)
@@ -4714,7 +4757,7 @@ class MEmuHudManager:
             load_code = load_code.replace("const currentUser = '';", f"const currentUser = '{user_name}';")
             load_code = load_code.replace("const accountNumber = '';", f"const accountNumber = '{acc_num}';")
             transport = self.get_transport()
-            tr_name = "ВКонтакте" if transport == "vk" else "Telegram"
+            tr_name = self.TRANSPORTS[transport][0]
             acc_token = self.get_local_account_token(user_name, acc_num, transport) or ''
             if not re.fullmatch(self.TOKEN_RE, acc_token):
                 acc_token = ''

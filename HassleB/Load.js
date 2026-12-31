@@ -816,12 +816,13 @@ window.CURRENT_USER = currentUser;
 window.ACCOUNT_NUMBER = accountNumber;
 window.initializeScripts = initializeScripts;
 
-// VK вместо Telegram (тест): для токена vk1.… сначала подключаем перехватчик VK.js.
-// Если он не загрузился — не запускаемся вовсе, чтобы VK-токен не ушёл на серверы Telegram.
+// VK или Discord вместо Telegram (тест): для токена vk1.… / ds.… сначала подключаем перехватчик VK.js / DS.js.
+// Если он не загрузился — не запускаемся вовсе, чтобы чужой токен не ушёл на серверы Telegram.
 (async function hassleBoot() {
-    if (/^vk1\./.test(accountToken)) {
-        try { await loadScriptFromGitHub('VK.js'); }
-        catch (e) { console.error('❌ VK.js не загружен:', e); alert('VK.js не загружен: ' + e.message); return; }
+    const transport = /^vk1\./.test(accountToken) ? 'VK.js' : /^ds\./.test(accountToken) ? 'DS.js' : null;
+    if (transport) {
+        try { await loadScriptFromGitHub(transport); }
+        catch (e) { console.error('❌ ' + transport + ' не загружен:', e); alert(transport + ' не загружен: ' + e.message); return; }
     }
     initializeScripts();
 })();
