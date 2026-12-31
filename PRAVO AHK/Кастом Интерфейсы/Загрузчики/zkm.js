@@ -80,6 +80,8 @@ var _SERVER_ID = _getServerId();
 var _GH_BASE_LAWS = 'https://raw.githubusercontent.com/BensonZahar/Hud.js/main/' +
     encodeURIComponent('Законы AHK') + '/' + _SERVER_ID + '/';
 var _LAW_DOC_FILES = ['koap', 'uk', 'proc', 'kto', 'euss', 'euvs', 'zot'];
+// Сервер 6: свой набор законов
+if (_SERVER_ID === 6) _LAW_DOC_FILES = ['koap', 'uk', 'proc', 'zot', 'neprik', 'mvd', 'etika'];
 // Новые законы (гостайна, терроризм, проверки, неприкосновенность, иерархия) есть только в папке сервера 12.
 // На других серверах не запрашиваем, иначе 404 + повторы задержат загрузку всех законов.
 if (_SERVER_ID === 12) _LAW_DOC_FILES = _LAW_DOC_FILES.concat(['gostayna', 'terror', 'kontrol', 'neprik', 'ierarhiya']);

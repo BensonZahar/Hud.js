@@ -668,3 +668,7 @@
 .zkm .laws-helper__fine-revoke-label{color:#eeeee6;font-size:1.39vh}
 .zkm .laws-helper__body,.zkm .laws-helper__wanted-layout{min-height:0;min-width:0}
 .zkm .laws-helper__laws-list{flex:1 1 0;min-width:0;min-height:0}
+
+.laws-helper__law-filter-btn_mvd.laws-helper__fine-filter-btn_active{background:rgba(90,160,255,.12);border-color:rgba(90,160,255,.45);color:#5aa0ff}
+.laws-helper__law-filter-btn_etika.laws-helper__fine-filter-btn_active{background:rgba(90,220,200,.12);border-color:rgba(90,220,200,.45);color:#5adcc8}
+.zkm-amount-input{width:8vh;flex-shrink:0;margin-left:.6vh;padding:.3vh .5vh;font-size:1.4vh;color:#fff;text-align:right;background:#eeeeee0d;border:.09vh solid #eeeeee55;border-radius:.5vh}

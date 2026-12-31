@@ -2259,10 +2259,9 @@ const setupChatHandler = () => {
                                     const _fineTotal = window._mvdLastFineTotal;
                                     if (_fineArts && _fineArts.length) {
                                         // Собираем текст одним блоком (как в C++ хелпере) и режем по 83 символа
-                                        const _codes = _fineArts.map(a => a.num).join(', ');
-                                        let _citeText = `Выписан штраф по: ${_codes} КоАП\n`;
+                                        let _citeText = `Выписан штраф по: ${_fineArts.map(a => `${a.num} ${a.code || 'КоАП'}`).join(', ')}\n`;
                                         _fineArts.forEach((art) => {
-                                            _citeText += `${art.num} КоАП - ${art.title} - ${art.fine.toLocaleString()} руб.\n`;
+                                            _citeText += `${art.num} ${art.code || 'КоАП'} - ${art.title} - ${art.fine.toLocaleString()} руб.\n`;
                                         });
                                         // Строка лишения ВУ — если галочка была включена
                                         const _revokeStr = window._mvdLastFineRevokeCodes;

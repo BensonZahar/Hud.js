@@ -229,7 +229,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 			// Фильтр по документу — только для таба ЗАКОНЫ. Отдельным блоком под поиском, две строки без переноса
 			// (flex-wrap и прокрутка вбок в игре работают ненадёжно).
 			currentTabKey==="laws"
-				?(noBlock(),plainEl("div",{key:"law-filters",class:"laws-helper__search-filters"},[
+				?(noBlock(),plainEl("div",{key:"law-filters",class:"laws-helper__search-filters"},_lawServerId()===6?FILTER_ROWS_6.map((row,r)=>
+						createVNode_row(row,r,$data,$options)):[
 						createBaseVNode("div",{class:"laws-helper__search-filters-row"},[
 							createBaseVNode("div",{
 								class:normalizeClass(["laws-helper__fine-filter-btn",{"laws-helper__fine-filter-btn_active":$data.lawDocType==="all"}]),
@@ -394,7 +395,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 										noBlock(),plainEl("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-num"},toDisplayString(art.num),1),
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-title"},toDisplayString(art.title),1),
-											createBaseVNode("span",{class:"laws-helper__wanted-sel-term"},toDisplayString(art.term),1)
+											createBaseVNode("span",{class:"laws-helper__wanted-sel-term"},toDisplayString(art.term),1),
+											art.termMax?createBaseVNode("input",{class:"zkm-amount-input",type:"text",title:"от "+art.termMin+" до "+art.termMax,value:$data.termValues[art.id]??art.term,onInput:$event=>{$data.termValues={...$data.termValues,[art.id]:$event.target.value};}},null,40,["value","onInput"]):createCommentVNode("",true)
 										])
 									)),128))
 								])),
@@ -493,7 +495,8 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 										noBlock(),plainEl("div",{key:art.id,class:"laws-helper__wanted-sel-item"},[
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-num"},toDisplayString(art.num),1),
 											createBaseVNode("span",{class:"laws-helper__wanted-sel-title"},toDisplayString(art.title),1),
-											createBaseVNode("span",{class:"laws-helper__fine-sel-amount"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1)
+											createBaseVNode("span",{class:"laws-helper__fine-sel-amount"},toDisplayString(art.fine.toLocaleString("ru-RU"))+" ₽",1),
+											art.fineMax?createBaseVNode("input",{class:"zkm-amount-input",type:"text",title:"от "+art.fineMin+" до "+art.fineMax,value:$data.fineValues[art.id]??art.fine,onInput:$event=>{$data.fineValues={...$data.fineValues,[art.id]:$event.target.value};}},null,40,["value","onInput"]):createCommentVNode("",true)
 										])
 									)),128))
 								])),
@@ -552,24 +555,41 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 //  koap.json — { ..., fineArticles:[...] }
 //  uk.json   — { ..., wantedArticles:[...] }
 // ══════════════════════════════════════════════════════════════════
-const _GH_BASE_LAWS_12="https://raw.githubusercontent.com/BensonZahar/Hud.js/main/"+encodeURIComponent("Законы AHK")+"/12/";
+const _GH_BASE_LAWS_ROOT="https://raw.githubusercontent.com/BensonZahar/Hud.js/main/"+encodeURIComponent("Законы AHK")+"/";
 
 const LAW_DOC_META=[
 	{id:"koap",title:"КоАП"},
 	{id:"uk",  title:"УК"},
 	{id:"proc",title:"Процессуальный кодекс"},
 	// КТО отключён на 12 сервере (темы нет на форуме). Вернуть — убрать hideOn.
-	{id:"kto", title:"Закон о КТО",hideOn:[12]},
-	{id:"euss",title:"ЕУСС"},
-	{id:"euvs",title:"ЕУВС"},
+	{id:"kto", title:"Закон о КТО",hideOn:[6,12]},
+	{id:"euss",title:"ЕУСС",hideOn:[6]},
+	{id:"euvs",title:"ЕУВС",hideOn:[6]},
 	{id:"zot", title:"Закон о ЗОТ"},
 	// Новые законы — пока только для сервера 12 (на остальных серверах файлов нет)
 	{id:"gostayna",title:"Гостайна",servers:[12]},
 	{id:"terror",title:"Терроризм",servers:[12]},
 	{id:"kontrol",title:"Проверки",servers:[12]},
-	{id:"neprik",title:"Неприкосновенность",servers:[12]},
-	{id:"ierarhiya",title:"Иерархия",servers:[12]}
+	{id:"neprik",title:"Неприкосновенность",servers:[6,12]},
+	{id:"ierarhiya",title:"Иерархия",servers:[12]},
+	{id:"mvd",title:"Закон о МВД",servers:[6]},
+	{id:"etika",title:"Кодекс этики",servers:[6]}
 ];
+
+// Кнопки разделов на 6 сервере
+const FILTER_ROWS_6=[
+	[["all","Все"],["koap","КоАП"],["uk","УК"],["proc","Проц."]],
+	[["zot","ЗОТ"],["neprik","Неприк."],["mvd","МВД"],["etika","Этика"]]
+];
+const createVNode_row=(row,r,$data,$options)=>createBaseVNode("div",{key:r,class:"laws-helper__search-filters-row"},row.map(([id,label])=>
+	createBaseVNode("div",{
+		key:id,
+		class:normalizeClass(["laws-helper__fine-filter-btn laws-helper__law-filter-btn_"+id,{"laws-helper__fine-filter-btn_active":$data.lawDocType===id}]),
+		onClick:()=>$options.selectLawDoc(id)
+	},label)));
+
+// Значение из поля ввода, зажатое в пределы статьи
+const clampValue=(raw,def,min,max)=>{const n=parseInt(String(raw??"").replace(/\D/g,""),10);return Number.isFinite(n)?Math.min(Math.max(n,min),max):def;};
 
 // Номер сервера игрока (как в загрузчике zkm.js); фолбэк — 12
 function _lawServerId(){
@@ -593,7 +613,7 @@ function loadAllLawData(){
 		const metas=LAW_DOC_META.filter(m=>(!m.servers||m.servers.includes(_srv))&&!(m.hideOn&&m.hideOn.includes(_srv)));
 		const parsedDocs=await Promise.all(metas.map(async(meta)=>{
 			let raw=prefetched[meta.id];
-			if(!raw)raw=await _xhrGetLaws(_GH_BASE_LAWS_12+meta.id+".json",0);
+			if(!raw)raw=await _xhrGetLaws(_GH_BASE_LAWS_ROOT+_srv+"/"+meta.id+".json",0);
 			return JSON.parse(raw);
 		}));
 		const lawDocuments=parsedDocs.map((doc,i)=>({
@@ -655,11 +675,13 @@ const _sfc_main={
 			// ── РОЗЫСК ───────────────────────────────────────────────
 			wantedId:"",
 			selectedArticles:[],
+			termValues:{},
 			ukArticles:[],
 			// ── ШТРАФЫ ───────────────────────────────────────────────
 			fineId:"",
 			fineKoapType:"all",
 			selectedFineArticles:[],
+			fineValues:{},
 			fineWithRevoke:false,
 			koapArticles:[],
 			articlesLoading:true,
@@ -729,7 +751,7 @@ const _sfc_main={
 			});
 		},
 		selectedArticleObjects(){
-			return this.ukArticles.filter(a=>this.selectedArticles.includes(a.id));
+			return this.ukArticles.filter(a=>this.selectedArticles.includes(a.id)).map(a=>a.termMax?{...a,term:clampValue(this.termValues[a.id],a.term,a.termMin,a.termMax)}:a);
 		},
 		totalTerm(){
 			return this.selectedArticleObjects.reduce((s,a)=>s+a.term,0);
@@ -758,7 +780,7 @@ const _sfc_main={
 			});
 		},
 		selectedFineArticleObjects(){
-			return this.koapArticles.filter(a=>this.selectedFineArticles.includes(a.id));
+			return this.koapArticles.filter(a=>this.selectedFineArticles.includes(a.id)).map(a=>a.fineMax?{...a,fine:clampValue(this.fineValues[a.id],a.fine,a.fineMin,a.fineMax)}:a);
 		},
 		totalFine(){
 			return this.selectedFineArticleObjects.reduce((s,a)=>s+a.fine,0);
@@ -1120,7 +1142,7 @@ const _sfc_main={
 			if(idx===-1)this.selectedArticles.push(id);
 			else this.selectedArticles.splice(idx,1);
 		},
-		clearWanted(){this.selectedArticles=[];this.wantedId="";window._duranWantedTargetId=null;},
+		clearWanted(){this.selectedArticles=[];this.termValues={};this.wantedId="";window._duranWantedTargetId=null;},
 		issueWanted(){
 			const id=this.wantedId.trim();
 			if(!id||this.selectedArticles.length===0)return;
@@ -1146,6 +1168,7 @@ const _sfc_main={
 		},
 		clearFine(){
 			this.selectedFineArticles=[];
+			this.fineValues={};
 			this.fineId="";
 			this.fineWithRevoke=false;
 			window._duranFineTargetId=null;
@@ -1156,11 +1179,14 @@ const _sfc_main={
 			const arts=this.selectedFineArticleObjects;
 			const withRevoke=this.fineCanRevoke&&this.fineWithRevoke;
 			const totalFine=this.totalFine;
-			const codes=arts.map(a=>a.num).join(", ");
-			const cmd=`/ticket ${id} ${totalFine} ${codes} КоАП`;
+			const reason=["КоАП","УК"].map(code=>{
+				const nums=arts.filter(a=>(a.type==="УК"?"УК":"КоАП")===code).map(a=>a.num);
+				return nums.length?nums.join(", ")+" "+code:"";
+			}).filter(Boolean).join(", ");
+			const cmd=`/ticket ${id} ${totalFine} ${reason}`;
 			if(typeof window.sendChatInput==="function")window.sendChatInput(cmd);
 			else if(typeof window.sendChatMessage==="function")window.sendChatMessage(cmd);
-			window._mvdLastFineArts=arts.map(a=>({num:a.num,title:a.title,fine:a.fine}));
+			window._mvdLastFineArts=arts.map(a=>({num:a.num,title:a.title,fine:a.fine,code:a.type==="УК"?"УК":"КоАП"}));
 			window._mvdLastFineTotal=totalFine;
 			if(withRevoke){
 				const revokeCodes=arts.filter(a=>a.revoke===true).map(a=>a.num).join(", ");
