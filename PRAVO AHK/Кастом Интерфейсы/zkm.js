@@ -313,7 +313,7 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													doc.title==="Закон о КТО"?"Закон о контртеррористической операции":
 													doc.title==="ЕУСС"?"Единый устав силовых структур":
 													doc.title==="Закон о ЗОТ"?"Закон о закрытых и охраняемых территориях":
-													doc.title==="ЕУВС"?"Единый устав военных структур":
+													doc.title==="ЕУВС"?"Единый устав вспомогательных структур":
 													doc.id==="gostayna"?"Федеральный закон о государственной тайне":
 													doc.id==="terror"?"Федеральный закон о противодействии терроризму":
 													doc.id==="kontrol"?"Федеральный закон о государственном контроле и проверках":
@@ -327,10 +327,10 @@ function render(_ctx,_cache,$props,$setup,$data,$options){
 													art.chapter&&art.chapter!==doc.articles[artIndex-1]?.chapter
 														?(noBlock(),plainEl("div",{key:"chapter",class:"zkm-law-chapter"},toDisplayString(art.chapter),1))
 														:createCommentVNode("",true),
-													createBaseVNode("div",{class:"laws-helper__inline-article-head"},[
+													art.title?(noBlock(),plainEl("div",{key:"head",class:"laws-helper__inline-article-head"},[
 														createBaseVNode("div",{class:"laws-helper__inline-article-num"},"Статья "+toDisplayString(art.num)+".",1),
 														hlNode("laws-helper__inline-article-title",art.title,$options.terms)
-													]),
+													])):createCommentVNode("",true),
 													art.text
 														?(noBlock(),renderLawText(art.text,$options.terms))
 														:(noBlock(),plainEl("div",{key:"no-text",class:"laws-helper__inline-empty"},"Текст статьи пока не добавлен."))
