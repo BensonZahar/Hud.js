@@ -6475,3 +6475,269 @@ console.log('[FSB]   • курсор гасится через реальные
     console.log('[NickTop] готов');
 })();
 // ==================== END НИКИ ПОВЕРХ МЕНЮ ====================
+
+// ==================== ТЕСТ БАНКОМАТ АВТО-ALT ПЕРЕВОД ВСЕГО — BEGIN ====================
+// Перенос режима «АВТО-ALT ПЕРЕВОД ВСЕГО» из gang.js (AHK konst/GANG AHK) для проверки на ФСБ.
+// Отдельный блок: меню и настройки не трогает, всё через перехваты (addDialogInQueue, openInterface, Vue-наблюдатель).
+// Включается сам по нику ATM_NICK — без пункта меню и без окна подтверждения:
+// подошёл к банкомату → наличные кладутся на банковский счёт → весь счёт уходит на ATM_ACCOUNT → блок выключается.
+// Один раз за загрузку скрипта: после перевода (или ошибки) повторно не включается, банкомат заново не открывается.
+// Подхода к банкомату ждёт без лимита по времени. Все шаги и задержки — в консоль строками [ATM-TEST], GameText нет.
+// Не включать одновременно с тестом банкомата в меню gang.js — оба блока перехватывают одни и те же диалоги.
+// 01.01.2027 — перенесено из gang.js для проверки, в игре ещё не проверено.
+(function () {
+if (window.__fsbAtmAllTest) return;   // защита от повторной загрузки блока
+window.__fsbAtmAllTest = true;
+
+var ATM_NICK = 'Casper_Paradise', ATM_ACCOUNT = '268735', ATM_TIMEOUT = 10000;
+var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 413, ATM_REOPEN = 3000, ATM_CLICK_GAP = 1100;
+// step: '' ждём банкомат | 'put' список сумм | 'putsum' ввод суммы | 'dep' меню после пополнения |
+//       'menu' окно счёта | 'acc' окно суммы | 'sum' итог
+var atm = { enabled: false, used: false, step: '', sentAt: 0, startAt: 0, timer: null, times: null, clickAt: 0, holdUntil: 0, openedAt: 0, unwatch: null };
+
+// Ждём, пока игра создаст нужные функции, и только потом вешаем хуки
+function waitFor(cond, cb, maxTries) {
+    var tries = 0;
+    (function tick() {
+        var ok = false;
+        try { ok = cond(); } catch (e) {}
+        if (ok) { cb(); return; }
+        if (++tries < (maxTries || 120)) setTimeout(tick, 500);
+        else console.warn('[ATM-TEST] не дождались функций игры — блок не запущен');
+    })();
+}
+function isMe() {
+    try { return window.App.$store.getters['player/nickName'] === ATM_NICK; } catch (e) { return false; }
+}
+function clean(t) { return String(t || '').replace(/\{[A-Fa-f0-9]{6}\}/g, '').trim(); }
+function log(t) { console.log('[ATM-TEST] ' + t); }
+// Наличные — то, что сейчас показывает HUD
+function cash() {
+    try { return window.getInterface('Hud').info.money; } catch (e) { return null; }
+}
+// Банковский счёт: сервер сам присылает его клиенту при входе и при каждом изменении
+function bank() {
+    try { return window.App.$store.getters['player/bankMoney']; } catch (e) { return null; }
+}
+// Сумма в рублях после подписи: «… счету: 1.234.567 руб» → 1234567
+function rub(text, label) {
+    var m = String(text || '').replace(/\{[A-Fa-f0-9]{6}\}|<t>|<n>/g, ' ')
+        .match(new RegExp(label + '[\\s:]*(-?\\d[\\d\\s.,]*)руб', 'i'));
+    return m ? Number(m[1].replace(/[\s.,]/g, '')) : null;
+}
+function money(v) { return v === null || v === undefined ? 'не прочитано' : v + ' руб'; }
+function balances() { return 'наличные: ' + money(cash()) + ' | банковский счёт: ' + money(bank()); }
+// Комиссия безнала, как считает мод: 1% до 100.000, 2% до 1.000.000, дальше 5%
+function fee(sum) {
+    var h = Math.floor(sum / 100);
+    return sum < 100000 ? h : sum < 1000000 ? h * 2 : h * 5;
+}
+// Номер пункта в списке (мод нумерует пункты меню: «7. Безналичный перевод»)
+function itemIndex(list, name) {
+    return String(list || '').split(/<n>|\n/)
+        .map(function (row) { return clean(row).replace(/^\d+\.\s*/, ''); })
+        .indexOf(name);
+}
+
+function off() {
+    clearTimeout(atm.timer);
+    if (atm.unwatch) { try { atm.unwatch(); } catch (e) {} atm.unwatch = null; }
+    atm.enabled = false;
+    atm.step = '';
+}
+function fail(why) {
+    off();
+    log('СТОП: ' + why + ' | ' + balances());
+}
+// Ответ на диалог мода и запуск таймера следующего шага
+function answer(step, id, listitem, text) {
+    atm.step = step;
+    clearTimeout(atm.timer);
+    atm.timer = setTimeout(function () { fail('нет ответа на шаге ' + step + ', смотри чат'); }, ATM_TIMEOUT);
+    setTimeout(function () {
+        atm.sentAt = Date.now();
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, listitem, text);
+    }, 0);
+    return true;
+}
+function lap(name) {
+    var ms = Date.now() - atm.sentAt;
+    atm.times[name] = ms;
+    log(name + ': ' + ms + ' мс');
+}
+// Молча жмём «Ок» на диалоге — окно игроку не показываем и не ждём его клика
+function ack(id) {
+    setTimeout(function () {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnDialogResponse', id, 1, -1, '');
+    }, 0);
+    return true;
+}
+// То же действие, что клик по подсказке у банкомата; номер берём из самой подсказки
+function openAtm() {
+    var type = ATM_ACTION_TYPE;
+    try {
+        window.App.components.Interactions.open.params.forEach(function (row) {
+            if (row[1] === ATM_ACTION) type = row[0];
+        });
+    } catch (e) {}
+    log('открываю банкомат (действие ' + type + ')');
+    if (!atmPrompt()) log('подсказки у банкомата сейчас нет — сервер, скорее всего, клик не примет (подсказка вернётся, если отойти и подойти)');
+    atm.clickAt = Date.now();
+    atm.holdUntil = atm.clickAt + ATM_CLICK_GAP;   // сервер не принимает клики чаще раза в секунду
+    try {
+        var send = window.sendClientEventHandle || window.sendClientEvent;
+        send(window.gm.EVENT_EXECUTE_PUBLIC, 'OnInteractionsClick', type);
+    } catch (e) {
+        log('не удалось открыть банкомат: ' + e.message);
+    }
+}
+// Подсказка «ALT — Использовать банкомат» сейчас на экране?
+function atmPrompt() {
+    try {
+        var o = window.App.components.Interactions.open;
+        var params = typeof o.params === 'string' ? JSON.parse(o.params) : o.params;
+        return !!(o.status && params && params.some(function (row) { return row[1] === ATM_ACTION; }));
+    } catch (e) { return false; }
+}
+// Авто-ALT: ждём подсказку и открываем банкомат; дальше диалоги ведёт handle()
+function autoWatch() {
+    if (!atm.enabled || atm.step || !isMe()) return;
+    if (Date.now() < atm.holdUntil) return;
+    if (!atmPrompt() || Date.now() - atm.openedAt < ATM_REOPEN) return;
+    atm.openedAt = Date.now();
+    log('подсказка у банкомата появилась');
+    openAtm();
+    // Не открылся — одна повторная проверка через ATM_REOPEN (цепочка кончается, когда банкомат открылся или блок выключен)
+    setTimeout(autoWatch, ATM_REOPEN + 50);
+}
+// Событие появления подсказки: Vue сам вызывает функцию, когда меняются статус или список Interactions
+function watchPrompt() {
+    try {
+        atm.unwatch = window.App.$watch(function () {
+            var o = window.App.components.Interactions;
+            return o && o.open.status ? JSON.stringify(o.open.params) : '';
+        }, autoWatch);
+        log('авто-ALT: слежу за подсказкой через Vue');
+    } catch (e) {
+        log('авто-ALT: Vue-наблюдатель недоступен (' + e.message + '), жду через openInterface');
+    }
+}
+// Запасной путь: клиент открывает подсказку через openInterface('Interactions', …)
+waitFor(function () { return typeof window.openInterface === 'function'; }, function () {
+    var open = window.openInterface;
+    window.openInterface = function (name) {
+        var result = open.apply(this, arguments);
+        if (name === 'Interactions' && atm.enabled) setTimeout(autoWatch, 30);
+        return result;
+    };
+});
+function toTransfer(id, list) {
+    var index = itemIndex(list, 'Безналичный перевод');
+    if (index === -1) { fail('нет пункта перевода'); return false; }
+    atm.startAt = Date.now();
+    atm.times = {};
+    return answer('menu', id, index, '');
+}
+function finish() {
+    lap('проведение');
+    atm.times.total = Date.now() - atm.startAt;
+    log('ИТОГ: перевод всего за ' + atm.times.total + ' мс | ' + JSON.stringify(atm.times));
+    off();   // один раз: больше не включаемся и банкомат заново не открываем
+}
+
+// true = диалог обработали сами, окно не показываем
+function handle(info, list) {
+    if (!atm.enabled || !isMe()) return false;
+    var p;
+    try { p = JSON.parse(String(info).trim()); } catch (e) { return false; }
+    var id = parseInt(p[0], 10), style = parseInt(p[1], 10), title = clean(p[2]), button = clean(p[4]);
+    // Меню АХК не трогаем
+    if (id >= 666 && id <= 698) return false;
+
+    if (title === 'Банкомат' && style === 2) {
+        if (atm.step === 'dep') {
+            log('после пополнения | ' + balances());
+            return toTransfer(id, list);
+        }
+        if (atm.step) { fail('сервер вернул меню банкомата'); return false; }
+        log('перед переводом | ' + balances());
+        if (Number(cash()) > 0) {
+            var put = itemIndex(list, 'Положить на банковский счет');
+            if (put === -1) { fail('нет пункта пополнения'); return false; }
+            return answer('put', id, put, '');
+        }
+        return toTransfer(id, list);
+    }
+    if (atm.step === 'put' && title === 'Выберите сумму' && button === 'Положить') {
+        var other = itemIndex(list, 'Другая сумма...');
+        if (other === -1) { fail('нет пункта «Другая сумма»'); return false; }
+        return answer('putsum', id, other, '');
+    }
+    if (title === 'Введите сумму' && button === 'Положить') {
+        if (atm.step === 'putsum') return answer('dep', id, -1, String(Number(cash())));
+        if (atm.step) fail('сервер не принял пополнение, смотри чат');
+        return false;
+    }
+    if (title === 'Безналичный перевод') {
+        // Окно счёта и окно суммы называются одинаково — различаем по кнопке
+        if (atm.step === 'menu' && button === 'Далее') { lap('окно счёта'); return answer('acc', id, -1, ATM_ACCOUNT); }
+        if (atm.step === 'acc' && button === 'Перевести') {
+            if (String(list).indexOf('№' + ATM_ACCOUNT) === -1) { fail('в окне суммы другой счёт'); return false; }
+            lap('поиск счёта');
+            var sum = Number(bank());
+            if (!(sum > 0)) { fail('на банковском счёте нечего переводить'); return false; }
+            log('перевожу ' + sum + ' руб на счёт ' + ATM_ACCOUNT + ' (комиссия ' + fee(sum) + ' руб)');
+            return answer('sum', id, -1, String(sum));
+        }
+        if (atm.step) fail('сервер не принял ввод, смотри чат');
+        return false;
+    }
+    // Итоговое окно не показываем и сами жмём «Ок»
+    if (title === 'Перевод завершен' && atm.step === 'sum') {
+        log('после перевода на банковском счёте: ' + money(bank()) +
+            ' | в окне сервера: ' + money(rub(list, 'Остаток на Вашем счету')));
+        finish();
+        return ack(id);
+    }
+    return false;
+}
+
+waitFor(function () { return typeof window.addDialogInQueue === 'function'; }, function () {
+    var add = window.addDialogInQueue;
+    window.addDialogInQueue = function (info, list) {
+        if (handle(info, list)) return;
+        return add.apply(this, arguments);
+    };
+});
+
+// Включение по нику: ник появляется в сторе только после входа на сервер (на входе может
+// быть очередь), поэтому подписываемся на стор; страховка — проверка раз в 5 сек.
+var unwatchArm = null;
+function arm() {
+    atm.used = true;   // один раз за загрузку скрипта
+    atm.enabled = true;
+    atm.openedAt = 0;
+    watchPrompt();
+    autoWatch();   // подсказка уже на экране — открываем сразу
+    log('авто-ALT перевод всего: включён по нику ' + ATM_NICK + ', жду банкомат (один раз, без подтверждения)');
+}
+function tryArm() {
+    if (atm.used || !isMe()) return;
+    if (unwatchArm) { try { unwatchArm(); } catch (e) {} unwatchArm = null; }
+    arm();
+}
+(function armWatch() {
+    if (atm.used) return;
+    var st = window.App && window.App.$store;
+    if (!unwatchArm && st && typeof st.watch === 'function') {
+        try {
+            unwatchArm = st.watch(function (s, g) { return g['player/nickName']; }, tryArm);
+        } catch (e) { unwatchArm = null; }
+    }
+    tryArm();
+    if (!atm.used) setTimeout(armWatch, st ? 5000 : 500);
+})();
+})();
+// ==================== ТЕСТ БАНКОМАТ АВТО-ALT ПЕРЕВОД ВСЕГО — END ====================
