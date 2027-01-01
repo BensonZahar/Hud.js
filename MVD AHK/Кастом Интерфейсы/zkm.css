@@ -598,6 +598,7 @@
 .zkm .zkm-law-line{display:flex;flex-direction:row;align-items:flex-start;flex-shrink:0;margin-bottom:0.56vh}
 .zkm .zkm-law-mark{color:#fff;flex-shrink:0;font-weight:700;margin-right:0.74vh}
 .zkm .zkm-law-body{flex:1 1 0;min-width:0}
+.zkm .zkm-law-line_head .zkm-law-mark{color:#ffcc00}
 .zkm .zkm-law-line_item{padding-left:1.85vh}
 .zkm .zkm-law-line_note .zkm-law-mark{color:#41a85f}
 .zkm .zkm-law-line_penalty{margin-top:0.56vh}

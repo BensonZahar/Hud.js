@@ -118,7 +118,9 @@ const LAW_MARK_RE=/^(\d+(?:\.\d+)*[.)](?=\s)|\d+(?:\.\d+)+(?=\s)|[а-яё]\)|[�
 function parseLawLines(text){
 	return String(text||"").replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").split("\n")
 		.map(l=>l.trim()).filter(Boolean).map(l=>{
-			let m=l.match(LAW_LABEL_RE);
+			let m=l.match(/^(Статья\s+\d+(?:\.\d+)*\.?)\s+(.*)$/);
+			if(m)return{type:"head",mark:m[1],text:m[2]};
+			m=l.match(LAW_LABEL_RE);
 			if(m)return{type:/^Примеч|^Исключ/.test(m[1])?"note":"penalty",mark:m[1],text:m[2]};
 			m=l.match(LAW_MARK_RE);
 			if(m)return{type:"item",mark:m[1],text:m[2]};

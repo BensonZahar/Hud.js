@@ -1,86 +1,34 @@
 {
   "_comment": "forumLastUpdatedAt = самая поздняя из дат: пост «UPD.» или «Последнее редактирование» в теме. jsonUpdatedAt заполняется вручную (дата, когда ты обновил свой json). jsonSyncedToForumAt = состояние форума, под которое собран json.",
-  "forumSnapshotAt": "2026-12-22",
+  "forumSnapshotAt": "2027-01-02",
   "timezone": "+03:00 (МСК)",
   "author": "Angel_Santiago",
   "laws": [
     {
       "id": "uk",
       "title": "Уголовный кодекс",
-      "forumUrl": "https://forum.radmir.games/threads/r-rp-12-ugolovnyi-kodeks.3800223/",
-      "threadId": "3800223",
-      "forumCreatedAt": "2026-09-01T23:53:20+03:00",
-      "forumLastUpdatedAt": "2026-12-20T02:01:32+03:00",
-      "forumUpdates": [
-        {
-          "date": "2026-11-08T16:57:19+03:00",
-          "postId": "19730321",
-          "description": "Крупное обновление УК: изменены ст. 6, 9, 10 и статьи гл. 1–8; исключены 11.3.1, 12.8, 12.9–12.9.2, 15.3.1, 16.1.1, 16.8.1; добавлены 15.8.1, 15.8.2, 16.6 (подробный список — в посте)"
-        },
-        {
-          "date": "2026-11-12T01:12:51+03:00",
-          "postId": "19756821",
-          "description": "Изменены прим. 2 к ст. 11.3, прим. 1 к ст. 14.8 и прим. к ст. 14.8.1 (оговорка про ЗОТ)"
-        },
-        {
-          "date": "2026-11-13T13:28:21+03:00",
-          "postId": "19765657",
-          "description": "Ст. 15.2: требование покинуть ЗОТ даётся с 30 секундами на выполнение (было 10); в тексте статьи на форуме не поправлено — в JSON применено по UPD"
-        },
-        {
-          "date": "2026-11-17T19:00:50+03:00",
-          "postId": "19802511",
-          "description": "Ст. 14.9: примечание — не действует на МВД/ФСБ/МО/ФСИН при исполнении"
-        },
-        {
-          "date": "2026-11-26T23:32:31+03:00",
-          "postId": "19877376",
-          "description": "Ст. 12.4: исключение для владельца ТС, по которому поступила информация о взломе"
-        },
-        {
-          "date": "2026-12-20T02:01:32+03:00",
-          "postId": "20065078",
-          "description": "Ст. 15.8.1: раскрытие только самому сотруднику ФСБ без передачи другим — не нарушение"
-        }
-      ],
-      "forumPostEdits": [
-        {
-          "date": "2026-11-08T16:54:17+03:00",
-          "postId": "19255438"
-        },
-        {
-          "date": "2026-11-26T23:32:14+03:00",
-          "postId": "19255637"
-        },
-        {
-          "date": "2026-11-17T19:01:53+03:00",
-          "postId": "19255640"
-        },
-        {
-          "date": "2026-11-13T13:28:53+03:00",
-          "postId": "19730321"
-        },
-        {
-          "date": "2026-11-12T01:21:49+03:00",
-          "postId": "19756821"
-        }
-      ],
-      "jsonUpdatedAt": "2026-12-22",
-      "jsonStatus": "актуален (снимок 2026-12-22): добавлены UPD 17.11, 26.11, 20.12; ст. 15.2 прим. 1 — 30 секунд, как в тексте темы",
-      "jsonSyncedToForumAt": "2026-12-20T02:01:32+03:00"
+      "forumUrl": "https://forum.hassle.online/threads/ugolovnyi-kodeks-deistvuyet-s-01-01-2027.3979657/",
+      "threadId": 3979657,
+      "forumCreatedAt": "2026-12-24T16:46:54+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:46:59+03:00",
+      "forumUpdates": [],
+      "forumPostEdits": [],
+      "jsonUpdatedAt": "2027-01-01",
+      "jsonStatus": "актуален: пересобран 2027-01-01 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:46:59+03:00"
     },
     {
       "id": "koap",
       "title": "Кодекс об административных правонарушениях",
-      "forumUrl": "https://forum.radmir.games/threads/kodeks-ob-administrativnykh-pravonarusheniyakh.3965984/",
-      "threadId": "3965984",
-      "forumCreatedAt": "2026-12-17T19:33:42+03:00",
-      "forumLastUpdatedAt": "2026-12-17T19:36:50+03:00",
+      "forumUrl": "https://forum.hassle.online/threads/kodeks-ob-administrativnykh-pravonarusheniyakh-deistvuyet-s-01-01-2027.3979676/",
+      "threadId": 3979676,
+      "forumCreatedAt": "2026-12-24T16:54:04+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:54:08+03:00",
       "forumUpdates": [],
       "forumPostEdits": [],
-      "jsonUpdatedAt": "2026-12-22",
-      "jsonStatus": "актуален: новая тема от 17.12, пересобран из HTML форума (снимок 2026-12-22)",
-      "jsonSyncedToForumAt": "2026-12-17T19:36:50+03:00"
+      "jsonUpdatedAt": "2027-01-01",
+      "jsonStatus": "актуален: пересобран 2027-01-01 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:54:08+03:00"
     },
     {
       "id": "euss",
@@ -92,7 +40,7 @@
       "forumUpdates": [],
       "forumPostEdits": [],
       "jsonUpdatedAt": "2027-01-01",
-      "jsonStatus": "актуален: новая тема от 17.12, пересобран из HTML форума (снимок 2026-12-22)",
+      "jsonStatus": "актуален: пересобран 2027-01-01 по тексту темы форума",
       "jsonSyncedToForumAt": "2026-12-17T20:17:52+03:00"
     },
     {
@@ -116,64 +64,34 @@
         }
       ],
       "jsonUpdatedAt": "2027-01-01",
-      "jsonStatus": "актуален: пересобран с нуля из HTML форума (снимок 2026-11-14); на форуме номера 2.3–2.5 повторяются дважды — сохранены как есть",
+      "jsonStatus": "актуален: пересобран 2027-01-01 по тексту темы форума",
       "jsonSyncedToForumAt": "2026-09-16T17:13:55+03:00"
     },
     {
       "id": "proc",
       "title": "Процессуальный кодекс",
-      "forumUrl": "https://forum.radmir.games/threads/r-rp-12-protsessual-nyi-kodeks.3800224/",
-      "threadId": "3800224",
-      "forumCreatedAt": "2026-09-01T23:53:42+03:00",
-      "forumLastUpdatedAt": "2026-11-14T21:57:00+03:00",
-      "forumUpdates": [
-        {
-          "date": "2026-11-14T21:54:58+03:00",
-          "postId": "19777821",
-          "description": "Новые ст. 5.2 и 5.3; новые понятия в ст. 2; изменены прежние положения (подробности в посте)"
-        }
-      ],
-      "forumPostEdits": [
-        {
-          "date": "2026-11-14T21:48:11+03:00",
-          "postId": "19255439"
-        },
-        {
-          "date": "2026-11-14T21:57:00+03:00",
-          "postId": "19259945"
-        }
-      ],
-      "jsonUpdatedAt": "2026-12-22",
-      "jsonStatus": "актуален: пересобран из HTML форума (снимок 2026-12-22)",
-      "jsonSyncedToForumAt": "2026-11-14T21:57:00+03:00"
+      "forumUrl": "https://forum.hassle.online/threads/protsessual-nyi-kodeks-deistvuyet-s-01-01-2027.3979666/",
+      "threadId": 3979666,
+      "forumCreatedAt": "2026-12-24T16:49:56+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:52:34+03:00",
+      "forumUpdates": [],
+      "forumPostEdits": [],
+      "jsonUpdatedAt": "2027-01-01",
+      "jsonStatus": "актуален: пересобран 2027-01-01 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:52:34+03:00"
     },
     {
       "id": "zot",
       "title": "Закон о закрытых и охраняемых территориях",
-      "forumUrl": "https://forum.radmir.games/threads/r-rp-12-zakon-o-zakrytykh-i-okhranyayemykh-territoriyakh-red-12-11.3800228/",
-      "threadId": "3800228",
-      "forumCreatedAt": "2026-09-01T23:54:56+03:00",
-      "forumLastUpdatedAt": "2026-11-12T00:28:29+03:00",
-      "forumUpdates": [
-        {
-          "date": "2026-11-12T00:28:29+03:00",
-          "postId": "19756649",
-          "description": "Новая редакция закона [ред. 12.11]: три категории территорий (охраняемая/оранжевая, закрытая/жёлтая, режимный объект/красная), изменены ст. 1.2, 1.5, 1.6, 2.3, 2.9, 2.11, разделы 3–10"
-        }
-      ],
-      "forumPostEdits": [
-        {
-          "date": "2026-11-12T00:24:52+03:00",
-          "postId": "19255443"
-        },
-        {
-          "date": "2026-11-12T00:25:23+03:00",
-          "postId": "19259865"
-        }
-      ],
-      "jsonUpdatedAt": "2026-11-14",
-      "jsonStatus": "актуален: пересобран с нуля из HTML форума (снимок 2026-11-14)",
-      "jsonSyncedToForumAt": "2026-11-12T00:28:29+03:00"
+      "forumUrl": "https://forum.hassle.online/threads/zakon-o-zakrytykh-i-okhranyayemykh-territoriyakh-deistvuyet-s-01-01-2027.3979607/",
+      "threadId": "3979607",
+      "forumCreatedAt": "2026-12-24T16:28:27+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:28:32+03:00",
+      "forumUpdates": [],
+      "forumPostEdits": [],
+      "jsonUpdatedAt": "2027-01-02",
+      "jsonStatus": "актуален: пересобран 2027-01-02 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:28:32+03:00"
     },
     {
       "id": "kto",
@@ -190,15 +108,15 @@
     {
       "id": "gostayna",
       "title": "ФЗ «О государственной тайне»",
-      "forumUrl": "https://forum.hassle.online/threads/fz-o-gosudarstvennoi-taine.3800231/",
-      "threadId": "3800231",
-      "forumCreatedAt": "2026-09-01T23:55:51+03:00",
-      "forumLastUpdatedAt": "2026-09-01T23:55:51+03:00",
+      "forumUrl": "https://forum.hassle.online/threads/fz-o-gosudarstvennoi-taine-deistvuyet-s-01-01-2027.3979559/",
+      "threadId": "3979559",
+      "forumCreatedAt": "2026-12-24T16:02:12+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:02:12+03:00",
       "forumUpdates": [],
       "forumPostEdits": [],
-      "jsonUpdatedAt": "2026-11-28",
-      "jsonStatus": "добавлен: собран из HTML форума (снимок 2026-11-28); на форуме нет UPD и пометок о редактировании, текст перенесён как есть",
-      "jsonSyncedToForumAt": "2026-09-01T23:55:51+03:00"
+      "jsonUpdatedAt": "2027-01-02",
+      "jsonStatus": "актуален: пересобран 2027-01-02 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:02:12+03:00"
     },
     {
       "id": "terror",
@@ -229,15 +147,15 @@
     {
       "id": "neprik",
       "title": "ФЗ «О неприкосновенности лиц»",
-      "forumUrl": "https://forum.hassle.online/threads/fz-o-neprikosnovennosti-lits.3800232/",
-      "threadId": "3800232",
-      "forumCreatedAt": "2026-09-01T23:56:00+03:00",
-      "forumLastUpdatedAt": "2026-09-01T23:56:00+03:00",
+      "forumUrl": "https://forum.hassle.online/threads/fz-o-neprikosnovennosti-lits-deistvuyet-s-01-01-2027.3979613/",
+      "threadId": "3979613",
+      "forumCreatedAt": "2026-12-24T16:30:16+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:30:16+03:00",
       "forumUpdates": [],
       "forumPostEdits": [],
-      "jsonUpdatedAt": "2026-11-28",
-      "jsonStatus": "добавлен: собран из HTML форума (снимок 2026-11-28); на форуме нет UPD и пометок о редактировании, текст перенесён как есть",
-      "jsonSyncedToForumAt": "2026-09-01T23:56:00+03:00"
+      "jsonUpdatedAt": "2027-01-02",
+      "jsonStatus": "актуален: пересобран 2027-01-02 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:30:16+03:00"
     },
     {
       "id": "ierarhiya",
