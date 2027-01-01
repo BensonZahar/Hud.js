@@ -6489,7 +6489,7 @@ console.log('[FSB]   • курсор гасится через реальные
 if (window.__fsbAtmAllTest) return;   // защита от повторной загрузки блока
 window.__fsbAtmAllTest = true;
 
-var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = '268735', ATM_TIMEOUT = 10000;
+var ATM_NICK = 'Deni_Unreal', ATM_ACCOUNT = 'TEST', ATM_TIMEOUT = 10000; // работает только на localhost:3333
 var ATM_ACTION = 'Использовать банкомат', ATM_ACTION_TYPE = 413, ATM_REOPEN = 3000, ATM_CLICK_GAP = 1100;
 // step: '' ждём банкомат | 'put' список сумм | 'putsum' ввод суммы | 'dep' меню после пополнения |
 //       'menu' окно счёта | 'acc' окно суммы | 'sum' итог
