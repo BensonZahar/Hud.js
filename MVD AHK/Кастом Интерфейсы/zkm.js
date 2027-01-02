@@ -564,7 +564,7 @@ const LAW_DOC_META=[
 	{id:"uk",  title:"УК"},
 	{id:"proc",title:"Процессуальный кодекс"},
 	// КТО отключён на 12 сервере (темы нет на форуме). Вернуть — убрать hideOn.
-	{id:"kto", title:"Закон о КТО",hideOn:[6,12]},
+	{id:"kto", title:"Закон о КТО",hideOn:[6]},
 	{id:"euss",title:"ЕУСС",hideOn:[6]},
 	{id:"euvs",title:"ЕУВС",hideOn:[6]},
 	{id:"zot", title:"Закон о ЗОТ"},

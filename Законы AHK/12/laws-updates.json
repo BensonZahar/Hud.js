@@ -96,14 +96,15 @@
     {
       "id": "kto",
       "title": "Закон о КТО",
-      "forumUrl": null,
-      "threadId": null,
-      "forumCreatedAt": null,
-      "forumLastUpdatedAt": null,
+      "forumUrl": "https://forum.hassle.online/threads/fz-o-kontrterroristicheskikh-operatsiyakh-deistvuyet-s-01-01-2027.3979630/",
+      "threadId": 3979630,
+      "forumCreatedAt": "2026-12-24T16:36:44+03:00",
+      "forumLastUpdatedAt": "2026-12-24T16:36:44+03:00",
       "forumUpdates": [],
       "forumPostEdits": [],
-      "jsonUpdatedAt": null,
-      "jsonStatus": "НЕ обновлён: HTML закона о КТО не приходил; на GitHub лежит прежняя версия"
+      "jsonUpdatedAt": "2027-01-02",
+      "jsonStatus": "актуален: пересобран 2027-01-02 по тексту темы форума",
+      "jsonSyncedToForumAt": "2026-12-24T16:36:44+03:00"
     },
     {
       "id": "gostayna",
